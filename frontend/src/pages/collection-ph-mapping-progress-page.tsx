@@ -15,6 +15,11 @@ import { loadPhMappingAccounts, loadPhMappingProgress, type PhMappingProgressRes
 const countFormatter = new Intl.NumberFormat('id-ID')
 const defaultClosingDate = '2026-11-30'
 const todayJakarta = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
+const dayAfter = (value: string) => {
+  const [year, month, day] = value.split('-').map(Number)
+  if (!year || !month || !day) return ''
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10)
+}
 const accountHref = (account: string, query: string) => `/collection/hapus-buku/${encodeURIComponent(account)}${query ? `?${query}` : ''}`
 
 function Metric({ label, value, icon }: { label: string; value: string; icon: ReactNode }) {
@@ -91,7 +96,7 @@ export function CollectionPhMappingProgressPage() {
       <Metric label="Pegawai terpetakan" value={countFormatter.format(data?.summary.employee_count || 0)} icon={<UsersRound size={15} />} />
       <Metric label="Rekening dipetakan" value={countFormatter.format(data?.summary.total_assigned_accounts || 0)} icon={<MapPin size={15} />} />
       <Metric label="Amount Collect" value={formatPhCurrency(data?.summary.total_amount_call ?? null)} icon={<Wallet size={15} />} />
-      <Metric label="Debitur dikunjungi" value={`${countFormatter.format(data?.summary.visited_accounts || 0)} · ${countFormatter.format(data?.summary.visit_count || 0)} kunjungan`} icon={<CalendarClock size={15} />} />
+      <Metric label="Debitur / kunjungan" value={`${countFormatter.format(data?.summary.visited_accounts || 0)} / ${countFormatter.format(data?.summary.visit_count || 0)}`} icon={<CalendarClock size={15} />} />
     </div>
     <Card className="panel-card ph-visit-recap-card">
       <CardContent className="ph-visit-recap-content" aria-busy={loading}>
@@ -108,8 +113,8 @@ export function CollectionPhMappingProgressPage() {
             onResetAdditional={resetFilters}
           >
             <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-employee">Pegawai</Label><FilterMenuSelect id="ph-mapping-employee" ariaLabel="Filter pegawai" value={employee} onValueChange={(value) => { setEmployee(value); resetPage() }} options={[{ value: 'all', label: 'Semua pegawai' }, ...employeeOptions.map((item) => ({ value: item.id, label: item.name }))]} /></div>
-            <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-closing">Tanggal Closing</Label><Input id="ph-mapping-closing" type="date" value={created} onChange={(event) => { setCreated(event.target.value); resetPage() }} /></div>
-            <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-actual">Tanggal Actual</Label><Input id="ph-mapping-actual" type="date" min={created} value={actualDate} onChange={(event) => { setActualDate(event.target.value); resetPage() }} /></div>
+            <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-closing">Tanggal Closing</Label><Input id="ph-mapping-closing" type="date" value={created} onChange={(event) => { const value = event.target.value; setCreated(value); if (actualDate <= value) setActualDate(dayAfter(value)); resetPage() }} /></div>
+            <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-actual">Tanggal Actual</Label><Input id="ph-mapping-actual" type="date" min={dayAfter(created)} value={actualDate} onChange={(event) => { setActualDate(event.target.value); resetPage() }} /></div>
             <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-page-size">Jumlah baris</Label><FilterMenuSelect id="ph-mapping-page-size" ariaLabel="Jumlah baris" value={pageSize} onValueChange={(value) => { setPageSize(value); resetPage() }} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /></div>
           </CollectionFiltersPopover>
         </div>
@@ -168,6 +173,7 @@ export function CollectionPhMappingAccountsPage() {
   }, [basePath, employeeId, korwil, office, page, pageSize, search, snapshot.actualDate, snapshot.created])
 
   const employeeName = searchParams.get('employee_name') || data?.items[0]?.pic_employee_name || employeeId
+  const canOpenAccountDetail = appContext?.menuAccess?.collection?.['hapus-buku'] !== false
   const backParams = new URLSearchParams({ created: snapshot.created, actual_date: snapshot.actualDate })
   if (office !== 'all') backParams.set('kode_kantor', office)
   if (korwil !== 'all') backParams.set('korwil', korwil)
@@ -188,14 +194,20 @@ export function CollectionPhMappingAccountsPage() {
         {!loading && error && <PageStatus state="error" message={error} />}
         {loading ? <PageStatus state="loading" /> : !error && data?.items.length ? <>
           <div className="ph-visit-table-wrap ph-mapping-table-wrap"><table className="ph-visit-table ph-mapping-account-table"><thead><tr><th>Debitur / rekening</th><th>Kantor</th><th>Saldo hapus buku</th><th>Amount Collect</th><th>Sisa saldo PH</th><th>Kunjungan</th><th>Terakhir dikunjungi</th><th /></tr></thead><tbody>{data.items.map((account) => <tr key={`${account.kode_kantor}-${account.nomor_rekening}`}>
-            <td><Link className="ph-mapping-employee-link" to={accountHref(account.nomor_rekening, new URLSearchParams({ created: snapshot.created, actual_date: snapshot.actualDate }).toString())}><strong>{account.nama_nasabah || 'Nama debitur tidak tersedia'}</strong><small>{account.nomor_rekening}</small></Link></td>
+            <td>{canOpenAccountDetail ? <Link className="ph-mapping-employee-link" to={accountHref(account.nomor_rekening, new URLSearchParams({ created: snapshot.created, actual_date: snapshot.actualDate }).toString())}><strong>{account.nama_nasabah || 'Nama debitur tidak tersedia'}</strong><small>{account.nomor_rekening}</small></Link> : <span className="ph-mapping-employee-link"><strong>{account.nama_nasabah || 'Nama debitur tidak tersedia'}</strong><small>{account.nomor_rekening}</small></span>}</td>
             <td>{account.kode_kantor || '—'}{account.nama_kantor ? <small>{account.nama_kantor}</small> : null}</td>
             <td>{formatPhCurrency(account.saldo_hapus_buku)}</td><td><strong>{formatPhCurrency(account.amount_call ?? null)}</strong></td><td>{formatPhCurrency(account.saldo_ph)}</td>
             <td>{countFormatter.format(account.visit_frequency || 0)}{account.last_visit_status ? <small>{account.last_visit_status === 'contacted' ? 'Ditemui' : 'Belum ditemui'}</small> : null}</td>
             <td>{account.last_visit_at ? formatPhDate(account.last_visit_at.slice(0, 10)) : '—'}</td>
-            <td><Button asChild variant="ghost" size="icon-sm" aria-label={`Buka detail ${account.nama_nasabah || account.nomor_rekening}`}><Link to={accountHref(account.nomor_rekening, new URLSearchParams({ created: snapshot.created, actual_date: snapshot.actualDate }).toString())}><ArrowRight size={15} /></Link></Button></td>
+            <td>{canOpenAccountDetail && <Button asChild variant="ghost" size="icon-sm" aria-label={`Buka detail ${account.nama_nasabah || account.nomor_rekening}`}><Link to={accountHref(account.nomor_rekening, new URLSearchParams({ created: snapshot.created, actual_date: snapshot.actualDate }).toString())}><ArrowRight size={15} /></Link></Button>}</td>
           </tr>)}</tbody></table></div>
-          <div className="ph-visit-mobile-list">{data.items.map((account) => <Link className="ph-visit-mobile-card" key={`${account.kode_kantor}-${account.nomor_rekening}`} to={accountHref(account.nomor_rekening, new URLSearchParams({ created: snapshot.created, actual_date: snapshot.actualDate }).toString())}><div><strong>{account.nama_nasabah || 'Nama debitur tidak tersedia'}</strong><span>{account.nomor_rekening} · {account.kode_kantor}</span></div><Badge variant="secondary">{countFormatter.format(account.visit_frequency || 0)} kunjungan</Badge><small>{account.nama_kantor || 'Kantor'} · {account.last_visit_at ? `Terakhir ${formatPhDate(account.last_visit_at.slice(0, 10))}` : 'Belum dikunjungi'}</small><div className="ph-visit-mobile-values"><span>Saldo hapus buku<strong>{formatPhCurrency(account.saldo_hapus_buku)}</strong></span><span>Amount Collect<strong>{formatPhCurrency(account.amount_call ?? null)}</strong></span></div></Link>)}</div>
+          <div className="ph-visit-mobile-list">{data.items.map((account) => {
+            const content = <><div><strong>{account.nama_nasabah || 'Nama debitur tidak tersedia'}</strong><span>{account.nomor_rekening} · {account.kode_kantor}</span></div><Badge variant="secondary">{countFormatter.format(account.visit_frequency || 0)} kunjungan</Badge><small>{account.nama_kantor || 'Kantor'} · {account.last_visit_at ? `Terakhir ${formatPhDate(account.last_visit_at.slice(0, 10))}` : 'Belum dikunjungi'}</small><div className="ph-visit-mobile-values"><span>Saldo hapus buku<strong>{formatPhCurrency(account.saldo_hapus_buku)}</strong></span><span>Amount Collect<strong>{formatPhCurrency(account.amount_call ?? null)}</strong></span></div></>
+            const key = `${account.kode_kantor}-${account.nomor_rekening}`
+            return canOpenAccountDetail
+              ? <Link className="ph-visit-mobile-card" key={key} to={accountHref(account.nomor_rekening, new URLSearchParams({ created: snapshot.created, actual_date: snapshot.actualDate }).toString())}>{content}</Link>
+              : <div className="ph-visit-mobile-card" key={key}>{content}</div>
+          })}</div>
           <MappingPagination page={data.pagination.page} totalPages={data.pagination.total_pages} onPageChange={setPage} />
         </> : !error && <PageStatus state="empty" message="Belum ada rekening mapping yang cocok dengan filter ini." />}
       </CardContent>

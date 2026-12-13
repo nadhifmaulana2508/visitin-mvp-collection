@@ -6,7 +6,6 @@ api/.env.local
 .vscode/
 .idea/
 node_modules/
-/frontend/dist/
 uploads/
 /.user.ini
 /.well-known/
