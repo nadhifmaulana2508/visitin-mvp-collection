@@ -1,0 +1,392 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Visitin menu RBAC.
+ *
+ * RBAC data is stored in Visitin's own local application database. Feature
+ * keys use the `visitin:` namespace so future API integrations can identify
+ * Visitin menu entries without coupling this database to Monbis.
+ */
+
+function visitinRbacCatalog(): array
+{
+    return [
+        ['feature_key' => 'visitin:page:home', 'feature_label' => 'Dashboard', 'page_slug' => 'home', 'module_name' => 'Ruang kerja', 'sort_order' => 10, 'access_key' => 'can_access_home'],
+        ['feature_key' => 'visitin:page:ph_visits', 'feature_label' => 'Rekap Kunjungan PH', 'page_slug' => 'collection/hapus-buku/kunjungan', 'module_name' => 'Aktivitas', 'sort_order' => 20, 'access_key' => 'can_access_ph_visits'],
+        ['feature_key' => 'visitin:page:ph_mapping_progress', 'feature_label' => 'Progres Mapping PH', 'page_slug' => 'collection/hapus-buku/progres-mapping', 'module_name' => 'Aktivitas', 'sort_order' => 25, 'access_key' => 'can_access_ph_mapping_progress'],
+        ['feature_key' => 'visitin:page:hapus_buku', 'feature_label' => 'Hapus Buku', 'page_slug' => 'collection/hapus-buku', 'module_name' => 'Penagihan', 'sort_order' => 30, 'access_key' => 'can_access_hapus_buku'],
+        ['feature_key' => 'visitin:page:collection_be', 'feature_label' => 'BE · 180+ hari', 'page_slug' => 'collection/be', 'module_name' => 'Penagihan', 'sort_order' => 40, 'access_key' => 'can_access_be'],
+        ['feature_key' => 'visitin:page:collection_fe', 'feature_label' => 'FE · >30 hari', 'page_slug' => 'collection/fe', 'module_name' => 'Penagihan', 'sort_order' => 50, 'access_key' => 'can_access_fe'],
+        ['feature_key' => 'visitin:page:collection_sc', 'feature_label' => 'SC · 0–30 hari', 'page_slug' => 'collection/sc', 'module_name' => 'Penagihan', 'sort_order' => 60, 'access_key' => 'can_access_sc'],
+    ];
+}
+
+function visitinRbacIsAdmin(array $user): bool
+{
+    $permissions = $user['permissions'] ?? [];
+    if (!is_array($permissions)) {
+        $permissions = [];
+    }
+
+    return ($user['role'] ?? '') === 'developer' || in_array('DEV', $permissions, true);
+}
+
+function visitinRbacGrantAllMenuAccess(array $access): array
+{
+    foreach (visitinRbacCatalog() as $menu) {
+        $access[$menu['access_key']] = true;
+    }
+
+    return visitinRbacDerivedMenuAccess($access);
+}
+
+function visitinRbacCanManagePhMapping(array $user): bool
+{
+    // Administrator access keeps the mapping flow testable for the local admin account.
+    if (visitinRbacIsAdmin($user)) {
+        return true;
+    }
+
+    $normalize = static function ($value): string {
+        $text = trim((string) $value);
+        $text = function_exists('mb_strtolower') ? mb_strtolower($text, 'UTF-8') : strtolower($text);
+        return trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
+    };
+
+    $jobPosition = $normalize($user['job_position'] ?? '');
+    $level = $normalize($user['level'] ?? '');
+    $isMarketingHead = preg_match('/^kepala bidang pemasaran(?:\b|$)/u', $jobPosition) === 1
+        || $level === 'kepala bidang pemasaran';
+    $isBranchHead = preg_match('/^kepala cabang(?:\b|$)/u', $jobPosition) === 1
+        || $level === 'kepala cabang';
+
+    return $isMarketingHead || $isBranchHead;
+}
+
+function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): array
+{
+    $job = function_exists('mb_strtolower')
+        ? mb_strtolower(trim($jobPosition), 'UTF-8')
+        : strtolower(trim($jobPosition));
+
+    $isDeveloper = str_contains($job, 'staf sistem dan jaringan ti')
+        || str_contains($job, 'kepala divisi operasional');
+    $isAoKredit = str_contains($job, 'account officer kredit') || str_contains($job, 'ao kredit');
+    $isAoDana = str_contains($job, 'account officer dana') || str_contains($job, 'ao dana');
+    $isAoRemedial = str_contains($job, 'account officer remedial') || str_contains($job, 'ao remedial');
+    $isLeader = str_contains($job, 'kepala kantor wilayah')
+        || str_contains($job, 'kepala cabang')
+        || str_contains($job, 'kepala bidang pemasaran')
+        || str_contains($job, 'kepala divisi pemasaran')
+        || str_contains($job, 'direksi')
+        || str_contains($job, 'dewan komisaris');
+    $profileText = function (array $keys) use ($profile): string {
+        $parts = [];
+        foreach ($keys as $key) {
+            $value = trim((string) ($profile[$key] ?? ''));
+            if ($value !== '') $parts[] = function_exists('mb_strtolower') ? mb_strtolower($value, 'UTF-8') : strtolower($value);
+        }
+        return implode(' ', $parts);
+    };
+    $officeCode = trim((string) ($profile['kode_kantor'] ?? $profile['office_code'] ?? ''));
+    $scopeText = $profileText(['unit_kerja', 'branch', 'branch_name', 'access_korwil']);
+    $isHeadOfficeScope = $officeCode === '000'
+        || str_contains($scopeText, 'kantor pusat')
+        || str_contains($scopeText, 'direksi')
+        || str_contains($scopeText, 'dewan komisaris');
+    $isKorwilScope = trim((string) ($profile['access_korwil'] ?? '')) !== ''
+        || str_contains($scopeText, 'area kantor wilayah')
+        || str_contains($job, 'kepala kantor wilayah');
+    $isAo = $isAoKredit || $isAoDana || $isAoRemedial;
+    $hasMapping = $isDeveloper || $isLeader || $isAoKredit || $isAoRemedial;
+
+    return [
+        'can_access_home' => true,
+        'can_input_prospek' => true,
+        'can_view_daftar_prospek' => $isDeveloper || $isLeader || $isAo,
+        'can_access_pipeline_kredit' => $isDeveloper || $isLeader || $isAoKredit,
+        'can_view_report_prospek' => $isDeveloper || $isLeader || $isAo,
+        'can_access_mapping_bulanan' => $isDeveloper || $isAoRemedial,
+        'can_access_janji_bayar' => $isDeveloper || $isAoRemedial,
+        // Collection PH is visible to branch and regional leaders as well as
+        // AO Remedial. CollectionPhController still enforces each leader's
+        // office or Korwil scope server-side.
+        'can_access_hapus_buku' => $isDeveloper || $isLeader || $isAoRemedial,
+        'can_access_ph_visits' => $isDeveloper || $isLeader || $isAoRemedial,
+        'can_access_ph_mapping_progress' => $isDeveloper || $isLeader || $isHeadOfficeScope || $isKorwilScope,
+        'can_access_be' => $isDeveloper || $isLeader || $isAoRemedial,
+        'can_access_fe' => $isDeveloper || $isLeader || $isAoRemedial,
+        'can_access_sc' => $isDeveloper || $isLeader || $isAoKredit,
+        'can_access_mapping_existing' => $isDeveloper || $isLeader || $isAoKredit,
+        'can_access_nominatif' => $isDeveloper || $isLeader || $isAoKredit || $isAoRemedial,
+        'can_access_kelolaan_ao_kredit' => $isDeveloper || $isLeader || $isAoKredit,
+        'can_access_monitoring_mapping' => $isDeveloper || $isLeader,
+        'can_access_history' => $isDeveloper || $isLeader || $isAo,
+        'can_access_ao_performance' => $hasMapping,
+        'can_access_profile' => true,
+    ];
+}
+
+function visitinRbacDerivedMenuAccess(array $access): array
+{
+    $access['can_access_prospek'] = !empty($access['can_input_prospek'])
+        || !empty($access['can_view_daftar_prospek'])
+        || !empty($access['can_access_pipeline_kredit'])
+        || !empty($access['can_view_report_prospek']);
+    $access['can_access_mapping'] = !empty($access['can_access_mapping_bulanan'])
+        || !empty($access['can_access_mapping_existing'])
+        || !empty($access['can_access_nominatif'])
+        || !empty($access['can_access_kelolaan_ao_kredit'])
+        || !empty($access['can_access_monitoring_mapping']);
+
+    return $access;
+}
+
+function visitinRbacLegacyAccess(array $row): array
+{
+    $job = (string)($row['job_position'] ?? '');
+    $access = visitinRbacDefaultAccess($job);
+    $canAccessProspek = (int)($row['can_access_prospek'] ?? 0) === 1;
+    $canAccessMapping = (int)($row['can_access_mapping'] ?? 0) === 1;
+    $canAccessNominatif = (int)($row['can_access_nominatif'] ?? 0) === 1;
+
+    $access['can_access_home'] = true;
+    $access['can_input_prospek'] = $canAccessProspek && (int)($row['can_input_prospek'] ?? 0) === 1;
+    $access['can_view_daftar_prospek'] = $canAccessProspek && !empty($access['can_view_daftar_prospek']);
+    $access['can_access_pipeline_kredit'] = $canAccessProspek && !empty($access['can_access_pipeline_kredit']);
+    $access['can_view_report_prospek'] = $canAccessProspek && (int)($row['can_view_report_prospek'] ?? 0) === 1;
+    $access['can_access_mapping_bulanan'] = $canAccessMapping && !empty($access['can_access_mapping_bulanan']);
+    $access['can_access_janji_bayar'] = $canAccessMapping && !empty($access['can_access_janji_bayar']);
+    $access['can_access_hapus_buku'] = $canAccessMapping && !empty($access['can_access_hapus_buku']);
+    $access['can_access_mapping_existing'] = $canAccessMapping && !empty($access['can_access_mapping_existing']);
+    $access['can_access_nominatif'] = $canAccessNominatif;
+    $access['can_access_kelolaan_ao_kredit'] = $canAccessNominatif && !empty($access['can_access_kelolaan_ao_kredit']);
+    $access['can_access_monitoring_mapping'] = $canAccessMapping && !empty($access['can_access_monitoring_mapping']);
+    $access['can_access_history'] = (int)($row['can_access_history'] ?? 0) === 1;
+    $access['can_access_ao_performance'] = $canAccessMapping && !empty($access['can_access_ao_performance']);
+    $access['can_access_profile'] = (int)($row['can_access_profile'] ?? 0) === 1;
+
+    return visitinRbacDerivedMenuAccess($access);
+}
+
+function visitinRbacEnsureSchema(PDO $pdo): void
+{
+    $pdo->exec("CREATE TABLE IF NOT EXISTS rbac_menu (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        feature_key VARCHAR(120) NOT NULL,
+        feature_label VARCHAR(180) NOT NULL,
+        page_slug VARCHAR(120) NULL,
+        module_name VARCHAR(100) NOT NULL DEFAULT 'Lainnya',
+        sort_order INT NOT NULL DEFAULT 0,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_rbac_menu_feature (feature_key),
+        KEY idx_rbac_menu_page (page_slug),
+        KEY idx_rbac_menu_active (is_active)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS rbac_jabatan_permission (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        unit_kerja VARCHAR(150) NOT NULL DEFAULT '',
+        job_position VARCHAR(150) NOT NULL,
+        group_jabatan VARCHAR(80) NOT NULL DEFAULT '',
+        kode_kantor VARCHAR(5) NOT NULL DEFAULT '*',
+        menu_id BIGINT UNSIGNED NOT NULL,
+        can_view TINYINT(1) NOT NULL DEFAULT 0,
+        can_create TINYINT(1) NOT NULL DEFAULT 0,
+        can_update TINYINT(1) NOT NULL DEFAULT 0,
+        can_delete TINYINT(1) NOT NULL DEFAULT 0,
+        can_export TINYINT(1) NOT NULL DEFAULT 0,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        updated_by VARCHAR(50) NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_rbac_jabatan_menu (unit_kerja, job_position, group_jabatan, kode_kantor, menu_id),
+        KEY idx_rbac_jabatan_lookup (unit_kerja, job_position, group_jabatan, kode_kantor, is_active),
+        KEY idx_rbac_jabatan_menu (menu_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS rbac_user_permission (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        employee_id VARCHAR(50) NOT NULL,
+        menu_id BIGINT UNSIGNED NOT NULL,
+        can_view TINYINT(1) NOT NULL DEFAULT 0,
+        can_create TINYINT(1) NOT NULL DEFAULT 0,
+        can_update TINYINT(1) NOT NULL DEFAULT 0,
+        can_delete TINYINT(1) NOT NULL DEFAULT 0,
+        can_export TINYINT(1) NOT NULL DEFAULT 0,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        updated_by VARCHAR(50) NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_rbac_user_menu (employee_id, menu_id),
+        KEY idx_rbac_user_lookup (employee_id, is_active),
+        KEY idx_rbac_user_menu (menu_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS visitin_rbac_migration (
+        migration_key VARCHAR(100) NOT NULL PRIMARY KEY,
+        applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $insertMenu = $pdo->prepare("INSERT INTO rbac_menu
+        (feature_key, feature_label, page_slug, module_name, sort_order, is_active)
+        VALUES (:feature_key, :feature_label, :page_slug, :module_name, :sort_order, 1)
+        ON DUPLICATE KEY UPDATE feature_label = VALUES(feature_label), page_slug = VALUES(page_slug),
+            module_name = VALUES(module_name), sort_order = VALUES(sort_order), is_active = 1");
+    $pdo->exec("UPDATE rbac_menu SET is_active = 0 WHERE feature_key LIKE 'visitin:%'");
+    foreach (visitinRbacCatalog() as $menu) {
+        $insertMenu->execute([
+            'feature_key' => $menu['feature_key'],
+            'feature_label' => $menu['feature_label'],
+            'page_slug' => $menu['page_slug'],
+            'module_name' => $menu['module_name'],
+            'sort_order' => $menu['sort_order'],
+        ]);
+    }
+
+    visitinRbacMigrateLegacyMenuAccess($pdo);
+}
+
+function visitinRbacMigrateLegacyMenuAccess(PDO $pdo): void
+{
+    $migrationKey = 'legacy_menu_access_by_jabatan_v1';
+    $check = $pdo->prepare('SELECT 1 FROM visitin_rbac_migration WHERE migration_key = :migration_key LIMIT 1');
+    $check->execute(['migration_key' => $migrationKey]);
+    if ($check->fetchColumn()) {
+        return;
+    }
+
+    if (!$pdo->query("SHOW TABLES LIKE 'menu_access_by_jabatan'")->fetchColumn()) {
+        return;
+    }
+
+    $rows = $pdo->query("SELECT job_position, can_access_prospek, can_input_prospek,
+            can_delegate_prospek, can_view_report_prospek, can_access_mapping,
+            can_access_nominatif, can_access_history, can_access_profile
+        FROM menu_access_by_jabatan
+        WHERE kode_kantor IN ('all', '*') AND TRIM(job_position) <> ''
+        ORDER BY job_position")->fetchAll(PDO::FETCH_ASSOC);
+    $insertPermission = $pdo->prepare("INSERT IGNORE INTO rbac_jabatan_permission
+        (unit_kerja, job_position, group_jabatan, kode_kantor, menu_id, can_view, is_active)
+        VALUES ('', :job_position, '', '*', :menu_id, :can_view, 1)");
+    $menuId = $pdo->prepare('SELECT id FROM rbac_menu WHERE feature_key = :feature_key LIMIT 1');
+
+    $pdo->beginTransaction();
+    try {
+        foreach ($rows as $row) {
+            $access = visitinRbacLegacyAccess($row);
+            foreach (visitinRbacCatalog() as $menu) {
+                $menuId->execute(['feature_key' => $menu['feature_key']]);
+                $id = $menuId->fetchColumn();
+                if ($id === false) {
+                    continue;
+                }
+                $insertPermission->execute([
+                    'job_position' => trim((string)$row['job_position']),
+                    'menu_id' => (int)$id,
+                    'can_view' => !empty($access[$menu['access_key']]) ? 1 : 0,
+                ]);
+            }
+        }
+        $mark = $pdo->prepare('INSERT INTO visitin_rbac_migration (migration_key) VALUES (:migration_key)');
+        $mark->execute(['migration_key' => $migrationKey]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function visitinRbacReadScopeAccess(PDO $pdo, string $unitKerja, string $jobPosition): ?array
+{
+    $unitKerja = trim($unitKerja);
+    $jobPosition = trim($jobPosition);
+    if (($unitKerja === '') === ($jobPosition === '')) {
+        return null;
+    }
+
+    $stmt = $pdo->prepare("SELECT m.feature_key, jp.can_view
+        FROM rbac_jabatan_permission jp
+        INNER JOIN rbac_menu m ON m.id = jp.menu_id
+        WHERE jp.unit_kerja = :unit_kerja AND jp.job_position = :job_position
+          AND jp.group_jabatan = '' AND jp.kode_kantor = '*'
+          AND jp.is_active = 1 AND m.is_active = 1
+          AND m.feature_key LIKE 'visitin:%'");
+    $stmt->execute(['unit_kerja' => $unitKerja, 'job_position' => $jobPosition]);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    if (!$rows) {
+        return null;
+    }
+
+    $accessByFeature = [];
+    foreach (visitinRbacCatalog() as $menu) {
+        $accessByFeature[$menu['feature_key']] = $menu['access_key'];
+    }
+    $access = [];
+    foreach ($rows as $row) {
+        $key = $accessByFeature[$row['feature_key']] ?? null;
+        if ($key !== null) {
+            $access[$key] = (int)$row['can_view'] === 1;
+        }
+    }
+    return $access;
+}
+
+function visitinRbacReadUserAccess(PDO $pdo, string $employeeId): ?array
+{
+    $employeeId = trim($employeeId);
+    if ($employeeId === '') {
+        return null;
+    }
+
+    $stmt = $pdo->prepare("SELECT m.feature_key, up.can_view
+        FROM rbac_user_permission up
+        INNER JOIN rbac_menu m ON m.id = up.menu_id
+        WHERE up.employee_id = :employee_id AND up.is_active = 1 AND m.is_active = 1
+          AND m.feature_key LIKE 'visitin:%'");
+    $stmt->execute(['employee_id' => $employeeId]);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    if (!$rows) {
+        return null;
+    }
+
+    $accessByFeature = [];
+    foreach (visitinRbacCatalog() as $menu) {
+        $accessByFeature[$menu['feature_key']] = $menu['access_key'];
+    }
+    $access = [];
+    foreach ($rows as $row) {
+        $key = $accessByFeature[$row['feature_key']] ?? null;
+        if ($key !== null) {
+            $access[$key] = (int)$row['can_view'] === 1;
+        }
+    }
+    return $access;
+}
+
+function visitinRbacMenuAccess(PDO $pdo, string $jobPosition, string $unitKerja = '', string $employeeId = '', array $profile = []): array
+{
+    visitinRbacEnsureSchema($pdo);
+    $jobPosition = trim($jobPosition);
+    $access = visitinRbacDefaultAccess($jobPosition, $profile + ['unit_kerja' => $unitKerja]);
+
+    // Prioritas: override pegawai > jabatan > divisi > default berdasarkan jabatan.
+    if (trim($unitKerja) !== '') {
+        $access = array_merge($access, visitinRbacReadScopeAccess($pdo, $unitKerja, '') ?? []);
+    }
+    if ($jobPosition !== '') {
+        $access = array_merge($access, visitinRbacReadScopeAccess($pdo, '', $jobPosition) ?? []);
+    }
+    $access = array_merge($access, visitinRbacReadUserAccess($pdo, $employeeId) ?? []);
+
+    return visitinRbacDerivedMenuAccess($access);
+}
+

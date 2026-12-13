@@ -1,0 +1,15 @@
+.env
+api/.env
+api/.env.local
+/vendor/
+*.log
+.vscode/
+.idea/
+node_modules/
+/frontend/dist/
+uploads/
+/.user.ini
+/.well-known/
+/https_/
+*.pem
+*.key

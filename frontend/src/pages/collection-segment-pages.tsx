@@ -1,0 +1,381 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Clock3, MapPin, Plus, Search, ShieldCheck, Wallet } from 'lucide-react'
+import { CompactFilterPopover } from '@/components/collection-office-filter'
+import { CollectionReportToggle, CollectionSearchPopover } from '@/components/collection-toolbar-actions'
+import { FilterMenuSelect } from '@/components/filter-menu-select'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { appContext } from '@/lib/app-context'
+import { loadCreditVisitHistory, type CreditVisit } from '@/lib/collection-credit-visit-api'
+import { CollectionSegmentApiError, loadCollectionSegment, loadCollectionSegmentDetail, type CollectionAccount, type CollectionSegment, type CollectionSegmentListResponse } from '@/lib/collection-segment-api'
+
+type LoadState = 'loading' | 'ready' | 'error' | 'forbidden' | 'unauthorized' | 'unavailable' | 'not-found'
+
+const countFormatter = new Intl.NumberFormat('id-ID')
+const segmentInfo: Record<CollectionSegment, { label: string; title: string; code: string }> = {
+  BE: { label: 'BE · 180+ hari', title: 'Collection BE', code: 'BE' },
+  FE: { label: 'FE · >30 hari', title: 'Collection FE', code: 'FE' },
+  SC: { label: 'SC · 0–30 hari', title: 'Collection SC', code: 'SC' },
+}
+
+function segmentValue(value: string | undefined): CollectionSegment | null {
+  return value === 'BE' || value === 'FE' || value === 'SC' ? value : null
+}
+
+function localDate(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function yesterday() {
+  const date = new Date()
+  date.setDate(date.getDate() - 1)
+  return localDate(date)
+}
+
+function defaultClosingDate() {
+  const actual = new Date(`${yesterday()}T00:00:00`)
+  return localDate(new Date(actual.getFullYear(), actual.getMonth(), 0))
+}
+
+function endOfMonth(month: string) {
+  const [year, monthNumber] = month.split('-').map(Number)
+  if (!year || !monthNumber) return defaultClosingDate()
+  return localDate(new Date(year, monthNumber, 0))
+}
+
+function formatDate(value: string | null | undefined) {
+  if (!value) return 'Tidak tersedia'
+  const parts = value.slice(0, 10).split('-').map(Number)
+  if (parts.length !== 3 || parts.some((part) => !part)) return value
+  return new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(parts[0], parts[1] - 1, parts[2]))
+}
+
+function formatDateTime(value: string) {
+  const date = new Date(value.replace(' ', 'T'))
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+function formatCurrency(value: number | string | null | undefined) {
+  if (value === null || value === undefined || value === '') return 'Data tidak tersedia'
+  const amount = String(value).trim()
+  if (!/^-?\d+(?:\.\d+)?$/.test(amount)) return 'Data tidak tersedia'
+  const negative = amount.startsWith('-')
+  const unsigned = negative ? amount.slice(1) : amount
+  const [integer, decimal] = unsigned.split('.')
+  const roundedInteger = decimal && Number(decimal[0]) >= 5 ? (BigInt(integer) + 1n).toString() : BigInt(integer).toString()
+  const grouped = roundedInteger.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  const isNegative = negative && roundedInteger !== '0'
+  return `Rp ${isNegative ? '-' : ''}${grouped}`
+}
+
+function displayValue(value: unknown) {
+  if (value === null || value === undefined || value === '') return 'Data tidak tersedia'
+  if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak'
+  return String(value)
+}
+
+function paymentBadge(status: string | null | undefined) {
+  if (status === 'SUDAH_BAYAR') return <Badge variant="secondary">Sudah bayar</Badge>
+  if (status === 'BELUM_BAYAR') return <Badge variant="outline">Belum bayar</Badge>
+  return <Badge variant="outline">Status tidak tersedia</Badge>
+}
+
+function accountHref(segment: CollectionSegment, item: CollectionAccount, query: URLSearchParams) {
+  if (!item.kode_kantor || !item.no_rekening) return null
+  const detailQuery = new URLSearchParams(query)
+  if (!detailQuery.has('closing_date')) detailQuery.set('closing_date', defaultClosingDate())
+  if (!detailQuery.has('actual_date')) detailQuery.set('actual_date', yesterday())
+  detailQuery.set('hitung_berdasarkan', 'baki_debet')
+  return `/collection/${segment.toLowerCase()}/${encodeURIComponent(item.kode_kantor)}/${encodeURIComponent(item.no_rekening)}?${detailQuery.toString()}`
+}
+
+export function CollectionSegmentListPage() {
+  const { lineId = '' } = useParams()
+  const segment = segmentValue(lineId.toUpperCase())
+  const basePath = (appContext?.basePath || '').replace(/\/$/, '')
+  const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [closingMonth, setClosingMonth] = useState(() => defaultClosingDate().slice(0, 7))
+  const [actualDate, setActualDate] = useState(yesterday)
+  const basis = 'baki_debet'
+  const [paymentStatus, setPaymentStatus] = useState('semua')
+  const [office, setOffice] = useState('')
+  const [ao, setAo] = useState('')
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(25)
+  const [summaryOpen, setSummaryOpen] = useState(false)
+  const [data, setData] = useState<CollectionSegmentListResponse | null>(null)
+  const [state, setState] = useState<LoadState>('loading')
+  const [errorMessage, setErrorMessage] = useState('')
+  const closingDate = endOfMonth(closingMonth)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 250)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
+  const paramsKey = useMemo(() => {
+    const params = new URLSearchParams({
+      closing_date: closingDate,
+      actual_date: actualDate,
+      hitung_berdasarkan: basis,
+      status_pembayaran: paymentStatus,
+      page: String(page),
+      limit: String(limit),
+    })
+    if (debouncedSearch) params.set('search', debouncedSearch)
+    if (office.trim()) params.set('kode_kantor', office.trim())
+    if (ao.trim()) params.set('kode_ao', ao.trim())
+    return params.toString()
+  }, [closingDate, actualDate, basis, paymentStatus, page, limit, debouncedSearch, office, ao])
+
+  useEffect(() => {
+    if (!segment) return
+    const controller = new AbortController()
+    setState('loading')
+    setErrorMessage('')
+    loadCollectionSegment(basePath, segment, new URLSearchParams(paramsKey), controller.signal)
+      .then((result) => {
+        setData(result)
+        setState('ready')
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        const status = error instanceof CollectionSegmentApiError ? error.status : undefined
+        setState(status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' : status === 404 ? 'not-found' : status === 503 ? 'unavailable' : 'error')
+        setErrorMessage(error instanceof Error ? error.message : 'Data Collection gagal dimuat.')
+      })
+    return () => controller.abort()
+  }, [basePath, paramsKey, segment])
+
+  function resetFilters() {
+    setClosingMonth(defaultClosingDate().slice(0, 7))
+    setActualDate(yesterday())
+    setPaymentStatus('semua')
+    setOffice('')
+    setAo('')
+    setLimit(25)
+    setPage(1)
+  }
+
+  if (!segment) return <SegmentState title="Segment tidak dikenal" message="Pilih BE, FE, atau SC dari menu Collection." />
+  const config = segmentInfo[segment]
+  const pagination = data?.pagination
+  const summary = data?.summary
+  const listQuery = new URLSearchParams(paramsKey)
+  const missingValues = Object.entries(summary || {}).filter(([key, value]) => key.endsWith('_missing_count') && value !== null && value !== undefined && Number(value) > 0)
+  const scopeLabel = data?.scope?.region_name || [data?.scope?.type, data?.scope?.group_code].filter(Boolean).join(' · ') || 'Cakupan mengikuti akses akun'
+
+  return <div className="page-stack ph-list-page collection-segment-page">
+    <Card className="collection-list-card ph-list-card">
+      <CardHeader className="ph-list-header">
+        <div className="ph-list-context">
+          <span className="ph-list-snapshot">{config.label}</span>
+          <span className="ph-list-scope" role="status"><ShieldCheck size={13} />{scopeLabel}</span>
+          <span className="ph-list-snapshot">Closing · {formatDate(data?.closing_date || closingDate)}</span>
+          <span className="ph-list-snapshot">Actual · {formatDate(data?.actual_date || actualDate)}</span>
+          <span className="ph-list-snapshot">Kewajiban · {formatDate(data?.kewajiban_snapshot_date)}</span>
+        </div>
+        <div className="collection-segment-summary" hidden={!summaryOpen}>
+          <SummaryMetric label="Total rekening" value={summary ? formatCount(summary.total_noa) : '—'} icon={<MapPin size={15} />} />
+          <SummaryMetric label="Nominal closing" value={summary ? formatCurrency(summary.total_nominal_closing) : '—'} icon={<Wallet size={15} />} />
+          <SummaryMetric label="Baki debet actual" value={summary ? formatCurrency(summary.total_nominal_actual) : '—'} icon={<Wallet size={15} />} />
+          <SummaryMetric label="Selisih nominal" value={summary ? formatCurrency(summary.selisih_nominal) : '—'} icon={<Wallet size={15} />} />
+          <SummaryMetric label="Total transaksi" value={summary ? formatCurrency(summary.total_transaksi_kredit) : '—'} icon={<CalendarDays size={15} />} />
+          <SummaryMetric label="Kewajiban pokok" value={summary ? formatCurrency(summary.total_kewajiban_angsuran_pokok) : '—'} icon={<CalendarDays size={15} />} />
+          <SummaryMetric label="Kewajiban bunga" value={summary ? formatCurrency(summary.total_kewajiban_angsuran_bunga) : '—'} icon={<CalendarDays size={15} />} />
+        </div>
+      </CardHeader>
+      <CardContent className="list-card-content ph-list-content" aria-busy={state === 'loading'}>
+        <div className="ph-list-toolbar">
+          <div className="collection-toolbar-actions">
+            <CollectionSearchPopover value={search} onChange={(value) => { setSearch(value); setPage(1) }} label={`Cari data ${segment}`} placeholder="Nama, rekening, kantor, atau AO" />
+            <CollectionReportToggle view="list" />
+            <Button type="button" variant={summaryOpen ? 'secondary' : 'outline'} size="sm" className="collection-summary-toggle" aria-expanded={summaryOpen} aria-controls="collection-segment-summary" title={summaryOpen ? 'Sembunyikan ringkasan' : 'Tampilkan ringkasan'} onClick={() => setSummaryOpen((open) => !open)}>
+              <span>Ringkasan</span>{summaryOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </Button>
+            <CompactFilterPopover activeCount={Number(closingMonth !== defaultClosingDate().slice(0, 7)) + Number(actualDate !== yesterday()) + Number(paymentStatus !== 'semua') + Number(office !== '') + Number(ao !== '') + Number(limit !== 25)} onReset={resetFilters}>
+              <div className="collection-filter-extra-grid">
+                <label className="ph-created-filter"><span>Closing · akhir bulan</span><Input type="month" value={closingMonth} aria-label="Bulan closing" onChange={(event) => { const nextMonth = event.target.value || defaultClosingDate().slice(0, 7); const nextClosing = endOfMonth(nextMonth); setClosingMonth(nextMonth); setActualDate((current) => current < nextClosing ? nextClosing : current); setPage(1) }} /></label>
+                <label className="ph-created-filter"><span>Actual</span><Input type="date" value={actualDate} min={closingDate} aria-label="Tanggal actual" onChange={(event) => { setActualDate(event.target.value); setPage(1) }} /></label>
+                <div className="collection-office-filter-field"><Label htmlFor="collection-payment-status">Status pembayaran</Label><FilterMenuSelect id="collection-payment-status" ariaLabel="Status pembayaran" value={paymentStatus} onValueChange={(value) => { setPaymentStatus(value); setPage(1) }} options={[{ value: 'semua', label: 'Semua status' }, { value: 'sudah_bayar', label: 'Sudah bayar' }, { value: 'belum_bayar', label: 'Belum bayar' }]} /></div>
+                <label className="ph-created-filter"><span>Kode kantor</span><Input value={office} maxLength={10} inputMode="numeric" aria-label="Kode kantor" placeholder="Semua kantor" onChange={(event) => { setOffice(event.target.value.replace(/\D/g, '')); setPage(1) }} /></label>
+                <label className="ph-created-filter"><span>Kode AO</span><Input value={ao} maxLength={50} aria-label="Kode AO" placeholder="Semua AO" onChange={(event) => { setAo(event.target.value); setPage(1) }} /></label>
+                <div className="collection-office-filter-field"><Label htmlFor="collection-limit">Jumlah baris</Label><FilterMenuSelect id="collection-limit" ariaLabel="Jumlah baris" value={String(limit)} onValueChange={(value) => { setLimit(Number(value)); setPage(1) }} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /></div>
+              </div>
+            </CompactFilterPopover>
+          </div>
+          <span className="ph-result-count" aria-live="polite">{state === 'ready' && pagination ? `${countFormatter.format(pagination.total || 0)} rekening` : state === 'loading' ? 'Memuat rekening…' : ''}</span>
+        </div>
+
+        {state === 'loading' && <div className="ph-page-state" role="status"><span className="ph-loading-pulse" /><span>Memuat daftar {segment}…</span></div>}
+        {state !== 'loading' && state !== 'ready' && <SegmentState title={stateTitle(state)} message={errorMessage} />}
+        {state === 'ready' && missingValues.length > 0 && <div className="ph-amount-call-notice" role="status">Sebagian nilai sumber tidak tersedia: {missingValues.map(([key, value]) => `${key.replace('_missing_count', '')} (${displayValue(value)})`).join(' · ')}. Nilai tersebut tidak dihitung sebagai saldo nol.</div>}
+        {state === 'ready' && data && data.items.length > 0 && <>
+          <div className="ph-desktop-table-wrap collection-segment-table-wrap" role="region" aria-label={`Daftar rekening ${segment}`} tabIndex={0}>
+            <table className="ph-visit-table"><thead><tr><th>Debitur / rekening</th><th>Kantor / AO</th><th>DPD closing</th><th>DPD actual</th><th>Nominal closing</th><th>Nominal actual</th><th>Selisih</th><th>Status bayar</th><th /></tr></thead><tbody>{data.items.map((item) => {
+              const href = accountHref(segment, item, listQuery)
+              return <tr key={`${item.kode_kantor}:${item.no_rekening}`}>
+                <td>{href ? <Link to={href} className="ph-visit-debtor-link"><strong>{item.nama_nasabah || 'Nama tidak tersedia'}</strong><small>{item.no_rekening}</small></Link> : <div className="ph-visit-debtor-link"><strong>{item.nama_nasabah || 'Nama tidak tersedia'}</strong><small>{displayValue(item.no_rekening)}</small></div>}</td>
+                <td>{item.nama_kantor || item.kode_kantor || 'Kantor tidak tersedia'}<small>{item.nama_ao || item.kode_ao || 'AO tidak tersedia'}</small></td>
+                <td>{displayValue(item.hari_menunggak_closing)}{item.hari_menunggak_closing !== null && ' hari'}</td>
+                <td>{displayValue(item.hari_menunggak_actual)}{item.hari_menunggak_actual !== null && ' hari'}</td>
+                <td>{formatCurrency(item.nominal_closing)}</td>
+                <td><strong>{formatCurrency(item.nominal_actual)}</strong></td>
+                <td>{formatCurrency(item.selisih_nominal)}</td>
+                <td>{paymentBadge(item.status_pembayaran)}</td>
+                <td>{href && <Button asChild variant="ghost" size="icon-sm" aria-label={`Detail ${item.nama_nasabah || item.no_rekening}`}><Link to={href}><ArrowRight size={15} /></Link></Button>}</td>
+              </tr>
+            })}</tbody></table>
+          </div>
+          <div className="ph-visit-mobile-list collection-segment-mobile-list">{data.items.map((item) => {
+            const href = accountHref(segment, item, listQuery)
+            const content = <><div><strong>{item.nama_nasabah || 'Nama tidak tersedia'}</strong><span>{displayValue(item.no_rekening)} · {item.nama_kantor || `Kantor ${item.kode_kantor || '—'}`}</span></div>{paymentBadge(item.status_pembayaran)}<small>{item.nama_ao || item.kode_ao || 'AO tidak tersedia'} · DPD actual {displayValue(item.hari_menunggak_actual)} hari</small><div className="ph-visit-mobile-values"><span>Closing<strong>{formatCurrency(item.nominal_closing)}</strong></span><span>Actual<strong>{formatCurrency(item.nominal_actual)}</strong></span><span>Selisih<strong>{formatCurrency(item.selisih_nominal)}</strong></span></div></>
+            return href ? <Link className="ph-visit-mobile-card" key={`${item.kode_kantor}:${item.no_rekening}`} to={href}>{content}</Link> : <article className="ph-visit-mobile-card" key={`${item.kode_kantor}:${item.no_rekening}`}>{content}</article>
+          })}</div>
+          <div className="ph-visit-pagination"><span>Halaman {pagination?.page || page} dari {pagination?.total_pages || 1} · {countFormatter.format(pagination?.total || 0)} rekening</span><div><Button variant="outline" size="sm" disabled={!pagination || (pagination.page || 1) <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}><ChevronLeft size={15} /> Sebelumnya</Button><Button variant="outline" size="sm" disabled={!pagination || (pagination.page || 1) >= (pagination.total_pages || 1)} onClick={() => setPage((current) => current + 1)}>Berikutnya <ChevronRight size={15} /></Button></div></div>
+        </>}
+        {state === 'ready' && data && data.items.length === 0 && <div className="ph-visit-empty"><Search size={19} /><strong>Tidak ada rekening {segment} untuk filter ini</strong><p>Ubah tanggal closing, tanggal actual, atau filter pencarian.</p></div>}
+      </CardContent>
+    </Card>
+  </div>
+}
+
+export function CollectionSegmentDetailPage() {
+  const { lineId = '', kodeKantor = '', noRekening = '' } = useParams()
+  const [searchParams] = useSearchParams()
+  const segment = segmentValue(lineId.toUpperCase())
+  const basePath = (appContext?.basePath || '').replace(/\/$/, '')
+  const closingDate = searchParams.get('closing_date') || defaultClosingDate()
+  const actualDate = searchParams.get('actual_date') || yesterday()
+  const basis = 'baki_debet'
+  const [item, setItem] = useState<CollectionAccount | null>(null)
+  const [scope, setScope] = useState<string>('')
+  const [obligationSnapshotDate, setObligationSnapshotDate] = useState<string | null>(null)
+  const [recentVisits, setRecentVisits] = useState<CreditVisit[]>([])
+  const [recentVisitCount, setRecentVisitCount] = useState(0)
+  const [visitHistoryError, setVisitHistoryError] = useState('')
+  const [state, setState] = useState<LoadState>('loading')
+  const [errorMessage, setErrorMessage] = useState('')
+  const backParams = new URLSearchParams(searchParams)
+  backParams.set('closing_date', closingDate)
+  backParams.set('actual_date', actualDate)
+  backParams.set('hitung_berdasarkan', basis)
+  const backQuery = backParams.toString()
+
+  useEffect(() => {
+    if (!segment) return
+    const controller = new AbortController()
+    setState('loading')
+    loadCollectionSegmentDetail(basePath, segment, kodeKantor, noRekening, new URLSearchParams({ closing_date: closingDate, actual_date: actualDate, hitung_berdasarkan: basis }), controller.signal)
+      .then((result) => {
+        setItem(result.item)
+        setScope(result.scope?.region_name || result.scope?.type || '')
+        setObligationSnapshotDate(result.kewajiban_snapshot_date)
+        setState('ready')
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        const status = error instanceof CollectionSegmentApiError ? error.status : undefined
+        setState(status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' : status === 404 ? 'not-found' : status === 503 ? 'unavailable' : 'error')
+        setErrorMessage(error instanceof Error ? error.message : 'Detail rekening gagal dimuat.')
+      })
+    return () => controller.abort()
+  }, [basePath, segment, kodeKantor, noRekening, closingDate, actualDate, basis])
+
+  useEffect(() => {
+    if (!segment) return
+    const controller = new AbortController()
+    setRecentVisits([])
+    setRecentVisitCount(0)
+    setVisitHistoryError('')
+    loadCreditVisitHistory(basePath, {
+      segment,
+      kode_kantor: kodeKantor,
+      no_rekening: noRekening,
+      closing_date: closingDate,
+      actual_date: actualDate,
+      page: 1,
+      per_page: 5,
+    }, controller.signal)
+      .then((result) => {
+        setRecentVisits(result.items)
+        setRecentVisitCount(result.pagination.total_rows)
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        setVisitHistoryError(error instanceof Error ? error.message : 'Riwayat kunjungan gagal dimuat.')
+      })
+    return () => controller.abort()
+  }, [basePath, segment, kodeKantor, noRekening, closingDate, actualDate])
+
+  if (!segment) return <SegmentState title="Segment tidak dikenal" message="Segment rekening tidak ditemukan." />
+  const listHref = `/collection/${segment.toLowerCase()}?${backQuery}`
+  const accountPath = `/collection/${segment.toLowerCase()}/${encodeURIComponent(kodeKantor)}/${encodeURIComponent(noRekening)}`
+  const historyHref = `${accountPath}/riwayat?${backQuery}`
+  const createVisitHref = `${accountPath}/kunjungan/new?${backQuery}`
+  if (state === 'loading') return <div className="ph-page-state" role="status"><span className="ph-loading-pulse" /><span>Memuat detail rekening…</span></div>
+  if (state !== 'ready' || !item) return <div className="page-stack"><SegmentState title={stateTitle(state)} message={errorMessage} /><Button asChild variant="outline"><Link to={listHref}><ArrowLeft size={15} /> Kembali ke daftar {segment}</Link></Button></div>
+
+  return <div className="page-stack">
+    <div className="breadcrumbs"><Link to={listHref}>{segmentInfo[segment].label}</Link><ChevronRight size={14} /><span>Detail rekening</span></div>
+    <section className="page-intro history-intro ph-detail-intro"><div><div className="overline">DETAIL REKENING · {segment}</div><h1>{item.nama_nasabah || 'Nama tidak tersedia'}</h1><p>{item.no_rekening || noRekening} <i>·</i> {item.nama_kantor || `Kantor ${item.kode_kantor || kodeKantor}`}</p></div><div className="ph-detail-actions"><Button asChild variant="outline"><Link to={listHref}><ArrowLeft size={15} /> Daftar {segment}</Link></Button><Button asChild variant="outline"><Link to={historyHref}><Clock3 size={15} /> Riwayat</Link></Button><Button asChild className="primary-action"><Link to={createVisitHref}><Plus size={15} /> Catat kunjungan</Link></Button></div></section>
+    <div className="ph-visit-detail-meta"><Badge variant="outline">{segmentInfo[segment].label}</Badge>{paymentBadge(item.status_pembayaran)}{scope && <Badge variant="outline">{scope}</Badge>}</div>
+    <div className="collection-segment-detail-grid">
+      <DetailCard title="Identitas rekening" description="Informasi debitur, kantor, dan AO." fields={[
+        ['Nama debitur', item.nama_nasabah], ['Nomor rekening', item.no_rekening], ['Kode kantor', item.kode_kantor], ['Nama kantor', item.nama_kantor], ['Kode AO', item.kode_ao], ['Nama AO', item.nama_ao], ['Jabatan AO', item.job_position_ao], ['Kode group 1', item.kode_group1], ['Nama kankas', item.nama_kankas], ['Kode group 2', item.kode_group2],
+      ]} />
+      <DetailCard title="Snapshot dan tunggakan" description={`Closing ${formatDate(closingDate)} · Actual ${formatDate(actualDate)} · Nominal memakai baki debet.`} fields={[
+        ['DPD closing', item.hari_menunggak_closing === null ? null : `${item.hari_menunggak_closing} hari`], ['DPD actual', item.hari_menunggak_actual === null ? null : `${item.hari_menunggak_actual} hari`], ['Nominal closing', formatCurrency(item.nominal_closing)], ['Nominal actual', formatCurrency(item.nominal_actual)], ['Selisih nominal', formatCurrency(item.selisih_nominal)], ['Kolektibilitas', item.kolektibilitas], ['Nilai CKPN', formatCurrency(item.nilai_ckpn)], ['Tunggakan pokok', formatCurrency(item.tunggakan_pokok)], ['Tunggakan bunga', formatCurrency(item.tunggakan_bunga)], ['Hari tunggakan pokok', item.hari_menunggak_pokok], ['Hari tunggakan bunga', item.hari_menunggak_bunga],
+      ]} />
+      <DetailCard title="Pembayaran dan kewajiban" description="Ringkasan periode dan jadwal angsuran." fields={[
+        ['Tanggal snapshot kewajiban', formatDate(obligationSnapshotDate)],
+        ['Tanggal jatuh tempo', formatDate(item.tgl_jatuh_tempo)], ['Kewajiban angsuran pokok', formatCurrency(item.kewajiban_angsuran_pokok)], ['Kewajiban angsuran bunga', formatCurrency(item.kewajiban_angsuran_bunga)], ['Angsuran pokok periode', formatCurrency(item.angsuran_pokok_periode)], ['Angsuran bunga periode', formatCurrency(item.angsuran_bunga_periode)], ['Angsuran denda periode', formatCurrency(item.angsuran_denda_periode)], ['Diskon bunga periode', formatCurrency(item.diskon_bunga_periode)], ['Total transaksi kredit', formatCurrency(item.total_transaksi_kredit)], ['Status pembayaran', item.status_pembayaran], ['Status portofolio', item.status_portofolio],
+      ]} />
+      <Card className="panel-card ph-visit-detail-card"><CardHeader className="panel-heading"><div><CardTitle>Alamat, virtual account, dan cleansing</CardTitle><CardDescription>Informasi tambahan rekening dan kelengkapan mapping.</CardDescription></div><CircleAlert size={17} className="panel-icon" /></CardHeader><CardContent className="ph-visit-fields"><div className="ph-visit-note"><span>Alamat</span><p>{displayValue(item.alamat)}</p></div><Field label="VA Mandiri" value={item.va_mandiri} /><Field label="VA Permata" value={item.va_permata} /><Field label="Wajib cleansing" value={item.wajib_cleansing === true || item.wajib_cleansing === 1 || item.wajib_cleansing === '1' || item.wajib_cleansing === 'true' ? 'Ya' : item.wajib_cleansing === false || item.wajib_cleansing === 0 || item.wajib_cleansing === '0' || item.wajib_cleansing === 'false' ? 'Tidak' : null} /><div className="ph-visit-note"><span>Keterangan cleansing</span><p>{displayValue(item.keterangan_cleansing)}</p></div></CardContent></Card>
+    </div>
+    <Card className="panel-card ph-visit-history-card">
+      <CardHeader className="panel-heading">
+        <div><CardTitle>Riwayat kunjungan</CardTitle><CardDescription>{recentVisitCount ? `${countFormatter.format(recentVisitCount)} catatan tersimpan untuk rekening ini.` : 'Belum ada catatan kunjungan pada rekening ini.'}</CardDescription></div>
+        <Button asChild variant="outline" size="sm"><Link to={historyHref}>Lihat semua <ArrowRight size={14} /></Link></Button>
+      </CardHeader>
+      <CardContent>
+        {visitHistoryError ? <div className="ph-amount-call-notice" role="status">{visitHistoryError}</div> : recentVisits.length ? <div className="ph-visit-history-list">{recentVisits.map((visit) => <Link to={`/collection/kredit/kunjungan/${encodeURIComponent(visit.id)}?return_to=${encodeURIComponent(historyHref)}`} className="ph-visit-history-row" key={visit.id}><span className="ph-visit-history-icon"><MapPin size={16} /></span><span className="ph-visit-history-main"><strong>{visit.action_code || visit.action_type || 'Kunjungan'}</strong><span>{visit.note || 'Tidak ada keterangan.'}</span><small>{visit.author_id || 'Petugas'} · {visit.location || 'Lokasi tidak tersedia'} · {visit.created_at ? formatDateTime(visit.created_at) : 'Waktu tidak tersedia'}</small></span><ArrowRight size={16} className="ph-visit-history-arrow" /></Link>)}</div> : <div className="ph-visit-empty"><MapPin size={19} /><strong>Belum ada riwayat kunjungan</strong><p>Catatan kunjungan yang dapat Anda lihat akan muncul di sini.</p></div>}
+      </CardContent>
+    </Card>
+  </div>
+}
+
+function formatCount(value: number | string | null | undefined) {
+  if (value === null || value === undefined || value === '') return 'Data tidak tersedia'
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? countFormatter.format(parsed) : 'Data tidak tersedia'
+}
+
+function stateTitle(state: LoadState) {
+  if (state === 'unauthorized') return 'Sesi login berakhir'
+  if (state === 'forbidden') return 'Akses tidak tersedia'
+  if (state === 'unavailable') return 'Sumber data belum tersedia'
+  if (state === 'not-found') return 'Data rekening tidak tersedia'
+  return 'Data gagal dimuat'
+}
+
+function SegmentState({ title, message }: { title: string; message: string }) {
+  return <div className="ph-request-state" role="alert"><Search size={20} /><strong>{title}</strong><p>{message}</p></div>
+}
+
+function SummaryMetric({ label, value, icon }: { label: string; value: string; icon: ReactNode }) {
+  return <Card className="summary-mini"><CardContent><span className="summary-mini-icon">{icon}</span><span className="summary-mini-label">{label}</span><strong>{value}</strong></CardContent></Card>
+}
+
+function DetailCard({ title, description, fields }: { title: string; description: string; fields: Array<[string, unknown]> }) {
+  return <Card className="panel-card ph-visit-detail-card"><CardHeader className="panel-heading"><div><CardTitle>{title}</CardTitle><CardDescription>{description}</CardDescription></div></CardHeader><CardContent className="ph-visit-fields">{fields.map(([label, value]) => <Field key={label} label={label} value={value} />)}</CardContent></Card>
+}
+
+function Field({ label, value }: { label: string; value: unknown }) {
+  return <div className="ph-visit-field"><span>{label}</span><strong>{displayValue(value)}</strong></div>
+}

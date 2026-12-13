@@ -1,0 +1,71 @@
+import type { PhListResponse, PhKorwilOption, PhOfficeOption, PhScope } from '@/lib/collection-ph-api'
+import { PhApiError } from '@/lib/collection-ph-api'
+
+export type PhMappingProgressItem = {
+  employee_id: string
+  employee_name: string
+  employee_job_position: string
+  assigned_accounts: number
+  office_count: number
+  office_names: string
+  visited_accounts: number
+  visit_count: number
+  total_amount_call: string | null
+  total_saldo_ph: string | null
+}
+
+export type PhMappingProgressResponse = {
+  items: PhMappingProgressItem[]
+  summary: {
+    employee_count: number
+    total_assigned_accounts: number
+    total_amount_call: string | null
+    total_saldo_ph: string | null
+    visited_accounts: number
+    visit_count: number
+  }
+  employees: Array<{ id: string; name: string; job_position: string }>
+  offices: PhOfficeOption[]
+  korwils: PhKorwilOption[]
+  scope: PhScope
+  filters: { kode_kantor: string; korwil: string; employee_id: string; created: string; actual_date: string }
+  amount_call: { available: boolean; stale: boolean; message: string | null }
+  pagination: { page: number; per_page: number; total_rows: number; total_pages: number }
+}
+
+type ApiEnvelope<T> = { status: number; message?: string; data?: T | null }
+
+async function load<T>(basePath: string, params: URLSearchParams, signal?: AbortSignal): Promise<T> {
+  try {
+    const response = await fetch(`${basePath}/api/?${params.toString()}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+      signal,
+    })
+    let payload: ApiEnvelope<T>
+    try {
+      payload = await response.json() as ApiEnvelope<T>
+    } catch {
+      throw new PhApiError('Respons server progres mapping tidak dapat dibaca.', response.status)
+    }
+    if (!response.ok || payload.status !== 200 || !payload.data) {
+      throw new PhApiError(payload.message || 'Data progres mapping gagal dimuat.', response.status)
+    }
+    return payload.data
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    if (error instanceof PhApiError) throw error
+    throw new PhApiError('Data progres mapping gagal dimuat. Periksa koneksi lalu coba lagi.')
+  }
+}
+
+export function loadPhMappingProgress(basePath: string, params: URLSearchParams, signal?: AbortSignal) {
+  params.set('action', 'collection_ph_mapping_progress')
+  return load<PhMappingProgressResponse>(basePath, params, signal)
+}
+
+export function loadPhMappingAccounts(basePath: string, params: URLSearchParams, signal?: AbortSignal) {
+  params.set('action', 'collection_ph_mapping_accounts')
+  return load<PhListResponse>(basePath, params, signal)
+}

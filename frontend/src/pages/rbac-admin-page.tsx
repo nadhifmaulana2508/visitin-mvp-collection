@@ -1,0 +1,418 @@
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { AlertCircle, Building2, Check, LoaderCircle, RotateCcw, Save, Search, ShieldCheck, UsersRound } from 'lucide-react'
+import { toast } from 'sonner'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { appContext } from '@/lib/app-context'
+import {
+  loadRbacBootstrap,
+  loadRbacMatrix,
+  resetRbacUsers,
+  saveRbacMatrix,
+  type RbacBootstrap,
+  type RbacMenu,
+  type SaveRbacPayload,
+} from '@/lib/rbac-api'
+
+type ScopeMode = 'user' | 'role' | 'division'
+type MatrixStatus = 'idle' | 'loading' | 'ready' | 'error'
+type RequestAction = 'save' | 'reset' | null
+
+const scopeNotes: Record<ScopeMode, string> = {
+  user: 'Akses pegawai menampilkan aturan efektif. Simpan untuk membuat override; reset mengembalikan akses ke jabatan dan divisi. Jika beberapa pegawai dipilih, akses pegawai pertama menjadi acuan untuk semua.',
+  role: 'Akses jabatan berlaku untuk seluruh pegawai dengan jabatan yang sama. Pengaturan pegawai dapat menimpanya.',
+  division: 'Akses divisi menjadi lapisan dasar dan dapat ditimpa oleh pengaturan jabatan atau pegawai.',
+}
+
+const sourceLabels: Record<string, string> = {
+  default: 'Mengikuti default jabatan',
+  jabatan: 'Akses jabatan tersimpan',
+  divisi: 'Akses divisi tersimpan',
+  empty: 'Belum ada override divisi',
+  effective: 'Menampilkan akses efektif pegawai',
+  override: 'Override pegawai aktif',
+}
+
+function sourceLabel(source: string) {
+  return sourceLabels[source] || 'Akses tersimpan'
+}
+
+function normalizeAccess(value: boolean | number | undefined) {
+  return value === true || Number(value) === 1
+}
+
+function groupMenus(menus: RbacMenu[]) {
+  const groups = new Map<string, RbacMenu[]>()
+  for (const menu of menus) {
+    const group = menu.module_name || 'Lainnya'
+    groups.set(group, [...(groups.get(group) || []), menu])
+  }
+  return [...groups.entries()]
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : 'Permintaan gagal. Coba lagi.'
+}
+
+export function RbacAdminPage() {
+  const basePath = (appContext?.basePath || '').replace(/\/$/, '')
+  const [bootstrap, setBootstrap] = useState<RbacBootstrap | null>(null)
+  const [bootstrapStatus, setBootstrapStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [bootstrapError, setBootstrapError] = useState('')
+  const [bootstrapRevision, setBootstrapRevision] = useState(0)
+  const [mode, setMode] = useState<ScopeMode>('role')
+  const [jobPosition, setJobPosition] = useState('')
+  const [division, setDivision] = useState('')
+  const [selectedUsers, setSelectedUsers] = useState<string[]>([])
+  const [jobSearch, setJobSearch] = useState('')
+  const [divisionSearch, setDivisionSearch] = useState('')
+  const [userSearch, setUserSearch] = useState('')
+  const [matrixStatus, setMatrixStatus] = useState<MatrixStatus>('idle')
+  const [matrixError, setMatrixError] = useState('')
+  const [statusText, setStatusText] = useState('Memuat data...')
+  const [source, setSource] = useState('default')
+  const [permissions, setPermissions] = useState<Record<string, boolean>>({})
+  const [persistedPermissions, setPersistedPermissions] = useState<Record<string, boolean>>({})
+  const [dirty, setDirty] = useState(false)
+  const [busy, setBusy] = useState<RequestAction>(null)
+  const [matrixRevision, setMatrixRevision] = useState(0)
+
+  const jobs = bootstrap?.jobs || []
+  const divisions = bootstrap?.divisions || []
+  const users = bootstrap?.users || []
+  const menus = bootstrap?.menus || []
+  const groupedMenus = useMemo(() => groupMenus(menus), [menus])
+  const visibleJobs = useMemo(() => {
+    const needle = jobSearch.trim().toLocaleLowerCase('id')
+    return jobs.filter((item) => item.toLocaleLowerCase('id').includes(needle))
+  }, [jobs, jobSearch])
+  const visibleDivisions = useMemo(() => {
+    const needle = divisionSearch.trim().toLocaleLowerCase('id')
+    return divisions.filter((item) => item.toLocaleLowerCase('id').includes(needle))
+  }, [divisions, divisionSearch])
+  const visibleUsers = useMemo(() => {
+    const needle = userSearch.trim().toLocaleLowerCase('id')
+    return users.filter((user) => [user.employee_id, user.full_name, user.job_position, user.unit_kerja, user.branch_name]
+      .some((value) => String(value || '').toLocaleLowerCase('id').includes(needle)))
+  }, [users, userSearch])
+  const primaryUser = selectedUsers[0] || ''
+  const selectedUserSet = useMemo(() => new Set(selectedUsers), [selectedUsers])
+  const enabledCount = Object.values(permissions).filter(Boolean).length
+  const allVisibleUsersSelected = visibleUsers.length > 0 && visibleUsers.every((user) => selectedUserSet.has(user.employee_id))
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setBootstrapStatus('loading')
+    setBootstrapError('')
+    setStatusText('Memuat data...')
+
+    loadRbacBootstrap(basePath, controller.signal)
+      .then((result) => {
+        setBootstrap(result)
+        setJobPosition((current) => current || result.jobs[0] || '')
+        setDivision((current) => current || result.divisions[0] || '')
+        setBootstrapStatus('ready')
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        setBootstrapError(errorMessage(error))
+        setStatusText(errorMessage(error))
+        setBootstrapStatus('error')
+      })
+
+    return () => controller.abort()
+  }, [basePath, bootstrapRevision])
+
+  useEffect(() => {
+    if (bootstrapStatus !== 'ready') return
+
+    const selectedScope = mode === 'role' ? jobPosition : mode === 'division' ? division : primaryUser
+    if (!selectedScope) {
+      setPermissions({})
+      setPersistedPermissions({})
+      setDirty(false)
+      setMatrixStatus('idle')
+      setStatusText(mode === 'user' ? 'Pilih pegawai terlebih dahulu' : mode === 'division' ? 'Pilih divisi terlebih dahulu' : 'Pilih jabatan terlebih dahulu')
+      return
+    }
+
+    const controller = new AbortController()
+    const params: Record<string, string> = mode === 'role'
+      ? { scope: 'role', job_position: jobPosition }
+      : mode === 'division'
+        ? { scope: 'division', unit_kerja: division }
+        : { scope: 'user', employee_id: primaryUser }
+
+    setMatrixStatus('loading')
+    setMatrixError('')
+    setStatusText(mode === 'user' ? 'Memuat akses pegawai...' : mode === 'division' ? 'Memuat matrix divisi...' : 'Memuat matrix jabatan...')
+
+    loadRbacMatrix(basePath, params, controller.signal)
+      .then((result) => {
+        const next = Object.fromEntries(result.permissions.map((item) => [item.feature_key, normalizeAccess(item.can_view)]))
+        setPermissions(next)
+        setPersistedPermissions(next)
+        setSource(result.source || 'default')
+        setDirty(false)
+        setMatrixStatus('ready')
+        setStatusText(sourceLabel(result.source || 'default'))
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        setMatrixError(errorMessage(error))
+        setMatrixStatus('error')
+        setStatusText(errorMessage(error))
+      })
+
+    return () => controller.abort()
+  }, [basePath, bootstrapStatus, division, jobPosition, matrixRevision, mode, primaryUser])
+
+  function changeMode(value: string) {
+    if (value === 'user' || value === 'role' || value === 'division') setMode(value)
+  }
+
+  function updateJobSearch(value: string) {
+    setJobSearch(value)
+    const nextJobs = jobs.filter((item) => item.toLocaleLowerCase('id').includes(value.trim().toLocaleLowerCase('id')))
+    if (jobPosition && !nextJobs.includes(jobPosition)) setJobPosition(nextJobs[0] || '')
+  }
+
+  function updateDivisionSearch(value: string) {
+    setDivisionSearch(value)
+    const nextDivisions = divisions.filter((item) => item.toLocaleLowerCase('id').includes(value.trim().toLocaleLowerCase('id')))
+    if (division && !nextDivisions.includes(division)) setDivision(nextDivisions[0] || '')
+  }
+
+  function toggleUser(employeeId: string) {
+    setSelectedUsers((current) => current.includes(employeeId)
+      ? current.filter((id) => id !== employeeId)
+      : [...current, employeeId])
+  }
+
+  function toggleVisibleUsers() {
+    const visibleIds = visibleUsers.map((user) => user.employee_id)
+    setSelectedUsers((current) => allVisibleUsersSelected
+      ? current.filter((id) => !visibleIds.includes(id))
+      : [...current, ...visibleIds.filter((id) => !current.includes(id))])
+  }
+
+  function updateFeature(featureKey: string, checked: boolean) {
+    setPermissions((current) => ({ ...current, [featureKey]: checked }))
+    setDirty(true)
+    setStatusText('Ada perubahan belum disimpan')
+  }
+
+  function updateGroup(groupMenusList: RbacMenu[], checked: boolean) {
+    setPermissions((current) => {
+      const next = { ...current }
+      for (const menu of groupMenusList) next[menu.feature_key] = checked
+      return next
+    })
+    setDirty(true)
+    setStatusText('Ada perubahan belum disimpan')
+  }
+
+  function discardChanges() {
+    setPermissions(persistedPermissions)
+    setDirty(false)
+    setStatusText(sourceLabel(source))
+  }
+
+  function buildSavePayload(): SaveRbacPayload | null {
+    const featureKeys = Object.entries(permissions).filter(([, allowed]) => allowed).map(([key]) => key)
+    if (mode === 'role' && jobPosition) return { scope: 'role', job_position: jobPosition, feature_keys: featureKeys }
+    if (mode === 'division' && division) return { scope: 'division', unit_kerja: division, feature_keys: featureKeys }
+    if (mode === 'user' && selectedUsers.length) return { scope: 'user', employee_ids: selectedUsers, feature_keys: featureKeys }
+    return null
+  }
+
+  async function saveChanges() {
+    const payload = buildSavePayload()
+    if (!payload || matrixStatus !== 'ready') return
+
+    setBusy('save')
+    setStatusText('Menyimpan akses...')
+    try {
+      await saveRbacMatrix(basePath, payload)
+      setDirty(false)
+      setMatrixRevision((current) => current + 1)
+      toast.success(mode === 'user' ? 'Override pegawai tersimpan' : mode === 'division' ? 'Akses divisi tersimpan' : 'Akses jabatan tersimpan')
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      toast.error('Akses gagal disimpan', { description: errorMessage(error) })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function resetUserOverrides() {
+    if (mode !== 'user' || selectedUsers.length === 0) return
+
+    setBusy('reset')
+    setStatusText('Menghapus override pegawai...')
+    try {
+      await resetRbacUsers(basePath, selectedUsers)
+      setMatrixRevision((current) => current + 1)
+      toast.success('Override dihapus; akses kembali mengikuti jabatan dan divisi')
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      toast.error('Override gagal dihapus', { description: errorMessage(error) })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  function retry() {
+    if (bootstrapStatus === 'error') {
+      setBootstrapStatus('loading')
+      setBootstrapRevision((current) => current + 1)
+      return
+    }
+    setMatrixRevision((current) => current + 1)
+  }
+
+  const isBusy = busy !== null
+  const sourceVariant = matrixStatus === 'error' ? 'destructive' : dirty ? 'secondary' : 'outline'
+
+  return (
+    <div className="page-stack rbac-admin-page">
+      <Card>
+        <CardHeader className="flex flex-row items-start justify-between gap-3 border-b px-4 py-3 sm:px-5">
+          <div className="min-w-0">
+            <CardTitle className="flex items-center gap-2 text-sm"><ShieldCheck size={16} className="text-primary" /> Atur hak akses</CardTitle>
+            <CardDescription className="mt-1">Menu disimpan di database lokal Visitin. Prioritas akses: pegawai, jabatan, lalu divisi.</CardDescription>
+          </div>
+          <Badge variant={sourceVariant} className="max-w-[46%] shrink-0 truncate" title={statusText}>
+            {matrixStatus === 'loading' || bootstrapStatus === 'loading' ? <LoaderCircle className="mr-1 animate-spin" /> : dirty ? <AlertCircle className="mr-1" /> : <Check className="mr-1" />}
+            {statusText}
+          </Badge>
+        </CardHeader>
+
+        <CardContent className="space-y-4 p-4 sm:p-5">
+          {bootstrapStatus === 'loading' && <div className="space-y-3" aria-label="Memuat matrix akses"><Skeleton className="h-9 w-full max-w-md" /><Skeleton className="h-12 w-full" /><Skeleton className="h-64 w-full" /></div>}
+
+          {bootstrapStatus === 'error' && <div className="flex flex-col items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm">
+            <div className="flex items-center gap-2 font-medium text-destructive"><AlertCircle size={16} /> Matrix akses tidak dapat dimuat</div>
+            <p className="text-muted-foreground">{bootstrapError}</p>
+            <Button variant="outline" onClick={retry}><RotateCcw size={14} /> Coba lagi</Button>
+          </div>}
+
+          {bootstrapStatus === 'ready' && <>
+            <Tabs value={mode} onValueChange={changeMode}>
+              <TabsList variant="line" className="h-10 w-full justify-start gap-2 rounded-none border-b bg-transparent p-0">
+                <TabsTrigger value="user" className="flex-none px-3"><UsersRound size={14} /> Per Pegawai</TabsTrigger>
+                <TabsTrigger value="role" className="flex-none px-3">Per Jabatan</TabsTrigger>
+                <TabsTrigger value="division" className="flex-none px-3"><Building2 size={14} /> Per Divisi</TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              {mode === 'role' && <div className="grid gap-2">
+                <Label htmlFor="rbac-job-search">Cari jabatan</Label>
+                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                  <div className="relative"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="rbac-job-search" value={jobSearch} onChange={(event) => updateJobSearch(event.target.value)} placeholder="Cari jabatan..." className="pl-8" /></div>
+                  <Select value={jobPosition} onValueChange={setJobPosition} disabled={!visibleJobs.length}>
+                    <SelectTrigger aria-label="Pilih jabatan"><SelectValue placeholder="Pilih jabatan" /></SelectTrigger>
+                    <SelectContent>{visibleJobs.map((job) => <SelectItem key={job} value={job}>{job}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              </div>}
+
+              {mode === 'division' && <div className="grid gap-2">
+                <Label htmlFor="rbac-division-search">Cari divisi</Label>
+                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                  <div className="relative"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="rbac-division-search" value={divisionSearch} onChange={(event) => updateDivisionSearch(event.target.value)} placeholder="Cari divisi..." className="pl-8" /></div>
+                  <Select value={division} onValueChange={setDivision} disabled={!visibleDivisions.length}>
+                    <SelectTrigger aria-label="Pilih divisi"><SelectValue placeholder="Pilih divisi" /></SelectTrigger>
+                    <SelectContent>{visibleDivisions.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              </div>}
+
+              {mode === 'user' && <div className="grid gap-2 sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="rbac-user-search">Pilih pegawai</Label>
+                  <span className="text-xs text-muted-foreground">{selectedUsers.length ? `${selectedUsers.length} pegawai dipilih` : 'Belum ada pegawai dipilih'}</span>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <div className="relative min-w-0 flex-1"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="rbac-user-search" value={userSearch} onChange={(event) => setUserSearch(event.target.value)} placeholder="Cari nama, ID, jabatan, atau kantor..." className="pl-8" /></div>
+                  <Button type="button" variant="outline" onClick={toggleVisibleUsers} disabled={!visibleUsers.length}>{allVisibleUsersSelected ? 'Lepas hasil' : 'Pilih hasil'}</Button>
+                </div>
+                <div className="grid max-h-56 gap-1 overflow-y-auto rounded-lg border p-2 sm:grid-cols-2">
+                  {visibleUsers.map((user) => <label key={user.employee_id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-2 hover:bg-muted/60">
+                    <Checkbox checked={selectedUserSet.has(user.employee_id)} onCheckedChange={() => toggleUser(user.employee_id)} aria-label={`Pilih ${user.full_name || user.employee_id}`} />
+                    <span className="grid min-w-0"><strong className="truncate text-xs font-medium">{user.full_name || user.employee_id}</strong><small className="truncate text-[11px] text-muted-foreground">{[user.employee_id, user.job_position || 'Jabatan belum diisi', user.unit_kerja].filter(Boolean).join(' · ')}</small></span>
+                  </label>)}
+                  {!visibleUsers.length && <p className="col-span-full px-2 py-6 text-center text-sm text-muted-foreground">Pegawai tidak ditemukan.</p>}
+                </div>
+              </div>}
+            </div>
+
+            {mode === 'user' && selectedUsers.length > 1 && <div className="rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">Matrix pegawai pertama menjadi acuan saat menyimpan ke semua pegawai terpilih.</div>}
+            <div className="rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">{scopeNotes[mode]}</div>
+
+            <div className="overflow-hidden rounded-lg border">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
+                <span>{matrixStatus === 'ready' ? `${enabledCount}/${menus.length} menu aktif` : matrixStatus === 'loading' ? 'Memuat akses...' : 'Akses menu'}</span>
+                <Badge variant="outline">{matrixStatus === 'ready' ? sourceLabel(source) : matrixStatus === 'error' ? 'Gagal dimuat' : ' '}</Badge>
+              </div>
+              <div className="max-h-[min(58vh,540px)] overflow-auto" aria-busy={matrixStatus === 'loading'}>
+                <Table className="min-w-[620px]">
+                  <TableHeader className="sticky top-0 z-10 bg-muted/95 backdrop-blur">
+                    <TableRow>
+                      <TableHead className="w-[48%]">Fitur / halaman</TableHead>
+                      <TableHead className="w-[32%]">Kelompok</TableHead>
+                      <TableHead className="w-[20%] text-center">Akses</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {matrixStatus === 'loading' && <TableRow><TableCell colSpan={3} className="h-28 text-center text-muted-foreground"><LoaderCircle size={16} className="mr-2 inline animate-spin" /> Memuat matrix akses...</TableCell></TableRow>}
+                    {matrixStatus === 'error' && <TableRow><TableCell colSpan={3} className="h-28 text-center"><div className="grid justify-items-center gap-2 text-sm text-muted-foreground"><span>{matrixError}</span><Button size="sm" variant="outline" onClick={retry}><RotateCcw size={13} /> Coba lagi</Button></div></TableCell></TableRow>}
+                    {matrixStatus === 'idle' && <TableRow><TableCell colSpan={3} className="h-28 text-center text-sm text-muted-foreground">{statusText}</TableCell></TableRow>}
+                    {matrixStatus === 'ready' && groupedMenus.map(([group, groupItems]) => {
+                      const enabledInGroup = groupItems.filter((menu) => permissions[menu.feature_key]).length
+                      const groupChecked: boolean | 'indeterminate' = enabledInGroup === groupItems.length ? true : enabledInGroup > 0 ? 'indeterminate' : false
+                      return <Fragment key={group}>
+                        <TableRow key={`group-${group}`} className="bg-muted/50 hover:bg-muted/50">
+                          <TableCell><div className="flex items-center gap-2"><Checkbox checked={groupChecked} onCheckedChange={(checked) => updateGroup(groupItems, checked === true)} aria-label={`Pilih semua menu ${group}`} /><span className="grid"><strong className="text-xs">{group}</strong><small className="text-[10px] text-muted-foreground">{groupItems.length} halaman</small></span></div></TableCell>
+                          <TableCell />
+                          <TableCell className="text-center text-xs font-semibold text-muted-foreground">{enabledInGroup}/{groupItems.length}</TableCell>
+                        </TableRow>
+                        {groupItems.map((menu) => <TableRow key={menu.feature_key}>
+                          <TableCell className="font-medium">{menu.feature_label}</TableCell>
+                          <TableCell className="text-muted-foreground">{menu.module_name}</TableCell>
+                          <TableCell className="text-center"><Checkbox checked={Boolean(permissions[menu.feature_key])} onCheckedChange={(checked) => updateFeature(menu.feature_key, checked === true)} aria-label={`Akses ${menu.feature_label}`} /></TableCell>
+                        </TableRow>)}
+                      </Fragment>
+                    })}
+                    {matrixStatus === 'ready' && !menus.length && <TableRow><TableCell colSpan={3} className="h-28 text-center text-sm text-muted-foreground">Belum ada menu yang dapat diatur.</TableCell></TableRow>}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
+              <span className="text-xs text-muted-foreground">{menus.length} fitur · {matrixStatus === 'ready' ? sourceLabel(source) : statusText}</span>
+              <div className="flex flex-wrap justify-end gap-2">
+                {mode === 'user' && <Button type="button" variant="destructive" disabled={!selectedUsers.length || isBusy} onClick={() => void resetUserOverrides()}><RotateCcw size={14} /> Reset override</Button>}
+                {dirty && <Button type="button" variant="outline" disabled={isBusy} onClick={discardChanges}>Batalkan</Button>}
+                <Button type="button" disabled={!dirty || matrixStatus !== 'ready' || isBusy} onClick={() => void saveChanges()}>
+                  {busy === 'save' ? <LoaderCircle size={14} className="animate-spin" /> : <Save size={14} />}
+                  {mode === 'user' ? 'Simpan override' : 'Simpan akses'}
+                </Button>
+              </div>
+            </div>
+          </>}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

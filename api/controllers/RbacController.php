@@ -1,0 +1,396 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../helpers/rbac_menu.php';
+require_once __DIR__ . '/../helpers/response.php';
+require_once __DIR__ . '/../helpers/audit_log.php';
+
+class RbacController
+{
+    private PDO $pdo;
+    private array $actor;
+
+    public function __construct(PDO $pdo, array $actor)
+    {
+        $this->pdo = $pdo;
+        $this->actor = $actor;
+    }
+
+    private function requireAdmin(): void
+    {
+        if (empty($this->actor['employee_id']) && empty($this->actor['id_peg'])) {
+            sendResponse(401, 'Sesi pengguna tidak valid. Silakan login kembali.');
+        }
+        if (!visitinRbacIsAdmin($this->actor)) {
+            sendResponse(403, 'Hanya developer yang dapat mengatur akses menu.');
+        }
+        visitinRbacEnsureSchema($this->pdo);
+    }
+
+    private function selectedValue(array $input, string $key, string $label, int $maxLength = 150): string
+    {
+        $value = trim((string)($input[$key] ?? ''));
+        if ($value === '' || strlen($value) > $maxLength || preg_match('/[\x00-\x1F\x7F]/', $value)) {
+            sendResponse(422, $label . ' belum dipilih atau formatnya tidak valid.');
+        }
+        return $value;
+    }
+
+    private function featureKeys(array $input): array
+    {
+        if (!is_array($input['feature_keys'] ?? [])) {
+            sendResponse(422, 'Daftar akses menu tidak valid.');
+        }
+        return array_fill_keys(array_intersect(
+            array_values(array_unique(array_map('strval', $input['feature_keys'] ?? []))),
+            array_column(visitinRbacCatalog(), 'feature_key')
+        ), true);
+    }
+
+    private function permissionList(array $access): array
+    {
+        $permissions = [];
+        foreach (visitinRbacCatalog() as $menu) {
+            $permissions[] = [
+                'feature_key' => $menu['feature_key'],
+                'can_view' => !empty($access[$menu['access_key']]),
+            ];
+        }
+        return $permissions;
+    }
+
+    private function findEmployee(string $employeeId): ?array
+    {
+        try {
+            $simpeg = Database::getSimpeg();
+            $stmt = $simpeg->prepare("SELECT
+                    j.id_peg AS employee_id,
+                    COALESCE(p.nama, '') AS full_name,
+                    COALESCE(mj.nama_jabatan, '') AS job_position,
+                    COALESCE(mj.group_jabatan, '') AS group_jabatan,
+                    COALESCE(mj.nama_unit_kerja, '') AS unit_kerja,
+                    COALESCE(k.nama_kantor, '') AS branch_name
+                FROM tb_jabatan j
+                INNER JOIN tb_pegawai p ON j.id_peg = p.id_peg
+                INNER JOIN tb_master_jabatan mj
+                    ON CAST(j.kode_jabatan AS CHAR) = CAST(mj.kode_jabatan AS CHAR)
+                LEFT JOIN tb_kantor k ON j.unit_kerja = k.kode_kantor_detail
+                WHERE j.status_jab = 'Aktif' AND p.status_aktif = '1'
+                  AND j.id_peg = :employee_id
+                ORDER BY j.tmt_jabatan DESC, j.id_jab DESC
+                LIMIT 1");
+            $stmt->execute(['employee_id' => $employeeId]);
+            $employee = $stmt->fetch(PDO::FETCH_ASSOC);
+            return $employee ?: null;
+        } catch (Throwable $e) {
+            error_log('Visitin RBAC employee lookup: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    public function bootstrap(): void
+    {
+        $this->requireAdmin();
+        $jobs = [];
+        $divisions = [];
+        $users = [];
+
+        try {
+            $simpeg = Database::getSimpeg();
+            $jobs = $simpeg->query("SELECT DISTINCT TRIM(mj.nama_jabatan) AS job_position
+                FROM tb_jabatan j
+                INNER JOIN tb_pegawai p ON j.id_peg = p.id_peg
+                INNER JOIN tb_master_jabatan mj
+                    ON CAST(j.kode_jabatan AS CHAR) = CAST(mj.kode_jabatan AS CHAR)
+                WHERE j.status_jab = 'Aktif' AND p.status_aktif = '1'
+                  AND mj.nama_jabatan IS NOT NULL AND TRIM(mj.nama_jabatan) <> ''
+                ORDER BY job_position")->fetchAll(PDO::FETCH_COLUMN);
+
+            $divisions = $simpeg->query("SELECT DISTINCT TRIM(mj.nama_unit_kerja) AS unit_kerja
+                FROM tb_jabatan j
+                INNER JOIN tb_pegawai p ON j.id_peg = p.id_peg
+                INNER JOIN tb_master_jabatan mj
+                    ON CAST(j.kode_jabatan AS CHAR) = CAST(mj.kode_jabatan AS CHAR)
+                WHERE j.status_jab = 'Aktif' AND p.status_aktif = '1'
+                  AND mj.nama_unit_kerja IS NOT NULL AND TRIM(mj.nama_unit_kerja) <> ''
+                ORDER BY unit_kerja")->fetchAll(PDO::FETCH_COLUMN);
+
+            $users = $simpeg->query("SELECT DISTINCT
+                    j.id_peg AS employee_id,
+                    p.nama AS full_name,
+                    COALESCE(mj.nama_jabatan, '') AS job_position,
+                    COALESCE(mj.group_jabatan, '') AS group_jabatan,
+                    COALESCE(mj.nama_unit_kerja, '') AS unit_kerja,
+                    COALESCE(k.nama_kantor, '') AS branch_name
+                FROM tb_jabatan j
+                INNER JOIN tb_pegawai p ON j.id_peg = p.id_peg
+                INNER JOIN tb_master_jabatan mj
+                    ON CAST(j.kode_jabatan AS CHAR) = CAST(mj.kode_jabatan AS CHAR)
+                LEFT JOIN tb_kantor k ON j.unit_kerja = k.kode_kantor_detail
+                WHERE j.status_jab = 'Aktif' AND p.status_aktif = '1'
+                  AND j.id_peg IS NOT NULL AND TRIM(j.id_peg) <> ''
+                ORDER BY full_name, employee_id")->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            error_log('Visitin RBAC SIMPEG bootstrap fallback: ' . $e->getMessage());
+        }
+
+        $savedJobs = $this->pdo->query("SELECT DISTINCT jp.job_position
+            FROM rbac_jabatan_permission jp
+            INNER JOIN rbac_menu m ON m.id = jp.menu_id
+            WHERE jp.unit_kerja = '' AND jp.group_jabatan = '' AND jp.kode_kantor = '*'
+              AND m.feature_key LIKE 'visitin:%' AND TRIM(jp.job_position) <> ''
+            ORDER BY jp.job_position")->fetchAll(PDO::FETCH_COLUMN);
+        $jobs = array_values(array_unique(array_filter(array_map('trim', array_merge($jobs, $savedJobs)))));
+        usort($jobs, static fn(string $left, string $right): int => strnatcasecmp($left, $right));
+
+        $savedDivisions = $this->pdo->query("SELECT DISTINCT jp.unit_kerja
+            FROM rbac_jabatan_permission jp
+            INNER JOIN rbac_menu m ON m.id = jp.menu_id
+            WHERE jp.unit_kerja <> '' AND jp.job_position = '' AND jp.group_jabatan = ''
+              AND jp.kode_kantor = '*' AND m.feature_key LIKE 'visitin:%'
+            ORDER BY jp.unit_kerja")->fetchAll(PDO::FETCH_COLUMN);
+        $divisions = array_values(array_unique(array_filter(array_map('trim', array_merge($divisions, $savedDivisions)))));
+        usort($divisions, static fn(string $left, string $right): int => strnatcasecmp($left, $right));
+
+        $usersById = [];
+        foreach ($users as $user) {
+            $id = trim((string)($user['employee_id'] ?? ''));
+            if ($id !== '') {
+                $usersById[$id] = $user;
+            }
+        }
+        $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
+        if ($actorId !== '' && !isset($usersById[$actorId])) {
+            $usersById[$actorId] = [
+                'employee_id' => $actorId,
+                'full_name' => (string)($this->actor['full_name'] ?? ''),
+                'job_position' => (string)($this->actor['job_position'] ?? ''),
+                'group_jabatan' => (string)($this->actor['group_jabatan'] ?? ''),
+                'unit_kerja' => (string)($this->actor['unit_kerja'] ?? ''),
+                'branch_name' => (string)($this->actor['branch'] ?? ''),
+            ];
+        }
+        $users = array_values($usersById);
+
+        $menus = array_map(static function (array $menu): array {
+            return [
+                'feature_key' => $menu['feature_key'],
+                'feature_label' => $menu['feature_label'],
+                'module_name' => $menu['module_name'],
+                'sort_order' => $menu['sort_order'],
+            ];
+        }, visitinRbacCatalog());
+
+        sendResponse(200, 'Matrix akses menu berhasil dimuat.', [
+            'menus' => $menus,
+            'jobs' => $jobs,
+            'divisions' => $divisions,
+            'users' => $users,
+        ]);
+    }
+
+    public function matrix(array $input): void
+    {
+        $this->requireAdmin();
+        $scope = strtolower(trim((string)($input['scope'] ?? 'role')));
+        $source = 'default';
+
+        if ($scope === 'user' || $scope === 'pegawai') {
+            $employeeId = $this->selectedValue($input, 'employee_id', 'Pegawai', 50);
+            $employee = $this->findEmployee($employeeId);
+            if (!$employee && $employeeId === trim((string)($this->actor['employee_id'] ?? ''))) {
+                $employee = $this->actor;
+            }
+            if (!$employee) {
+                sendResponse(404, 'Data pegawai aktif tidak ditemukan.');
+            }
+            $access = visitinRbacMenuAccess(
+                $this->pdo,
+                (string)($employee['job_position'] ?? ''),
+                (string)($employee['unit_kerja'] ?? ''),
+                $employeeId
+            );
+            $source = visitinRbacReadUserAccess($this->pdo, $employeeId) === null ? 'effective' : 'override';
+            sendResponse(200, 'Akses efektif pegawai berhasil dimuat.', [
+                'employee_id' => $employeeId,
+                'permissions' => $this->permissionList($access),
+                'source' => $source,
+            ]);
+        }
+
+        if ($scope === 'division' || $scope === 'divisi') {
+            $unit = $this->selectedValue($input, 'unit_kerja', 'Divisi');
+            $scopeAccess = visitinRbacReadScopeAccess($this->pdo, $unit, '') ?? [];
+            $access = array_merge(array_fill_keys(array_column(visitinRbacCatalog(), 'access_key'), false), $scopeAccess);
+            $source = $scopeAccess ? 'divisi' : 'empty';
+            sendResponse(200, 'Matrix divisi berhasil dimuat.', [
+                'unit_kerja' => $unit,
+                'permissions' => $this->permissionList($access),
+                'source' => $source,
+            ]);
+        }
+
+        $job = $this->selectedValue($input, 'job_position', 'Jabatan');
+        $access = visitinRbacDefaultAccess($job);
+        $scopeAccess = visitinRbacReadScopeAccess($this->pdo, '', $job);
+        if ($scopeAccess !== null) {
+            $access = array_merge($access, $scopeAccess);
+            $source = 'jabatan';
+        }
+        sendResponse(200, 'Hak akses jabatan berhasil dimuat.', [
+            'job_position' => $job,
+            'permissions' => $this->permissionList($access),
+            'source' => $source,
+        ]);
+    }
+
+    private function saveScopedMatrix(string $unit, string $job, array $selected): void
+    {
+        if ($unit !== '') {
+            $delete = $this->pdo->prepare("DELETE FROM rbac_jabatan_permission
+                WHERE unit_kerja = :unit_kerja AND job_position = ''
+                  AND group_jabatan = '' AND kode_kantor = '*'
+                  AND menu_id IN (SELECT id FROM rbac_menu WHERE feature_key LIKE 'visitin:%')");
+            $delete->execute(['unit_kerja' => $unit]);
+        } else {
+            $delete = $this->pdo->prepare("DELETE FROM rbac_jabatan_permission
+                WHERE unit_kerja = '' AND job_position = :job_position
+                  AND group_jabatan = '' AND kode_kantor = '*'
+                  AND menu_id IN (SELECT id FROM rbac_menu WHERE feature_key LIKE 'visitin:%')");
+            $delete->execute(['job_position' => $job]);
+        }
+
+        $insert = $this->pdo->prepare("INSERT INTO rbac_jabatan_permission
+            (unit_kerja, job_position, group_jabatan, kode_kantor, menu_id, can_view,
+             can_create, can_update, can_delete, can_export, is_active, updated_by)
+            VALUES (:unit_kerja, :job_position, '', '*', :menu_id, :can_view, 0, 0, 0, 0, 1, :updated_by)");
+        $menuId = $this->pdo->prepare('SELECT id FROM rbac_menu WHERE feature_key = :feature_key AND is_active = 1 LIMIT 1');
+        $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
+        foreach (visitinRbacCatalog() as $menu) {
+            $menuId->execute(['feature_key' => $menu['feature_key']]);
+            $id = $menuId->fetchColumn();
+            if ($id === false) {
+                continue;
+            }
+            $insert->execute([
+                'unit_kerja' => $unit,
+                'job_position' => $job,
+                'menu_id' => (int)$id,
+                'can_view' => isset($selected[$menu['feature_key']]) ? 1 : 0,
+                'updated_by' => $actorId,
+            ]);
+        }
+    }
+
+    private function selectedEmployeeIds(array $input): array
+    {
+        $rawIds = $input['employee_ids'] ?? [];
+        if (!is_array($rawIds)) {
+            $rawIds = [$rawIds];
+        }
+        $ids = array_values(array_unique(array_filter(array_map(static fn($id): string => trim((string)$id), $rawIds))));
+        foreach ($ids as $id) {
+            if (strlen($id) > 50 || preg_match('/[\x00-\x1F\x7F]/', $id)) {
+                sendResponse(422, 'ID pegawai tidak valid.');
+            }
+        }
+        if (!$ids) {
+            sendResponse(422, 'Pilih minimal satu pegawai.');
+        }
+        return $ids;
+    }
+
+    public function save(array $input): void
+    {
+        $this->requireAdmin();
+        $selected = $this->featureKeys($input);
+        $scope = strtolower(trim((string)($input['scope'] ?? 'role')));
+
+        if ($scope === 'user' || $scope === 'pegawai') {
+            $ids = $this->selectedEmployeeIds($input);
+            $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
+            $this->pdo->beginTransaction();
+            try {
+                $delete = $this->pdo->prepare("DELETE FROM rbac_user_permission
+                    WHERE employee_id = :employee_id
+                      AND menu_id IN (SELECT id FROM rbac_menu WHERE feature_key LIKE 'visitin:%')");
+                $insert = $this->pdo->prepare("INSERT INTO rbac_user_permission
+                    (employee_id, menu_id, can_view, can_create, can_update, can_delete, can_export, is_active, updated_by)
+                    VALUES (:employee_id, :menu_id, :can_view, 0, 0, 0, 0, 1, :updated_by)");
+                $menuId = $this->pdo->prepare('SELECT id FROM rbac_menu WHERE feature_key = :feature_key AND is_active = 1 LIMIT 1');
+                foreach ($ids as $employeeId) {
+                    $delete->execute(['employee_id' => $employeeId]);
+                    foreach (visitinRbacCatalog() as $menu) {
+                        $menuId->execute(['feature_key' => $menu['feature_key']]);
+                        $id = $menuId->fetchColumn();
+                        if ($id === false) {
+                            continue;
+                        }
+                        $insert->execute([
+                            'employee_id' => $employeeId,
+                            'menu_id' => (int)$id,
+                            'can_view' => isset($selected[$menu['feature_key']]) ? 1 : 0,
+                            'updated_by' => $actorId,
+                        ]);
+                    }
+                }
+                $this->pdo->commit();
+            } catch (Throwable $e) {
+                if ($this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+                throw $e;
+            }
+            visitinAuditLogWrite($this->actor, 'rbac.permissions_saved', 'rbac_permissions', 'user', 'Akses menu pegawai diperbarui', [
+                'scope' => 'user',
+                'target_count' => count($ids),
+                'feature_keys' => array_values(array_keys($selected)),
+            ]);
+            sendResponse(200, 'Override menu pegawai berhasil disimpan.');
+        }
+
+        if ($scope === 'division' || $scope === 'divisi') {
+            $unit = $this->selectedValue($input, 'unit_kerja', 'Divisi');
+            $job = '';
+            $successMessage = 'Akses menu divisi berhasil disimpan.';
+        } else {
+            $unit = '';
+            $job = $this->selectedValue($input, 'job_position', 'Jabatan');
+            $successMessage = 'Akses menu jabatan berhasil disimpan.';
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $this->saveScopedMatrix($unit, $job, $selected);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+        visitinAuditLogWrite($this->actor, 'rbac.permissions_saved', 'rbac_permissions', $scope, $successMessage, [
+            'scope' => $scope,
+            'target' => $scope === 'division' || $scope === 'divisi' ? $unit : $job,
+            'feature_keys' => array_values(array_keys($selected)),
+        ]);
+        sendResponse(200, $successMessage);
+    }
+
+    public function resetUsers(array $input): void
+    {
+        $this->requireAdmin();
+        $ids = $this->selectedEmployeeIds($input);
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->pdo->prepare("DELETE FROM rbac_user_permission
+            WHERE employee_id IN ({$placeholders})
+              AND menu_id IN (SELECT id FROM rbac_menu WHERE feature_key LIKE 'visitin:%')");
+        $stmt->execute($ids);
+        visitinAuditLogWrite($this->actor, 'rbac.user_permissions_reset', 'rbac_permissions', 'user', 'Override akses pegawai direset', [
+            'scope' => 'user',
+            'target_count' => count($ids),
+        ]);
+        sendResponse(200, 'Override dihapus; akses pegawai kembali mengikuti jabatan dan divisi.');
+    }
+}
+

@@ -1,0 +1,218 @@
+export type PhDebtor = {
+  id: number
+  nomor_rekening: string
+  nomor_rekening_lama: string | null
+  nama_nasabah: string | null
+  kode_kantor: string | null
+  nama_kantor: string | null
+  alamat: string | null
+  desa: string | null
+  kecamatan: string | null
+  kabupaten_kota: string | null
+  plafond: string | null
+  saldo_hapus_buku: string | null
+  /** Saldo snapshot closing dikurangi total pembayaran sampai tanggal actual. */
+  saldo_ph: string | null
+  pic_employee_id: string | null
+  pic_employee_name: string | null
+  pic_employee_job_position: string | null
+  rekening_tabungan: string[]
+  visit_frequency: number
+  payment_status: 'paid' | 'unpaid' | 'unknown'
+  last_visit_status: 'contacted' | 'non_contacted' | null
+  last_visit_code: string | null
+  last_visit_at: string | null
+  last_promise_code: string | null
+  last_promise_at: string | null
+  actual_date: string
+  /** Total pembayaran pada rentang closing-actual. */
+  amount_call?: string | null
+  /** Pembayaran terakhir pada rentang closing-actual. */
+  last_payment?: {
+    transaction_date: string
+    amount: string
+  } | null
+  created?: string
+}
+
+export type PhScope = { type: 'pusat' | 'korwil' | 'cabang'; label: string }
+export type PhKorwilOption = { key: string; label: string; start: string; end: string }
+export type PhOfficeOption = { kode_kantor: string; nama_kantor: string; korwil: string | null; korwil_label: string | null }
+
+export type PhListResponse = {
+  items: PhDebtor[]
+  summary: { total_accounts: number; total_saldo_ph: string | null }
+  scope: PhScope
+  offices: PhOfficeOption[]
+  korwils: PhKorwilOption[]
+  filters: {
+    created: string
+    actual_date: string
+    writeoff_year: string
+    kode_kantor: string
+    promise_action: string
+    visit_frequency: string
+    payment_status: string
+    pic_status: 'all' | 'mapped' | 'unmapped'
+    visit_status: string
+    kabupaten_kota: string
+    kecamatan: string
+    desa: string
+  }
+  regions: { kabupaten_kota: string[]; kecamatan: string[]; desa: string[] }
+  amount_call: { available: boolean; stale: boolean; message: string | null }
+  pagination: { page: number; per_page: number; total_rows: number; total_pages: number }
+}
+
+export type PhPicEmployee = {
+  employee_id: string
+  full_name: string
+  job_position: string
+  assigned_count: number
+}
+
+export type PhPicAssignmentResponse = {
+  office_code: string
+  employee: PhPicEmployee
+  assigned_count: number
+  mapped_accounts: number
+}
+
+type ApiEnvelope = { status: number; message?: string; data?: PhListResponse | null }
+
+export class PhApiError extends Error {
+  readonly status?: number
+
+  constructor(message: string, status?: number) {
+    super(message)
+    this.name = 'PhApiError'
+    this.status = status
+  }
+}
+
+export type PhDebtorLoadOptions = { created?: string; actualDate?: string; assignedOnly?: boolean }
+
+export async function loadPhDebtor(
+  account: string,
+  basePath: string,
+  signal?: AbortSignal,
+  options: PhDebtorLoadOptions = {},
+): Promise<PhDebtor | null> {
+  let page = 1
+  let totalPages = 1
+
+  do {
+    const params = new URLSearchParams({
+      action: options.assignedOnly ? 'collection_ph_my_accounts' : 'collection_ph_list',
+      q: account,
+      page: String(page),
+      per_page: '100',
+    })
+    if (options.created) params.set('created', options.created)
+    if (options.actualDate) params.set('actual_date', options.actualDate)
+    let response: Response
+    try {
+      response = await fetch(`${basePath}/api/?${params.toString()}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+        signal,
+      })
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error
+      throw new PhApiError('Data rekening PH gagal dimuat. Periksa koneksi lalu coba lagi.')
+    }
+
+    let payload: ApiEnvelope
+    try {
+      payload = await response.json() as ApiEnvelope
+    } catch {
+      throw new PhApiError('Respons server tidak dapat dibaca.', response.status)
+    }
+
+    if (!response.ok || payload.status !== 200 || !payload.data) {
+      throw new PhApiError(payload.message || 'Data rekening PH gagal dimuat.', response.status)
+    }
+
+    const exactMatch = payload.data.items.find((item) => item.nomor_rekening === account)
+    if (exactMatch) return exactMatch
+
+    totalPages = payload.data.pagination.total_pages
+    page += 1
+  } while (page <= totalPages)
+
+  return null
+}
+
+export function formatPhCurrency(value: string | null) {
+  if (value === null || value === '') return '—'
+  const amount = Number(value)
+  return Number.isFinite(amount)
+    ? new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount)
+    : '—'
+}
+
+export function formatPhDate(value: string | null) {
+  if (!value) return '—'
+  const parts = value.split('-').map(Number)
+  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) return '—'
+  const [year, month, day] = parts
+  return new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
+    .format(new Date(year, month - 1, day))
+}
+
+type PhPicApiEnvelope<T> = { status: number; message?: string; data?: T | null }
+
+async function readPhPicResponse<T>(response: Response): Promise<T> {
+  let payload: PhPicApiEnvelope<T>
+  try {
+    payload = await response.json() as PhPicApiEnvelope<T>
+  } catch {
+    throw new PhApiError('Respons server mapping PIC tidak dapat dibaca.', response.status)
+  }
+  if (!response.ok || payload.status !== 200 || !payload.data) {
+    throw new PhApiError(payload.message || 'Mapping PIC gagal diproses.', response.status)
+  }
+  return payload.data
+}
+
+export async function loadPhPicEmployees(
+  basePath: string,
+  officeCode: string,
+  closingDate: string,
+  signal?: AbortSignal,
+): Promise<{ office_code: string; employees: PhPicEmployee[] }> {
+  const params = new URLSearchParams({ action: 'collection_ph_pic_employees', kode_kantor: officeCode, created: closingDate })
+  try {
+    const response = await fetch(`${basePath}/api/?${params.toString()}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+      signal,
+    })
+    return await readPhPicResponse<{ office_code: string; employees: PhPicEmployee[] }>(response)
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    if (error instanceof PhApiError) throw error
+    throw new PhApiError('Daftar pegawai kantor gagal dimuat.')
+  }
+}
+
+export async function assignPhPics(
+  basePath: string,
+  input: { kode_kantor: string; created: string; accounts: string[]; employee_id: string },
+): Promise<PhPicAssignmentResponse> {
+  const params = new URLSearchParams({ action: 'collection_ph_pic_assign' })
+  try {
+    const response = await fetch(`${basePath}/api/?${params.toString()}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    return await readPhPicResponse<PhPicAssignmentResponse>(response)
+  } catch (error) {
+    if (error instanceof PhApiError) throw error
+    throw new PhApiError('Mapping PIC gagal disimpan. Periksa koneksi lalu coba lagi.')
+  }
+}

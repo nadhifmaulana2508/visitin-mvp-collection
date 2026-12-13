@@ -1,0 +1,153 @@
+<?php
+declare(strict_types=1);
+
+$collectionPhActions = [
+    'collection_ph_list',
+    'collection_ph_my_accounts',
+    'collection_ph_my_visit_action_catalog',
+    'collection_ph_my_visit_history',
+    'collection_ph_my_visit_detail',
+    'collection_ph_my_visit_create',
+    'collection_ph_my_visit_photo',
+    'collection_visit_action_catalog',
+    'collection_ph_visit_list',
+    'collection_ph_visit_history',
+    'collection_ph_visit_detail',
+    'collection_ph_visit_create',
+    'collection_ph_visit_photo',
+    'collection_ph_pic_employees',
+    'collection_ph_pic_assign',
+    'collection_ph_mapping_progress',
+    'collection_ph_mapping_accounts',
+];
+
+if (!in_array($action, $collectionPhActions, true)) {
+    return false;
+}
+
+$host = strtolower(trim((string) ($_SERVER['HTTP_HOST'] ?? ''), '[]'));
+$host = preg_replace('/:\\d+$/', '', $host) ?? $host;
+if (!in_array($host, ['localhost', '127.0.0.1', '::1'], true)
+    || !env_bool('COLLECTION_PH_LOCAL_DATA_ENABLED', false)) {
+    sendResponse(404, 'Data PH lokal tidak tersedia di lingkungan ini.', null);
+}
+
+$allowedMethods = match ($action) {
+    'collection_ph_list', 'collection_ph_my_accounts', 'collection_ph_my_visit_action_catalog', 'collection_ph_my_visit_history',
+    'collection_ph_my_visit_detail', 'collection_ph_my_visit_photo', 'collection_visit_action_catalog', 'collection_ph_visit_list', 'collection_ph_visit_history',
+    'collection_ph_visit_detail', 'collection_ph_visit_photo', 'collection_ph_pic_employees',
+    'collection_ph_mapping_progress', 'collection_ph_mapping_accounts' => ['GET'],
+    'collection_ph_visit_create', 'collection_ph_my_visit_create', 'collection_ph_pic_assign' => ['POST'],
+    default => [],
+};
+if (!in_array($request_method, $allowedMethods, true)) {
+    sendResponse(405, 'Method tidak sesuai untuk aksi ini.', null);
+}
+
+AuthMiddleware::require();
+require_once __DIR__ . '/../helpers/rbac_menu.php';
+
+$actor = is_array($_SESSION['user_data'] ?? null) ? $_SESSION['user_data'] : [];
+$access = visitinRbacMenuAccess(
+    Database::getVisitin(),
+    (string) ($actor['job_position'] ?? ''),
+    (string) ($actor['unit_kerja'] ?? ''),
+    (string) ($actor['employee_id'] ?? $actor['id_peg'] ?? ''),
+    $actor
+);
+
+$accountHandleActions = [
+    'collection_ph_my_accounts',
+    'collection_ph_my_visit_action_catalog',
+    'collection_ph_my_visit_history',
+    'collection_ph_my_visit_detail',
+    'collection_ph_my_visit_create',
+    'collection_ph_my_visit_photo',
+];
+$isAccountHandleAction = in_array($action, $accountHandleActions, true);
+$actorEmployeeId = trim((string) ($actor['employee_id'] ?? $actor['id_peg'] ?? ''));
+if ($isAccountHandleAction && $actorEmployeeId === '') {
+    sendResponse(401, 'Sesi pengguna tidak memiliki identitas pegawai.', null);
+}
+$requiredAccess = match ($action) {
+    'collection_ph_visit_list' => 'can_access_ph_visits',
+    'collection_ph_mapping_progress', 'collection_ph_mapping_accounts' => 'can_access_ph_mapping_progress',
+    default => 'can_access_hapus_buku',
+};
+if (!$isAccountHandleAction && empty($access[$requiredAccess]) && !visitinRbacIsAdmin($actor)) {
+    $message = match ($requiredAccess) {
+        'can_access_ph_visits' => 'Akun ini belum memiliki akses Rekap Kunjungan PH.',
+        'can_access_ph_mapping_progress' => 'Akun ini belum memiliki akses Progres Mapping PH.',
+        default => 'Akun ini belum memiliki akses Hapus Buku.',
+    };
+    sendResponse(403, $message, null);
+}
+
+$isPhPicMappingAction = in_array($action, ['collection_ph_pic_employees', 'collection_ph_pic_assign'], true);
+$isAdmin = visitinRbacIsAdmin($actor);
+if ($isPhPicMappingAction && !visitinRbacCanManagePhMapping($actor)) {
+    sendResponse(403, 'Mapping PIC PH hanya tersedia untuk Kepala Bidang Pemasaran atau Kepala Cabang.', null);
+}
+
+$scope = CollectionPhController::resolveActorScope($actor);
+if ($isPhPicMappingAction && !$isAdmin && ($scope['type'] ?? '') !== 'cabang') {
+    sendResponse(403, 'Mapping PIC PH hanya dapat dilakukan untuk cabang akun sendiri.', null);
+}
+$accountHandleEmployeeId = $isAdmin ? null : $actorEmployeeId;
+$controller = new CollectionPhController();
+
+switch ($action) {
+    case 'collection_ph_list':
+        $controller->list($_GET, $scope);
+        break;
+    case 'collection_ph_my_accounts':
+        $controller->myAccounts($_GET, $scope, $actor);
+        break;
+    case 'collection_ph_my_visit_action_catalog':
+        $controller->actionCatalog($accountHandleEmployeeId);
+        break;
+    case 'collection_ph_my_visit_history':
+        $controller->visitHistory($_GET, $scope, $accountHandleEmployeeId);
+        break;
+    case 'collection_ph_my_visit_detail':
+        $controller->visitDetail($_GET['id'] ?? '', $scope, $accountHandleEmployeeId);
+        break;
+    case 'collection_ph_my_visit_create':
+        $controller->createVisit(readJsonBody(), $scope, $actor, $accountHandleEmployeeId);
+        break;
+    case 'collection_ph_my_visit_photo':
+        $controller->streamVisitPhoto($_GET['id'] ?? '', $scope, $accountHandleEmployeeId);
+        break;
+    case 'collection_ph_pic_employees':
+        $controller->picEmployees($_GET, $scope);
+        break;
+    case 'collection_ph_pic_assign':
+        $controller->assignPics(readJsonBody(), $scope, $actor);
+        break;
+    case 'collection_ph_mapping_progress':
+        $controller->mappingProgress($_GET, $scope);
+        break;
+    case 'collection_ph_mapping_accounts':
+        $controller->mappingAccounts($_GET, $scope);
+        break;
+    case 'collection_visit_action_catalog':
+        $controller->actionCatalog();
+        break;
+    case 'collection_ph_visit_list':
+        $controller->listVisits($_GET, $scope);
+        break;
+    case 'collection_ph_visit_history':
+        $controller->visitHistory($_GET, $scope);
+        break;
+    case 'collection_ph_visit_detail':
+        $controller->visitDetail($_GET['id'] ?? '', $scope);
+        break;
+    case 'collection_ph_visit_create':
+        $controller->createVisit(readJsonBody(), $scope, $actor);
+        break;
+    case 'collection_ph_visit_photo':
+        $controller->streamVisitPhoto($_GET['id'] ?? '', $scope);
+        break;
+}
+
+return true;

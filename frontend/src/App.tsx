@@ -1,0 +1,145 @@
+import { lazy, Suspense, type ReactNode } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { Toaster } from '@/components/ui/sonner'
+import { AppShell } from '@/components/app-shell'
+import { appContext } from '@/lib/app-context'
+import { CollectionStoreProvider } from '@/lib/collection-store'
+import type { CollectionLine } from '@/lib/demo-data'
+
+const appBasename = appContext?.basePath?.replace(/\/$/, '') || undefined
+const DashboardPage = lazy(() => import('@/pages/dashboard').then((module) => ({ default: module.DashboardPage })))
+const AccountHandlePage = lazy(() => import('@/pages/account-handle-page').then((module) => ({ default: module.AccountHandlePage })))
+const CollectionPhListPage = lazy(() => import('@/pages/collection-ph-list-page').then((module) => ({ default: module.CollectionPhListPage })))
+const CollectionPhVisitRecapPage = lazy(() => import('@/pages/collection-ph-visit-pages').then((module) => ({ default: module.CollectionPhVisitRecapPage })))
+const CollectionPhMappingProgressPage = lazy(() => import('@/pages/collection-ph-mapping-progress-page').then((module) => ({ default: module.CollectionPhMappingProgressPage })))
+const CollectionPhMappingAccountsPage = lazy(() => import('@/pages/collection-ph-mapping-progress-page').then((module) => ({ default: module.CollectionPhMappingAccountsPage })))
+const CollectionPhDebtorDetailPage = lazy(() => import('@/pages/collection-ph-visit-pages').then((module) => ({ default: module.CollectionPhDebtorDetailPage })))
+const CollectionPhVisitHistoryPage = lazy(() => import('@/pages/collection-ph-visit-pages').then((module) => ({ default: module.CollectionPhVisitHistoryPage })))
+const CollectionPhVisitCreatePage = lazy(() => import('@/pages/collection-ph-visit-pages').then((module) => ({ default: module.CollectionPhVisitCreatePage })))
+const CollectionPhVisitDetailPage = lazy(() => import('@/pages/collection-ph-visit-pages').then((module) => ({ default: module.CollectionPhVisitDetailPage })))
+const CollectionSegmentListPage = lazy(() => import('@/pages/collection-segment-pages').then((module) => ({ default: module.CollectionSegmentListPage })))
+const CollectionSegmentDetailPage = lazy(() => import('@/pages/collection-segment-pages').then((module) => ({ default: module.CollectionSegmentDetailPage })))
+const CollectionSegmentVisitCreatePage = lazy(() => import('@/pages/collection-segment-visit-pages').then((module) => ({ default: module.CollectionSegmentVisitCreatePage })))
+const CollectionSegmentVisitHistoryPage = lazy(() => import('@/pages/collection-segment-visit-pages').then((module) => ({ default: module.CollectionSegmentVisitHistoryPage })))
+const CollectionCreditVisitRecapPage = lazy(() => import('@/pages/collection-credit-visit-pages').then((module) => ({ default: module.CollectionCreditVisitRecapPage })))
+const CollectionCreditVisitDetailPage = lazy(() => import('@/pages/collection-credit-visit-pages').then((module) => ({ default: module.CollectionCreditVisitDetailPage })))
+const DebtorDetailPage = lazy(() => import('@/pages/collection-pages').then((module) => ({ default: module.DebtorDetailPage })))
+const CollectionHistoryPage = lazy(() => import('@/pages/collection-pages').then((module) => ({ default: module.CollectionHistoryPage })))
+const CollectionActivityPage = lazy(() => import('@/pages/collection-pages').then((module) => ({ default: module.CollectionActivityPage })))
+const VisitRecapPage = lazy(() => import('@/pages/visit-pages').then((module) => ({ default: module.VisitRecapPage })))
+const VisitDetailPage = lazy(() => import('@/pages/visit-pages').then((module) => ({ default: module.VisitDetailPage })))
+const VisitFormPage = lazy(() => import('@/pages/visit-pages').then((module) => ({ default: module.VisitFormPage })))
+const LoginPage = lazy(() => import('@/pages/login-page').then((module) => ({ default: module.LoginPage })))
+const RbacAdminPage = lazy(() => import('@/pages/rbac-admin-page').then((module) => ({ default: module.RbacAdminPage })))
+const AuditLogPage = lazy(() => import('@/pages/audit-log-page').then((module) => ({ default: module.AuditLogPage })))
+
+function AppRouteShell() {
+  const location = useLocation()
+  if (appContext?.auditLogOnly && location.pathname !== '/audit-log') return <Navigate to="/audit-log" replace />
+  if (!appContext?.canViewAuditLog && location.pathname === '/audit-log') return <Navigate to={firstAccessiblePath()} replace />
+  return <AppShell />
+}
+
+function RouteLoading() {
+  return <div className="route-loading" role="status">Memuat tampilan…</div>
+}
+
+type MenuKey = 'dashboard' | 'phVisits' | 'phMappingProgress' | 'hapus-buku' | 'be' | 'fe' | 'sc'
+
+function canAccessMenu(menu: MenuKey) {
+  const access = appContext?.menuAccess
+  if (!access) return true
+  if (menu === 'dashboard') return access.dashboard !== false
+  if (menu === 'phVisits') return access.phVisits !== false
+  if (menu === 'phMappingProgress') return access.phMappingProgress !== false
+  return access.collection?.[menu] !== false
+}
+
+function firstAccessiblePath() {
+  if (canAccessMenu('dashboard')) return '/'
+  if (appContext?.accountHandle?.ph === true) return '/account-handle'
+  if (canAccessMenu('phVisits')) return '/collection/hapus-buku/kunjungan'
+  if (canAccessMenu('phMappingProgress')) return '/collection/hapus-buku/progres-mapping'
+  for (const line of ['hapus-buku', 'be', 'fe', 'sc'] as const) {
+    if (canAccessMenu(line)) return `/collection/${line}`
+  }
+  if (appContext?.canViewAuditLog) return '/audit-log'
+  return '/no-menu'
+}
+
+function GuardedMenu({ menu, children }: { menu: MenuKey; children: ReactNode }) {
+  return canAccessMenu(menu) ? children : <Navigate to={firstAccessiblePath()} replace />
+}
+
+function AccountHandleGuard({ children }: { children: ReactNode }) {
+  return appContext?.accountHandle?.ph === true ? children : <Navigate to={firstAccessiblePath()} replace />
+}
+
+function CollectionLineGuard({ children }: { children: ReactNode }) {
+  const { lineId } = useParams()
+  const line = lineId as CollectionLine
+  if (line !== 'hapus-buku' && line !== 'be' && line !== 'fe' && line !== 'sc') return <Navigate to={firstAccessiblePath()} replace />
+  return <GuardedMenu menu={line}>{children}</GuardedMenu>
+}
+
+function CreditVisitGuard({ children }: { children: ReactNode }) {
+  const access = appContext?.menuAccess?.collection
+  const canView = !access || ['be', 'fe', 'sc'].some((line) => access[line as 'be' | 'fe' | 'sc'] !== false)
+  return canView ? children : <Navigate to={firstAccessiblePath()} replace />
+}
+
+function NoMenuPage() {
+  return <div className="page-stack"><div className="rounded-lg border bg-card px-5 py-12 text-center text-sm text-muted-foreground">Akun ini belum diberi akses ke menu mana pun. Hubungi administrator Visitin.</div></div>
+}
+
+function App() {
+  return (
+    <BrowserRouter basename={appBasename}>
+      <TooltipProvider>
+        <CollectionStoreProvider>
+            <Routes>
+              <Route element={<AppRouteShell />}>
+              <Route path="audit-log" element={appContext?.canViewAuditLog ? <Suspense fallback={<RouteLoading />}><AuditLogPage /></Suspense> : <Navigate to="/" replace />} />
+              <Route index element={appContext?.authenticated === false ? <Navigate to="/login" replace /> : <GuardedMenu menu="dashboard"><Suspense fallback={<RouteLoading />}><DashboardPage /></Suspense></GuardedMenu>} />
+              <Route path="no-menu" element={<NoMenuPage />} />
+              <Route path="home" element={<Navigate to="/" replace />} />
+              <Route path="setting_rbac" element={appContext?.canManageRbac ? <Suspense fallback={<RouteLoading />}><RbacAdminPage /></Suspense> : <Navigate to="/" replace />} />
+              <Route path="account-handle/ph/:account/kunjungan/new" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage assignedOnly /></Suspense></AccountHandleGuard>} />
+              <Route path="account-handle/ph/:account/kunjungan/:visitId" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />
+              <Route path="account-handle/ph/:account/riwayat" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitHistoryPage assignedOnly /></Suspense></AccountHandleGuard>} />
+              <Route path="account-handle/ph/:account" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhDebtorDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />
+              <Route path="account-handle" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><AccountHandlePage /></Suspense></AccountHandleGuard>} />
+              <Route path="collection/hapus-buku/kunjungan" element={<GuardedMenu menu="phVisits"><Suspense fallback={<RouteLoading />}><CollectionPhVisitRecapPage /></Suspense></GuardedMenu>} />
+              <Route path="collection/hapus-buku/progres-mapping/:employeeId" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingAccountsPage /></Suspense></GuardedMenu>} />
+              <Route path="collection/hapus-buku/progres-mapping" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingProgressPage /></Suspense></GuardedMenu>} />
+              <Route path="collection/hapus-buku/:account/kunjungan/new" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage /></Suspense></GuardedMenu>} />
+              <Route path="collection/hapus-buku/:account/kunjungan/:visitId" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitDetailPage /></Suspense></GuardedMenu>} />
+              <Route path="collection/hapus-buku/:account/riwayat" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitHistoryPage /></Suspense></GuardedMenu>} />
+              <Route path="collection/hapus-buku/:account" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhDebtorDetailPage /></Suspense></GuardedMenu>} />
+              <Route path="collection/visits" element={<Suspense fallback={<RouteLoading />}><VisitRecapPage /></Suspense>} />
+              <Route path="collection/visits/new" element={<Suspense fallback={<RouteLoading />}><VisitFormPage /></Suspense>} />
+              <Route path="collection/visits/:activityId" element={<Suspense fallback={<RouteLoading />}><VisitDetailPage /></Suspense>} />
+              <Route path="collection/hapus-buku" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhListPage /></Suspense></GuardedMenu>} />
+              <Route path="collection/kredit/kunjungan" element={<CreditVisitGuard><Suspense fallback={<RouteLoading />}><CollectionCreditVisitRecapPage /></Suspense></CreditVisitGuard>} />
+              <Route path="collection/kredit/kunjungan/:visitId" element={<CreditVisitGuard><Suspense fallback={<RouteLoading />}><CollectionCreditVisitDetailPage /></Suspense></CreditVisitGuard>} />
+              <Route path="collection/:lineId/:kodeKantor/:noRekening/kunjungan/new" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionSegmentVisitCreatePage /></Suspense></CollectionLineGuard>} />
+              <Route path="collection/:lineId/:kodeKantor/:noRekening/riwayat" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionSegmentVisitHistoryPage /></Suspense></CollectionLineGuard>} />
+              <Route path="collection/:lineId/:kodeKantor/:noRekening" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionSegmentDetailPage /></Suspense></CollectionLineGuard>} />
+              <Route path="collection/:lineId" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionSegmentListPage /></Suspense></CollectionLineGuard>} />
+              <Route path="collection/:lineId/:debtorId" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><DebtorDetailPage /></Suspense></CollectionLineGuard>} />
+              <Route path="collection/:lineId/:debtorId/history" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionHistoryPage /></Suspense></CollectionLineGuard>} />
+              <Route path="collection/:lineId/:debtorId/visit" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><VisitFormPage /></Suspense></CollectionLineGuard>} />
+              <Route path="collection/:lineId/:debtorId/activity" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionActivityPage /></Suspense></CollectionLineGuard>} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+              </Route>
+              <Route path="login" element={appContext?.authenticated ? <Navigate to="/" replace /> : <Suspense fallback={<RouteLoading />}><LoginPage /></Suspense>} />
+            </Routes>
+          <Toaster position="top-right" richColors />
+        </CollectionStoreProvider>
+      </TooltipProvider>
+    </BrowserRouter>
+  )
+}
+
+export default App
