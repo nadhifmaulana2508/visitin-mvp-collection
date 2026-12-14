@@ -4,6 +4,7 @@ import { ArrowRight, Check, CircleDot, Clock3, RefreshCw, ShieldAlert, WalletCar
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { PageHeader } from '@/components/page-header'
 import { appContext } from '@/lib/app-context'
 import { lineInfo, lineOrder, type CollectionLine } from '@/lib/demo-data'
 import { loadCollectionSegment, type CollectionSegment, type CollectionSegmentListResponse } from '@/lib/collection-segment-api'
@@ -366,21 +367,20 @@ export function DashboardPage() {
 
   return (
     <div className="page-stack">
-      <section className="page-intro dashboard-intro">
-        <div>
-          <div className="overline"><span className="overline-mark" /> Penagihan</div>
-          <h1>Selamat datang, {greetingName}</h1>
-          <p>{description}</p>
-        </div>
-        <div className="dashboard-actions">
+      <PageHeader
+        className="dashboard-intro"
+        eyebrow={<div className="overline">Penagihan</div>}
+        title={`Selamat datang, ${greetingName}`}
+        description={description}
+        actions={<div className="dashboard-actions">
           <Button variant="outline" size="sm" onClick={() => setReloadKey((value) => value + 1)} disabled={loading}>
             <RefreshCw size={14} /> Muat ulang
           </Button>
           <Button asChild className="primary-action"><Link to={`/collection/${dashboardLine}`}>
             Buka antrean <ArrowRight size={16} />
           </Link></Button>
-        </div>
-      </section>
+        </div>}
+      />
 
       <div className="dashboard-stats">
         <StatCard label="Rekening dalam cakupan" value={accountsPending ? '…' : countText(totalAccounts)} detail={accountsPending ? 'Memuat daftar rekening' : `${accessibleLines.length} lini sesuai hak akses`} icon={<WalletCards size={18} />} tone="blue" />

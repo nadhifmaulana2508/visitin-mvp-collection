@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   Archive,
+  Bell,
   BriefcaseBusiness,
-  ChevronDown,
   CircleHelp,
   ClipboardList,
   ClipboardClock,
@@ -15,13 +15,12 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   MapPinned,
+  RefreshCw,
   ShieldAlert,
   Sun,
   Moon,
-  Monitor,
   Settings2,
   ScrollText,
-  UserRound,
   UsersRound,
 } from 'lucide-react'
 import { useTheme } from 'next-themes'
@@ -35,17 +34,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Sheet,
   SheetContent,
@@ -76,7 +66,19 @@ function Brand() {
   )
 }
 
-function SidebarNavigation({ onNavigate, onProfile, profileName, profileRole }: { onNavigate?: () => void; onProfile?: () => void; profileName: string; profileRole: string }) {
+type SidebarNavigationProps = {
+  onNavigate?: () => void
+  onProfile?: () => void
+  onToggleTheme: () => void
+  onReload: () => void
+  onLogout: () => void
+  themeIsDark: boolean
+  loggingOut: boolean
+  profileName: string
+  profileRole: string
+}
+
+function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onLogout, themeIsDark, loggingOut, profileName, profileRole }: SidebarNavigationProps) {
   const menuAccess = appContext?.menuAccess
   const hasAccountHandle = appContext?.accountHandle?.ph === true
   const auditLogOnly = appContext?.auditLogOnly === true
@@ -149,6 +151,17 @@ function SidebarNavigation({ onNavigate, onProfile, profileName, profileRole }: 
     <div className="sidebar-bottom">
       <Separator />
       <div className="sidebar-help"><CircleHelp size={17} /><span className="nav-label">Pusat bantuan</span></div>
+      <div className="sidebar-utility-row" aria-label="Kontrol aplikasi">
+        <Button type="button" variant="outline" size="icon-sm" className="sidebar-utility-button" onClick={onToggleTheme} aria-label={themeIsDark ? 'Gunakan tema terang' : 'Gunakan tema gelap'} title={themeIsDark ? 'Tema terang' : 'Tema gelap'}>
+          {themeIsDark ? <Sun size={15} /> : <Moon size={15} />}
+        </Button>
+        <Button type="button" variant="outline" size="icon-sm" className="sidebar-utility-button" onClick={onReload} aria-label="Muat ulang halaman" title="Muat ulang">
+          <RefreshCw size={15} />
+        </Button>
+        <Button type="button" variant="outline" size="icon-sm" className="sidebar-utility-button sidebar-logout-button" onClick={onLogout} disabled={loggingOut} aria-label={loggingOut ? 'Sedang keluar' : 'Keluar'} title={loggingOut ? 'Sedang keluar' : 'Keluar'}>
+          <LogOut size={15} />
+        </Button>
+      </div>
       <button className="sidebar-user" type="button" onClick={onProfile} aria-label="Lihat profil pengguna">
         <div className="user-avatar">{profileName.slice(0, 1).toUpperCase()}</div>
         <div className="sidebar-user-copy">
@@ -199,7 +212,7 @@ function pageLabel(pathname: string) {
   return { section: 'Visitin', title: 'Collection' }
 }
 
-function Sidebar({ compact = false, collapsed = false, onToggleCollapse, onProfile, profileName, profileRole }: { compact?: boolean; collapsed?: boolean; onToggleCollapse?: () => void; onProfile?: () => void; profileName: string; profileRole: string }) {
+function Sidebar({ compact = false, collapsed = false, onToggleCollapse, onProfile, onToggleTheme, onReload, onLogout, themeIsDark, loggingOut, profileName, profileRole }: { compact?: boolean; collapsed?: boolean; onToggleCollapse?: () => void } & Omit<SidebarNavigationProps, 'onNavigate'>) {
   return (
     <aside className={`app-sidebar${compact ? ' mobile-sidebar' : ''}`}>
       <div className="sidebar-brand-row">
@@ -208,7 +221,7 @@ function Sidebar({ compact = false, collapsed = false, onToggleCollapse, onProfi
           {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
         </Button>}
       </div>
-      <SidebarNavigation onProfile={onProfile} profileName={profileName} profileRole={profileRole} />
+      <SidebarNavigation onProfile={onProfile} onToggleTheme={onToggleTheme} onReload={onReload} onLogout={onLogout} themeIsDark={themeIsDark} loggingOut={loggingOut} profileName={profileName} profileRole={profileRole} />
     </aside>
   )
 }
@@ -218,7 +231,7 @@ export function AppShell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
-  const { theme, setTheme } = useTheme()
+  const { resolvedTheme, setTheme } = useTheme()
   const { pathname } = useLocation()
   const showDemoNotice = demoIdentity.isPreview
     && !appContext?.auditLogOnly
@@ -273,7 +286,7 @@ export function AppShell() {
 
   return (
     <div className={`app-frame${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
-      <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((value) => !value)} profileName={displayName} profileRole={displayRole} onProfile={() => setProfileOpen(true)} />
+      <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((value) => !value)} profileName={displayName} profileRole={displayRole} onProfile={() => setProfileOpen(true)} onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} themeIsDark={resolvedTheme === 'dark'} onReload={() => window.location.reload()} onLogout={() => void logout()} loggingOut={loggingOut} />
       <div className="app-main-column">
         <header className="app-topbar">
           <div className="topbar-heading">
@@ -289,47 +302,28 @@ export function AppShell() {
                 <SidebarNavigation
                   onNavigate={() => setMobileOpen(false)}
                   onProfile={() => { setProfileOpen(true); setMobileOpen(false) }}
+                  onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+                  themeIsDark={resolvedTheme === 'dark'}
+                  onReload={() => window.location.reload()}
+                  onLogout={() => void logout()}
+                  loggingOut={loggingOut}
                   profileName={displayName}
                   profileRole={displayRole}
                 />
               </SheetContent>
             </Sheet>
             <div className="topbar-page-label">
-              <span className="topbar-eyebrow">{currentPage.section}</span>
               <span className="topbar-title">{currentPage.title}</span>
             </div>
           </div>
           <div className="topbar-actions">
-            <Badge variant="outline" className="environment-badge"><span className="environment-dot" /> {appContext?.auditLogOnly ? 'Production' : 'Pratinjau lokal'}</Badge>
-            <Separator orientation="vertical" className="topbar-divider" />
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <button className="topbar-user-trigger" type="button" aria-label={`Buka menu profil ${displayName}`}>
-                  <span className="user-avatar topbar-avatar">{initials}</span>
-                  <span className="topbar-user-copy"><span>{displayName}</span><small>{displayRole}</small></span>
-                  <ChevronDown className="profile-chevron" size={14} />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="profile-menu">
-                <DropdownMenuLabel className="profile-menu-heading">
-                  <span className="profile-menu-name">{displayName}</span>
-                  <span className="profile-menu-caption">{displayRole}</span>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => setProfileOpen(true)}><UserRound /> Profil pengguna</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Tema</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={theme || 'system'} onValueChange={setTheme}>
-                  <DropdownMenuRadioItem value="light"><Sun /> Terang</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="dark"><Moon /> Gelap</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="system"><Monitor /> Ikuti perangkat</DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" disabled={loggingOut} onSelect={() => void logout()}>
-                  <LogOut /> {loggingOut ? 'Sedang keluar…' : 'Keluar'}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Popover>
+              <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="notification-button" aria-label="Buka notifikasi"><Bell size={17} /></Button></PopoverTrigger>
+              <PopoverContent align="end" className="notification-popover">
+                <strong>Notifikasi</strong>
+                <p>Belum ada notifikasi baru.</p>
+              </PopoverContent>
+            </Popover>
           </div>
         </header>
 

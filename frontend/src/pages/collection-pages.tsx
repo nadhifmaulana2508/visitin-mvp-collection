@@ -23,6 +23,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
+import { PageHeader } from '@/components/page-header'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -58,14 +59,13 @@ export function CollectionListPage() {
 
   return (
     <div className="page-stack">
-      <section className="page-intro collection-intro">
-        <div>
-          <div className="overline"><span className={`line-symbol line-${lineId}`}>{config.short}</span> Penagihan</div>
-          <h1>{config.label}</h1>
-          <p>{config.description}{lineId === 'fe' ? ' Debitur 180+ hari juga ditandai sebagai prioritas BE.' : ''} Seluruh isi daftar di bawah ini adalah simulasi untuk review UI.</p>
-        </div>
-        <Button asChild variant="outline" className="intro-secondary-action"><Link to="/"><ArrowLeft size={16} /> Ringkasan</Link></Button>
-      </section>
+      <PageHeader
+        className="collection-intro"
+        eyebrow={<div className="overline"><span className={`line-symbol line-${lineId}`}>{config.short}</span> Penagihan</div>}
+        title={config.label}
+        description={<>{config.description}{lineId === 'fe' ? ' Debitur 180+ hari juga ditandai sebagai prioritas BE.' : ''} Seluruh isi daftar di bawah ini adalah simulasi untuk review UI.</>}
+        actions={<Button asChild variant="outline" className="intro-secondary-action"><Link to="/"><ArrowLeft size={16} /> Ringkasan</Link></Button>}
+      />
 
       <div className="collection-summary-row">
         <SummaryMini label="Debitur contoh" value={String(debtors.length).padStart(2, '0')} icon={<UserRound size={16} />} />
@@ -151,10 +151,14 @@ export function DebtorDetailPage() {
   return (
     <div className="page-stack">
       <div className="breadcrumbs"><Link to={`/collection/${lineId}`}>{lineInfo[lineId].label}</Link><ChevronRight size={14} /><span>Detail debitur</span></div>
-      <section className="detail-heading">
-        <div className="detail-title-block"><div className={`debtor-avatar detail-avatar line-${lineId}`}>{debtor.name.slice(-3)}</div><div><div className="overline">REKENING CONTOH · {debtor.account}</div><h1>{debtor.name}</h1><div className="detail-subtitle"><span>{debtor.branch}</span><i>·</i><span>{debtor.product}</span></div></div></div>
-        <div className="detail-heading-actions"><Button asChild variant="outline"><Link to={`/collection/${lineId}/${debtor.id}/history`}><FileClock size={16} /> Riwayat</Link></Button><Button asChild variant="outline"><Link to={`/collection/${lineId}/${debtor.id}/visit`}><MapPinPlus size={16} /> Kunjungan</Link></Button><Button asChild className="primary-action"><Link to={`/collection/${lineId}/${debtor.id}/activity`}><Plus size={16} /> Catat aktivitas</Link></Button></div>
-      </section>
+      <PageHeader
+        className="detail-heading"
+        leading={<div className={`debtor-avatar detail-avatar line-${lineId}`}>{debtor.name.slice(-3)}</div>}
+        eyebrow={<div className="overline">Rekening contoh · {debtor.account}</div>}
+        title={debtor.name}
+        description={<span className="detail-subtitle"><span>{debtor.branch}</span><i>·</i><span>{debtor.product}</span></span>}
+        actions={<div className="detail-heading-actions"><Button asChild variant="outline"><Link to={`/collection/${lineId}/${debtor.id}/history`}><FileClock size={16} /> Riwayat</Link></Button><Button asChild variant="outline"><Link to={`/collection/${lineId}/${debtor.id}/visit`}><MapPinPlus size={16} /> Kunjungan</Link></Button><Button asChild className="primary-action"><Link to={`/collection/${lineId}/${debtor.id}/activity`}><Plus size={16} /> Catat aktivitas</Link></Button></div>}
+      />
 
       <div className="detail-status-strip"><div><span>Status saat ini</span><StatusBadge status={debtor.status} /></div><span className="strip-divider" /><div><span>Lini penagihan</span><Badge variant="outline" className="line-badge">{lineInfo[lineId].label}</Badge></div><span className="strip-divider" /><div><span>AO penanggung jawab</span><strong>{debtor.owner}</strong></div>{bePriority && <Link className="prioritized-be-chip" to={`/collection/be/${bePriority.id}`}><ShieldAlert size={14} /> Prioritas BE · 180+</Link>}</div>
 
@@ -197,7 +201,7 @@ export function CollectionHistoryPage() {
 
   return <div className="page-stack">
     <div className="breadcrumbs"><Link to={`/collection/${lineId}`}>{lineInfo[lineId].label}</Link><ChevronRight size={14} /><Link to={`/collection/${lineId}/${debtor.id}`}>{debtor.name}</Link><ChevronRight size={14} /><span>Riwayat aktivitas</span></div>
-    <section className="page-intro history-intro"><div><div className="overline">RIWAYAT REKENING</div><h1>Riwayat aktivitas</h1><p>{debtor.name} <i>·</i> {debtor.account} <i>·</i> {debtor.branch}</p></div><Button asChild variant="outline"><Link to={`/collection/${lineId}/${debtor.id}`}><ArrowLeft size={16} /> Detail debitur</Link></Button></section>
+    <PageHeader className="history-intro" eyebrow={<div className="overline">Riwayat rekening</div>} title="Riwayat aktivitas" description={<>{debtor.name} <i>·</i> {debtor.account} <i>·</i> {debtor.branch}</>} actions={<Button asChild variant="outline"><Link to={`/collection/${lineId}/${debtor.id}`}><ArrowLeft size={16} /> Detail debitur</Link></Button>} />
     <Card className="panel-card history-card full-history-card">
       <CardHeader className="panel-heading"><div><CardTitle>Catatan aktivitas</CardTitle><CardDescription>{history.length} catatan contoh · paling baru ditampilkan lebih dulu</CardDescription></div><Button asChild className="primary-action"><Link to={`/collection/${lineId}/${debtor.id}/activity`}><Plus size={16} /> Catat aktivitas</Link></Button></CardHeader>
       <CardContent>{history.length ? <ActivityList activities={history} debtor={debtor} lineId={lineId} editable /> : <div className="empty-state"><div className="empty-state-icon"><Activity size={20} /></div><strong>Belum ada riwayat</strong><p>Catatan aktivitas untuk debitur ini akan muncul di sini.</p></div>}</CardContent>
@@ -260,7 +264,7 @@ function CollectionActivityForm({
 
   return <div className="page-stack">
     <div className="breadcrumbs"><Link to={`/collection/${lineId}`}>{lineInfo[lineId].label}</Link><ChevronRight size={14} /><Link to={`/collection/${lineId}/${debtor.id}`}>{debtor.name}</Link><ChevronRight size={14} /><span>{initial ? 'Ubah aktivitas' : 'Catat aktivitas'}</span></div>
-    <section className="page-intro history-intro"><div><div className="overline">{initial ? 'UBAH CATATAN CONTOH' : 'CATATAN CONTOH'} · {debtor.account}</div><h1>{initial ? 'Ubah aktivitas' : 'Catat aktivitas'}</h1><p>{debtor.name} <i>·</i> {debtor.branch}</p></div><Button asChild variant="outline"><Link to={`/collection/${lineId}/${debtor.id}/history`}><ArrowLeft size={16} /> Kembali</Link></Button></section>
+    <PageHeader className="history-intro" eyebrow={<div className="overline">{initial ? 'Ubah catatan contoh' : 'Catatan contoh'} · {debtor.account}</div>} title={initial ? 'Ubah aktivitas' : 'Catat aktivitas'} description={<>{debtor.name} <i>·</i> {debtor.branch}</>} actions={<Button asChild variant="outline"><Link to={`/collection/${lineId}/${debtor.id}/history`}><ArrowLeft size={16} /> Kembali</Link></Button>} />
 
     <div className="activity-form-layout">
       <Card className="panel-card activity-form-card">

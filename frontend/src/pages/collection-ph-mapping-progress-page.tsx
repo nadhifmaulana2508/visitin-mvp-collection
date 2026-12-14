@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
+import { PageHeader } from '@/components/page-header'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { appContext } from '@/lib/app-context'
@@ -88,10 +89,13 @@ export function CollectionPhMappingProgressPage() {
   const resetPage = () => setPage(1)
 
   return <div className="page-stack ph-visit-recap-page ph-mapping-progress-page">
-    <div className="ph-mapping-heading">
-      <div><div className="overline"><MapPin size={13} /> AKTIVITAS COLLECTION PH</div><h1>Progres Mapping PH</h1><p>Amount Collect dan progres rekening PH yang sudah dipetakan per pegawai.</p></div>
-      {data?.scope && <Badge variant="outline">{data.scope.label}</Badge>}
-    </div>
+    <PageHeader
+      className="ph-mapping-heading"
+      eyebrow={<div className="overline"><MapPin size={13} /> Aktivitas collection PH</div>}
+      title="Progres Mapping PH"
+      description="Amount Collect dan progres rekening PH yang sudah dipetakan per pegawai."
+      actions={data?.scope && <Badge variant="outline">{data.scope.label}</Badge>}
+    />
     <div className="ph-visit-recap-summary ph-mapping-summary">
       <Metric label="Pegawai terpetakan" value={countFormatter.format(data?.summary.employee_count || 0)} icon={<UsersRound size={15} />} />
       <Metric label="Rekening dipetakan" value={countFormatter.format(data?.summary.total_assigned_accounts || 0)} icon={<MapPin size={15} />} />
@@ -181,10 +185,13 @@ export function CollectionPhMappingAccountsPage() {
   const resetDetailFilters = () => { setSearch(''); setPageSize('25'); setPage(1) }
 
   return <div className="page-stack ph-visit-recap-page ph-mapping-progress-page">
-    <div className="ph-mapping-heading ph-mapping-detail-heading">
-      <div><div className="overline"><MapPin size={13} /> PROGRES MAPPING PH</div><h1>{employeeName}</h1><p>{employeeId} · Rekening PH yang dipetakan · Closing {formatPhDate(snapshot.created)} · Actual {formatPhDate(snapshot.actualDate)}</p></div>
-      <Button asChild variant="outline"><Link to={`/collection/hapus-buku/progres-mapping?${backParams}`}><ArrowLeft size={15} /> Kembali ke progres</Link></Button>
-    </div>
+    <PageHeader
+      className="ph-mapping-heading ph-mapping-detail-heading"
+      eyebrow={<div className="overline"><MapPin size={13} /> Progres mapping PH</div>}
+      title={employeeName}
+      description={`${employeeId} · Rekening PH yang dipetakan · Closing ${formatPhDate(snapshot.created)} · Actual ${formatPhDate(snapshot.actualDate)}`}
+      actions={<Button asChild variant="outline"><Link to={`/collection/hapus-buku/progres-mapping?${backParams}`}><ArrowLeft size={15} /> Kembali ke progres</Link></Button>}
+    />
     <Card className="panel-card ph-visit-recap-card">
       <CardContent className="ph-visit-recap-content" aria-busy={loading}>
         <div className="ph-visit-recap-toolbar">

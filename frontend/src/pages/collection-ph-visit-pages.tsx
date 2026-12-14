@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
 import { CollectionReportToggle, CollectionSearchPopover } from '@/components/collection-toolbar-actions'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
+import { PageHeader } from '@/components/page-header'
 import {
   ArrowLeft,
   ArrowRight,
@@ -373,13 +374,16 @@ export function CollectionPhDebtorDetailPage({ assignedOnly = false }: { assigne
 
   return <div className="page-stack">
     <div className="breadcrumbs"><Link to={assignedOnly ? '/account-handle' : '/collection/hapus-buku'}>{assignedOnly ? 'Account Handle' : 'Hapus Buku'}</Link><ChevronRight size={14} /><span>Detail debitur</span></div>
-    <section className="page-intro ph-detail-intro">
-      <div><div className="overline">HAPUS BUKU · REKENING PH</div><h1>{debtor.nama_nasabah || 'Nama tidak tersedia'}</h1><p>{debtor.nomor_rekening} <i>·</i> {debtor.nama_kantor || `Kantor ${debtor.kode_kantor || '—'}`}</p></div>
-      <div className="ph-detail-actions">
+    <PageHeader
+      className="ph-detail-intro"
+      eyebrow={<div className="overline">Hapus Buku · Rekening PH</div>}
+      title={debtor.nama_nasabah || 'Nama tidak tersedia'}
+      description={<>{debtor.nomor_rekening} <i>·</i> {debtor.nama_kantor || `Kantor ${debtor.kode_kantor || '—'}`}</>}
+      actions={<div className="ph-detail-actions">
         <Button asChild variant="outline"><Link to={withRangeQuery(`${accountPath(account, assignedOnly)}/riwayat`, rangeQuery)}><Clock3 size={15} /> Riwayat</Link></Button>
         <Button asChild className="primary-action"><Link to={withRangeQuery(`${accountPath(account, assignedOnly)}/kunjungan/new`, rangeQuery)}><Plus size={15} /> Catat kunjungan</Link></Button>
-      </div>
-    </section>
+      </div>}
+    />
     <PhDebtorSummary debtor={debtor} />
     <Card className="panel-card ph-visit-history-card">
       <CardHeader className="panel-heading"><div><CardTitle>Riwayat kunjungan</CardTitle><CardDescription>{historyCount ? `${countFormatter.format(historyCount)} catatan tersimpan untuk rekening ini.` : 'Belum ada catatan kunjungan pada rekening ini.'}</CardDescription></div><Button asChild variant="outline" size="sm"><Link to={withRangeQuery(`${accountPath(account, assignedOnly)}/riwayat`, rangeQuery)}>Lihat semua <ArrowRight size={14} /></Link></Button></CardHeader>
@@ -404,7 +408,7 @@ export function CollectionPhVisitHistoryPage({ assignedOnly = false }: { assigne
 
   return <div className="page-stack">
     <div className="breadcrumbs"><Link to={assignedOnly ? '/account-handle' : '/collection/hapus-buku'}>{assignedOnly ? 'Account Handle' : 'Hapus Buku'}</Link><ChevronRight size={14} /><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>{debtor.nama_nasabah || debtor.nomor_rekening}</Link><ChevronRight size={14} /><span>Riwayat kunjungan</span></div>
-    <section className="page-intro history-intro ph-detail-intro"><div><div className="overline">RIWAYAT KUNJUNGAN PH</div><h1>{debtor.nama_nasabah || 'Nama tidak tersedia'}</h1><p>{debtor.nomor_rekening} <i>·</i> Kantor {debtor.kode_kantor || '—'}</p></div><Button asChild variant="outline"><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}><ArrowLeft size={15} /> Detail rekening</Link></Button></section>
+    <PageHeader className="history-intro ph-detail-intro" eyebrow={<div className="overline">Riwayat kunjungan PH</div>} title={debtor.nama_nasabah || 'Nama tidak tersedia'} description={<>{debtor.nomor_rekening} <i>·</i> Kantor {debtor.kode_kantor || '—'}</>} actions={<Button asChild variant="outline"><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}><ArrowLeft size={15} /> Detail rekening</Link></Button>} />
     <Card className="panel-card ph-visit-history-card">
       <CardHeader className="panel-heading"><div><CardTitle>Riwayat kunjungan</CardTitle><CardDescription>Catatan terbaru seluruh petugas pada rekening ini, sesuai cakupan akses akun.</CardDescription></div><Badge variant="outline">{countFormatter.format(pagination?.total_rows || 0)} catatan</Badge></CardHeader>
       <CardContent><VisitRows visits={history} emptyMessage="Belum ada kunjungan yang tercatat pada rekening ini." rangeQuery={rangeQuery} assignedOnly={assignedOnly} /><VisitPagination page={pagination?.page || 1} totalPages={pagination?.total_pages || 1} onPageChange={setPage} /></CardContent>
@@ -429,7 +433,7 @@ export function CollectionPhVisitDetailPage({ assignedOnly = false }: { assigned
   const hasCoordinates = typeof visit.latitude === 'number' && typeof visit.longitude === 'number'
   return <div className="page-stack">
     <div className="breadcrumbs"><Link to={assignedOnly ? '/account-handle' : '/collection/hapus-buku'}>{assignedOnly ? 'Account Handle' : 'Hapus Buku'}</Link><ChevronRight size={14} /><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>{debtor.nama_nasabah || debtor.nomor_rekening}</Link><ChevronRight size={14} /><span>Detail kunjungan</span></div>
-    <section className="page-intro history-intro ph-detail-intro"><div><div className="overline">HASIL KUNJUNGAN · {visit.id}</div><h1>{actionLabel(visit.actionCode)}</h1><p>{debtor.nama_nasabah || 'Nama tidak tersedia'} <i>·</i> {debtor.nomor_rekening}</p></div><Button asChild variant="outline"><Link to={withRangeQuery(`${accountPath(account, assignedOnly)}/riwayat`, rangeQuery)}><ArrowLeft size={15} /> Riwayat kunjungan</Link></Button></section>
+    <PageHeader className="history-intro ph-detail-intro" eyebrow={<div className="overline">Hasil kunjungan · {visit.id}</div>} title={actionLabel(visit.actionCode)} description={<>{debtor.nama_nasabah || 'Nama tidak tersedia'} <i>·</i> {debtor.nomor_rekening}</>} actions={<Button asChild variant="outline"><Link to={withRangeQuery(`${accountPath(account, assignedOnly)}/riwayat`, rangeQuery)}><ArrowLeft size={15} /> Riwayat kunjungan</Link></Button>} />
     <div className="ph-visit-detail-meta"><span><CalendarClock size={15} /> {formatDateTime(visit.createdAt)}</span><Badge variant="outline">Hapus Buku</Badge><Badge variant="secondary">{visit.actionCode}</Badge></div>
     <div className="ph-visit-detail-grid">
       <Card className="panel-card"><CardHeader className="panel-heading"><div><CardTitle>Hasil kunjungan</CardTitle><CardDescription>Ringkasan tindakan dan tindak lanjut.</CardDescription></div></CardHeader>
@@ -718,7 +722,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
 
   return <div className="page-stack">
     <div className="breadcrumbs"><Link to={assignedOnly ? '/account-handle' : '/collection/hapus-buku'}>{assignedOnly ? 'Account Handle' : 'Hapus Buku'}</Link><ChevronRight size={14} /><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>{debtor.nama_nasabah || debtor.nomor_rekening}</Link><ChevronRight size={14} /><span>Catat kunjungan</span></div>
-    <section className="page-intro history-intro ph-detail-intro"><div><div className="overline"><MapPinPlus size={13} /> KUNJUNGAN PH</div><h1>Catat kunjungan</h1></div></section>
+    <PageHeader className="history-intro ph-detail-intro" eyebrow={<div className="overline"><MapPinPlus size={13} /> Kunjungan PH</div>} title="Catat kunjungan" />
     <PhVisitMobileAccount debtor={debtor} />
     <Tabs value={visitTab} onValueChange={setVisitTab} className="ph-visit-create-tabs">
       <TabsList className="ph-visit-create-tab-list" aria-label="Form dan data rekening">

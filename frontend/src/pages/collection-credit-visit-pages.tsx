@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, CalendarClock, ChevronLeft, ChevronRight, MapPin
 import { CollectionSearchPopover } from '@/components/collection-toolbar-actions'
 import { CompactFilterPopover } from '@/components/collection-office-filter'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
+import { PageHeader } from '@/components/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -127,10 +128,13 @@ export function CollectionCreditVisitRecapPage() {
 
   const pagination = data?.pagination
   return <div className="page-stack ph-visit-recap-page credit-visit-recap-page">
-    <section className="page-intro history-intro">
-      <div><div className="overline"><MapPin size={13} /> AKTIVITAS COLLECTION KREDIT</div><h1>Rekap Kunjungan Kredit</h1><p>Catatan kunjungan kredit sesuai cakupan akses akun.</p></div>
-      {data?.scope?.label && <Badge variant="outline" className="ph-recap-scope">{data.scope.label}</Badge>}
-    </section>
+    <PageHeader
+      className="history-intro"
+      eyebrow={<div className="overline"><MapPin size={13} /> Aktivitas collection kredit</div>}
+      title="Rekap Kunjungan Kredit"
+      description="Catatan kunjungan kredit sesuai cakupan akses akun."
+      actions={data?.scope?.label && <Badge variant="outline" className="ph-recap-scope">{data.scope.label}</Badge>}
+    />
 
     <div className="ph-visit-recap-summary">
       <SummaryMetric label="Kunjungan" value={data ? countFormatter.format(data.summary.visit_count) : '—'} icon={<MapPin size={15} />} />
@@ -210,7 +214,7 @@ export function CollectionCreditVisitDetailPage() {
 
   return <div className="page-stack">
     <div className="breadcrumbs"><Link to={returnTo}>Riwayat kunjungan</Link><ChevronRight size={14} /><span>Detail kunjungan</span></div>
-    <section className="page-intro history-intro ph-detail-intro"><div><div className="overline">HASIL KUNJUNGAN KREDIT · {visit.id}</div><h1>{visit.action_code || visit.action_type || 'Catatan kunjungan'}</h1><p>{visit.debtor_name || 'Nama tidak tersedia'} <i>·</i> {visit.account}</p></div><Button asChild variant="outline"><Link to={returnTo}><ArrowLeft size={15} /> Riwayat kunjungan</Link></Button></section>
+    <PageHeader className="history-intro ph-detail-intro" eyebrow={<div className="overline">Hasil kunjungan kredit · {visit.id}</div>} title={visit.action_code || visit.action_type || 'Catatan kunjungan'} description={<>{visit.debtor_name || 'Nama tidak tersedia'} <i>·</i> {visit.account}</>} actions={<Button asChild variant="outline"><Link to={returnTo}><ArrowLeft size={15} /> Riwayat kunjungan</Link></Button>} />
     <div className="ph-visit-detail-meta"><span><CalendarClock size={15} /> {formatDateTime(visit.created_at)}</span><Badge variant="outline">Collection Kredit</Badge>{visit.action_code && <Badge variant="secondary">{visit.action_code}</Badge>}</div>
     <div className="ph-visit-detail-grid">
       <Card className="panel-card ph-visit-detail-card"><CardHeader className="panel-heading"><div><CardTitle>Hasil kunjungan</CardTitle><CardDescription>Ringkasan tindakan dan tindak lanjut.</CardDescription></div></CardHeader><CardContent className="ph-visit-fields">

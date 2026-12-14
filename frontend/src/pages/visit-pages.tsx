@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
+import { PageHeader } from '@/components/page-header'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -102,10 +103,7 @@ export function VisitRecapPage() {
 
   return <div className="page-stack">
     <div className="breadcrumbs"><Link to="/">Ringkasan</Link><ChevronRight size={14} /><span>Rekap kunjungan</span></div>
-    <section className="page-intro history-intro visit-page-intro">
-      <div><div className="overline"><MapPinned size={13} /> AKTIVITAS COLLECTION · DATA CONTOH</div><h1>Rekap kunjungan</h1><p>Telusuri catatan kunjungan dari seluruh lini Penagihan.</p></div>
-      <Button asChild className="primary-action"><Link to="/collection/visits/new"><Plus size={16} /> Catat kunjungan</Link></Button>
-    </section>
+    <PageHeader className="history-intro visit-page-intro" eyebrow={<div className="overline"><MapPinned size={13} /> Aktivitas collection · Data contoh</div>} title="Rekap kunjungan" description="Telusuri catatan kunjungan dari seluruh lini Penagihan." actions={<Button asChild className="primary-action"><Link to="/collection/visits/new"><Plus size={16} /> Catat kunjungan</Link></Button>} />
 
     <div className="visit-summary-row">
       <VisitSummary icon={<MapPin size={16} />} label="Catatan kunjungan" value={String(visits.length)} />
@@ -174,10 +172,7 @@ export function VisitDetailPage() {
 
   return <div className="page-stack">
     <div className="breadcrumbs"><Link to="/collection/visits">Rekap kunjungan</Link><ChevronRight size={14} /><span>Detail kunjungan</span></div>
-    <section className="page-intro history-intro visit-page-intro">
-      <div><div className="overline"><MapPinned size={13} /> DETAIL KUNJUNGAN · {activity.id}</div><h1>{debtor.name}</h1><p>{debtor.account} <i>·</i> {debtor.branch}</p></div>
-      <div className="visit-intro-actions"><Button asChild variant="outline"><Link to="/collection/visits"><ArrowLeft size={15} /> Rekap kunjungan</Link></Button><Button asChild className="primary-action"><Link to={`/collection/${debtor.line}/${debtor.id}/visit?edit=${encodeURIComponent(activity.id)}`}>Ubah catatan <ArrowRight size={15} /></Link></Button></div>
-    </section>
+    <PageHeader className="history-intro visit-page-intro" eyebrow={<div className="overline"><MapPinned size={13} /> Detail kunjungan · {activity.id}</div>} title={debtor.name} description={<>{debtor.account} <i>·</i> {debtor.branch}</>} actions={<div className="visit-intro-actions"><Button asChild variant="outline"><Link to="/collection/visits"><ArrowLeft size={15} /> Rekap kunjungan</Link></Button><Button asChild className="primary-action"><Link to={`/collection/${debtor.line}/${debtor.id}/visit?edit=${encodeURIComponent(activity.id)}`}>Ubah catatan <ArrowRight size={15} /></Link></Button></div>} />
 
     <div className="visit-detail-meta"><span><CalendarClock size={15} /> {formatDateTime(activity.date)}</span>{lineBadge(debtor.line)}<Badge variant="secondary" className="visit-code-badge">{activity.actionCode || 'Kode belum dicatat'}</Badge></div>
     <div className="visit-detail-grid">
@@ -294,7 +289,7 @@ function VisitForm({ initial, initialDebtor, saveActivity }: { initial?: Collect
 
   return <div className="page-stack">
     <div className="breadcrumbs"><Link to="/collection/visits">Rekap kunjungan</Link><ChevronRight size={14} /><span>{initial ? 'Ubah catatan kunjungan' : 'Form kunjungan'}</span></div>
-    <section className="page-intro history-intro visit-page-intro"><div><div className="overline"><MapPinPlus size={13} /> FORM KUNJUNGAN · SIMULASI LOKAL</div><h1>{initial ? 'Ubah catatan kunjungan' : 'Catat kunjungan'}</h1><p>Rancangan field mengacu pada halaman kunjungan lama dan masih perlu diselaraskan dengan kontrak API.</p></div><Button asChild variant="outline"><Link to={cancelHref}><ArrowLeft size={15} /> Batal</Link></Button></section>
+    <PageHeader className="history-intro visit-page-intro" eyebrow={<div className="overline"><MapPinPlus size={13} /> Form kunjungan · Simulasi lokal</div>} title={initial ? 'Ubah catatan kunjungan' : 'Catat kunjungan'} description="Rancangan field mengacu pada halaman kunjungan lama dan masih perlu diselaraskan dengan kontrak API." actions={<Button asChild variant="outline"><Link to={cancelHref}><ArrowLeft size={15} /> Batal</Link></Button>} />
 
     <div className="visit-form-layout">
       <Card className="panel-card visit-form-card">

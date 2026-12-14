@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, CalendarDays, ChevronDown, ChevronLeft, ChevronR
 import { CompactFilterPopover } from '@/components/collection-office-filter'
 import { CollectionReportToggle, CollectionSearchPopover } from '@/components/collection-toolbar-actions'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
+import { PageHeader } from '@/components/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -323,7 +324,7 @@ export function CollectionSegmentDetailPage() {
 
   return <div className="page-stack">
     <div className="breadcrumbs"><Link to={listHref}>{segmentInfo[segment].label}</Link><ChevronRight size={14} /><span>Detail rekening</span></div>
-    <section className="page-intro history-intro ph-detail-intro"><div><div className="overline">DETAIL REKENING · {segment}</div><h1>{item.nama_nasabah || 'Nama tidak tersedia'}</h1><p>{item.no_rekening || noRekening} <i>·</i> {item.nama_kantor || `Kantor ${item.kode_kantor || kodeKantor}`}</p></div><div className="ph-detail-actions"><Button asChild variant="outline"><Link to={listHref}><ArrowLeft size={15} /> Daftar {segment}</Link></Button><Button asChild variant="outline"><Link to={historyHref}><Clock3 size={15} /> Riwayat</Link></Button><Button asChild className="primary-action"><Link to={createVisitHref}><Plus size={15} /> Catat kunjungan</Link></Button></div></section>
+    <PageHeader className="history-intro ph-detail-intro" eyebrow={<div className="overline">Detail rekening · {segment}</div>} title={item.nama_nasabah || 'Nama tidak tersedia'} description={<>{item.no_rekening || noRekening} <i>·</i> {item.nama_kantor || `Kantor ${item.kode_kantor || kodeKantor}`}</>} actions={<div className="ph-detail-actions"><Button asChild variant="outline"><Link to={listHref}><ArrowLeft size={15} /> Daftar {segment}</Link></Button><Button asChild variant="outline"><Link to={historyHref}><Clock3 size={15} /> Riwayat</Link></Button><Button asChild className="primary-action"><Link to={createVisitHref}><Plus size={15} /> Catat kunjungan</Link></Button></div>} />
     <div className="ph-visit-detail-meta"><Badge variant="outline">{segmentInfo[segment].label}</Badge>{paymentBadge(item.status_pembayaran)}{scope && <Badge variant="outline">{scope}</Badge>}</div>
     <div className="collection-segment-detail-grid">
       <DetailCard title="Identitas rekening" description="Informasi debitur, kantor, dan AO." fields={[
