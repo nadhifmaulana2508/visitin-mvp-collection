@@ -6,7 +6,7 @@ Visitin tetap memakai PHP untuk sesi, autentikasi SSO, API, dan akses database. 
 
 1. Buat backup website dan database melalui aaPanel.
 2. Pastikan document root website menunjuk ke root repository, yaitu folder yang berisi `index.php`, `api/`, dan `frontend/`.
-3. Deploy branch `main` dari repository Visitin. Sertakan folder `frontend/dist`; build production sudah menjadi bagian repository.
+3. Deploy branch `main` dari repository Visitin. Folder `frontend/dist` tidak disimpan di Git; buat ulang di server dengan `npm run build` setelah pull.
 4. Pastikan PHP-FPM website aktif dan memakai PHP 8 atau lebih baru.
 
 Untuk membuat build dari root repository tanpa masuk ke folder `frontend`, jalankan:
