@@ -14,7 +14,7 @@ export function LoginPage() {
   const [employeeId, setEmployeeId] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [error, setError] = useState(appContext?.loginError || '')
+  const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const basePath = appContext?.basePath || ''
 

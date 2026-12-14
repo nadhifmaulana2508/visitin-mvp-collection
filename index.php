@@ -41,7 +41,7 @@ if (!empty($_COOKIE['sso_token'])) {
         }
     }
 }
-// NOTE: Jika tidak ada cookie tapi session ada (dari POST login), biarkan session hidup.
+// Session yang dibuat endpoint login API tetap dipakai saat cookie tidak hadir.
 
 // =========================
 // AMBIL URL DARI REQUEST URI (ANTI BADAI NGINX)
@@ -102,22 +102,6 @@ if (strpos($url, 'api/') === 0) {
 // =========================
 // ROUTING DEFAULT
 // =========================
-
-// *** HANDLE LOGIN POST (fallback tanpa JS/fetch) ***
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($url === 'login' || $url === '')) {
-    $idPeg = trim($_POST['id_peg'] ?? '');
-    $password = $_POST['password'] ?? '';
-    
-    if ($idPeg !== '' && $password !== '') {
-        try {
-            AuthController::authenticateAndStoreSession($idPeg, $password);
-            header('Location: ' . BASE_APP . '/home');
-            exit;
-        } catch (RuntimeException $e) {
-            $_SESSION['login_error'] = $e->getMessage() ?: 'Login SSO gagal.';
-        }
-    }
-}
 
 if ($url === '') {
     // Kalau sudah login (ada session), langsung ke home; jika belum, ke login.
@@ -240,7 +224,6 @@ if ($shouldServeReact && ($useReactDevServer || is_file($reactIndexPath))) {
         'accountHandle' => [
             'ph' => !$isAuditLogRoute && $hasAssignedPhAccounts,
         ],
-        'loginError' => $page === 'login' ? (string)($_SESSION['login_error'] ?? '') : '',
         'user' => [
             'name' => (string)($sessionUser['full_name'] ?? $sessionUser['nama'] ?? ''),
             'employeeId' => (string)($sessionUser['employee_id'] ?? $sessionUser['id_peg'] ?? ''),
@@ -264,9 +247,6 @@ if ($shouldServeReact && ($useReactDevServer || is_file($reactIndexPath))) {
         $safeUiContext,
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES
     );
-    if ($page === 'login') {
-        unset($_SESSION['login_error']);
-    }
     $reactHtml = null;
     if (is_string($safeUiContextJson) && $useReactDevServer) {
         $devOrigin = htmlspecialchars($reactDevServer, ENT_QUOTES, 'UTF-8');
@@ -301,9 +281,8 @@ if ($shouldServeReact && ($useReactDevServer || is_file($reactIndexPath))) {
     }
 }
 
-// Production login must not silently fall back to the legacy PHP page when
-// the React build is missing or unreadable. This makes incomplete deployments
-// visible and keeps /login on the React implementation.
+// Login is a React route; fail clearly if its build is missing instead of
+// falling through to a PHP page.
 if ($page === 'login') {
     http_response_code(503);
     header('Content-Type: text/plain; charset=UTF-8');
@@ -319,10 +298,7 @@ $current_page = $page;
 // =========================
 include $baseDir . "/views/header.php";
 
-// Halaman login tidak usah menampilkan navbar
-if ($page !== 'login') {
-    include $baseDir . "/views/navbar.php";
-}
+include $baseDir . "/views/navbar.php";
 
 // =========================
 // LOAD PAGE

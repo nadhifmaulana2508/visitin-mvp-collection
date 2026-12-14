@@ -9,15 +9,13 @@ Visitin tetap memakai PHP untuk sesi, autentikasi SSO, API, dan akses database. 
 3. Deploy branch `main` dari repository Visitin. Sertakan folder `frontend/dist`; build production sudah menjadi bagian repository.
 4. Pastikan PHP-FPM website aktif dan memakai PHP 8 atau lebih baru.
 
-Jika build perlu dibuat ulang, jalankan dari root repository:
+Untuk membuat build dari root repository tanpa masuk ke folder `frontend`, jalankan:
 
 ```bash
-cd frontend
-npm ci
 npm run build
 ```
 
-Build akan menghasilkan `frontend/dist/`. Node.js hanya dibutuhkan saat membangun frontend; server web tetap menjalankan PHP dan menyajikan file hasil build sebagai aset statis.
+Script root memasang dependency sesuai `frontend/package-lock.json`, lalu menjalankan build React. Perintah ini membutuhkan Node.js `20.19+` atau `22.12+`. Build menghasilkan `frontend/dist/`; Node.js hanya dibutuhkan saat membangun frontend, sedangkan server web tetap menjalankan PHP dan menyajikan aset build sebagai file statis.
 
 ## URL rewrite Nginx aaPanel
 
