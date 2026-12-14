@@ -175,7 +175,7 @@ if ($isAuditLogRoute && !$canViewAuditLog) {
     exit;
 }
 
-$shouldServeReact = ($isLocalPrototypeHost && in_array($page, $reactUiPages, true))
+$shouldServeReact = in_array($page, $reactUiPages, true)
     || ($isAuditLogRoute && $canViewAuditLog);
 if ($shouldServeReact && ($useReactDevServer || is_file($reactIndexPath))) {
     $menuAccess = visitinRbacDefaultAccess((string)($sessionUser['job_position'] ?? ''), $sessionUser);
