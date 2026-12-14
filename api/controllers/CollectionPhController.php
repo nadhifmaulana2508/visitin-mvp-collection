@@ -605,6 +605,11 @@ class CollectionPhController
 
     public function list(array $query, array $scope, ?string $assignedEmployeeId = null): void
     {
+        $lightweightInput = $this->queryString($query, 'lightweight', 1);
+        if (!in_array($lightweightInput, ['', '0', '1'], true)) {
+            sendResponse(422, 'Parameter lightweight tidak valid.', null);
+        }
+        $lightweight = $lightweightInput === '1';
         $search = $query['q'] ?? '';
         if (!is_string($search)) {
             sendResponse(422, 'Parameter pencarian tidak valid.', null);
@@ -823,13 +828,6 @@ class CollectionPhController
                 $countBindings[':ph_amount_call_cache_key'] = $amountCall['cache_key'];
             }
 
-            $count = $this->db->prepare('SELECT COUNT(*)' . $joinedFrom . $where);
-            $count->execute($countBindings);
-            $totalRows = (int) $count->fetchColumn();
-            $totalPages = max(1, intdiv($totalRows + $perPage - 1, $perPage));
-            $page = min($page, $totalPages);
-            $offset = ($page - 1) * $perPage;
-
             $summary = $this->db->prepare(
                 'SELECT COUNT(*) AS total_accounts, ' . ($amountCall['ready']
                     ? 'COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0)'
@@ -843,13 +841,25 @@ class CollectionPhController
             }
             $summary->execute($summaryBindingsWithAmount);
             $summary = $summary->fetch(PDO::FETCH_ASSOC);
-            $regionOptions = $this->loadRegionOptions(
-                $officeFilters['conditions'],
-                $officeFilters['bindings'],
-                $created,
-                $selectedKabupaten,
-                $selectedKecamatan
-            );
+            $totalRows = (int) ($summary['total_accounts'] ?? 0);
+            if ($search !== '') {
+                $count = $this->db->prepare('SELECT COUNT(*)' . $joinedFrom . $where);
+                $count->execute($countBindings);
+                $totalRows = (int) $count->fetchColumn();
+            }
+            $totalPages = max(1, intdiv($totalRows + $perPage - 1, $perPage));
+            $page = min($page, $totalPages);
+            $offset = ($page - 1) * $perPage;
+
+            $regionOptions = $lightweight
+                ? ['kabupaten_kota' => [], 'kecamatan' => [], 'desa' => []]
+                : $this->loadRegionOptions(
+                    $officeFilters['conditions'],
+                    $officeFilters['bindings'],
+                    $created,
+                    $selectedKabupaten,
+                    $selectedKecamatan
+                );
 
             $rows = $this->db->prepare(
                 'SELECT p.id, p.nomor_rekening, p.nomor_rekening_lama, p.nama_nasabah,
@@ -959,6 +969,11 @@ class CollectionPhController
 
     public function listVisits(array $query, array $scope): void
     {
+        $lightweightInput = $this->queryString($query, 'lightweight', 1);
+        if (!in_array($lightweightInput, ['', '0', '1'], true)) {
+            sendResponse(422, 'Parameter lightweight tidak valid.', null);
+        }
+        $lightweight = $lightweightInput === '1';
         $search = $this->queryString($query, 'q', 120);
         $employeeId = $this->queryString($query, 'employee_id', 40);
         $officeFilters = $this->resolveOfficeFilters($query, $scope, 'p');
@@ -1028,7 +1043,9 @@ class CollectionPhController
                 static fn(string $code): bool => (collectionOfficeKorwilByOfficeCode($code)['key'] ?? '') === $selectedKorwil
             ));
         }
-        $amountCall = $this->ensureAmountCallCache($closingDate, $actualDate, $amountOfficeCodes);
+        $amountCall = $lightweight && $paymentStatus === 'all'
+            ? ['cache_key' => '', 'ready' => false, 'stale' => false, 'error' => null]
+            : $this->ensureAmountCallCache($closingDate, $actualDate, $amountOfficeCodes);
         $paymentFilterWasReset = $paymentStatus !== 'all' && !$amountCall['ready'];
         if ($paymentFilterWasReset) $paymentStatus = 'all';
 
@@ -1154,15 +1171,19 @@ class CollectionPhController
             $page = min($page, $totalPages);
             $offset = ($page - 1) * $perPage;
 
-            $employeeSql = $this->db->prepare(
-                'SELECT v.created_by_employee_id AS id, MAX(v.created_by_name) AS name
-                 FROM collection_ph_visits v
-                 INNER JOIN collection_ph_unhandled p ON p.id = v.ph_account_id
-                 WHERE ' . implode(' AND ', [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :visit_employees_closing']) . '
-                 GROUP BY v.created_by_employee_id
-                 ORDER BY name ASC'
-            );
-            $employeeSql->execute($officeFilters['bindings'] + [':visit_employees_closing' => $closingDate]);
+            $employees = [];
+            if (!$lightweight) {
+                $employeeSql = $this->db->prepare(
+                    'SELECT v.created_by_employee_id AS id, MAX(v.created_by_name) AS name
+                     FROM collection_ph_visits v
+                     INNER JOIN collection_ph_unhandled p ON p.id = v.ph_account_id
+                     WHERE ' . implode(' AND ', [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :visit_employees_closing']) . '
+                     GROUP BY v.created_by_employee_id
+                     ORDER BY name ASC'
+                );
+                $employeeSql->execute($officeFilters['bindings'] + [':visit_employees_closing' => $closingDate]);
+                $employees = $employeeSql->fetchAll(PDO::FETCH_ASSOC);
+            }
 
             $amountCallSelect = $amountCall['ready']
                 ? 'COALESCE(ac.amount_call, 0.00) AS amount_call,
@@ -1195,16 +1216,18 @@ class CollectionPhController
                     'debtor_count' => (int) ($summary['debtor_count'] ?? 0),
                     'employee_count' => (int) ($summary['employee_count'] ?? 0),
                 ],
-                'employees' => $employeeSql->fetchAll(PDO::FETCH_ASSOC),
+                'employees' => $employees,
                 'offices' => $officeFilters['offices'],
                 'korwils' => $officeFilters['korwils'],
-                'regions' => $this->loadRegionOptions(
-                    $officeFilters['conditions'],
-                    $officeFilters['bindings'],
-                    $closingDate,
-                    $selectedKabupaten,
-                    $selectedKecamatan
-                ),
+                'regions' => $lightweight
+                    ? ['kabupaten_kota' => [], 'kecamatan' => [], 'desa' => []]
+                    : $this->loadRegionOptions(
+                        $officeFilters['conditions'],
+                        $officeFilters['bindings'],
+                        $closingDate,
+                        $selectedKabupaten,
+                        $selectedKecamatan
+                    ),
                 'filters' => [
                     'kode_kantor' => $selectedOffice,
                     'korwil' => $selectedKorwil,

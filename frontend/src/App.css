@@ -72,7 +72,8 @@
 /* dashboard */
 .dashboard-intro { margin-bottom: 0; }
 .dashboard-intro .primary-action { gap: 8px; }
-.dashboard-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.dashboard-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.dashboard-actions { display: flex; align-items: center; gap: 8px; }
 .stat-card { border-color: light-dark(#e5e9ef, #424852); box-shadow: 0 1px 2px #17243b05; }
 .stat-card-content { position: relative; display: flex; min-height: 127px; flex-direction: column; align-items: flex-start; padding: 15px 16px 13px; }
 .stat-icon { display: grid; width: 30px; height: 30px; place-items: center; margin-bottom: 11px; border-radius: 8px; }
@@ -961,7 +962,7 @@
   background: var(--sidebar);
 }
 .app-main-column { width: calc(100% - 252px); min-width: 0; min-height: 100dvh; margin-left: 252px; padding-top: var(--app-shell-topbar-height); }
-.sidebar-nav { gap: 20px; overflow: hidden; }
+.sidebar-nav { gap: 20px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .nav-group { gap: 2px; }
 .nav-group-label { padding-bottom: 5px; color: var(--muted-foreground); font-size: 11px; font-weight: 550; letter-spacing: 0; text-transform: none; }
 .nav-link { min-height: 36px; border-radius: 6px; color: var(--muted-foreground); font-size: 13px; font-weight: 450; }
@@ -976,7 +977,7 @@
 .brand-mark { width: 32px; height: 32px; border-radius: 7px; box-shadow: none; }
 .brand-name { color: var(--foreground); font-size: 15px; font-weight: 650; letter-spacing: -.3px; }
 .brand-subtitle { color: var(--muted-foreground); font-size: 10px; font-weight: 450; letter-spacing: .3px; text-transform: none; }
-.sidebar-bottom { gap: 9px; }
+.sidebar-bottom { flex: 0 0 auto; gap: 9px; margin-top: auto; }
 .sidebar-user { border-radius: 6px; }
 .sidebar-user:hover { background: var(--muted); }
 .sidebar-user-name { color: var(--foreground); font-size: 12px; font-weight: 550; }
@@ -1081,6 +1082,7 @@
   .demo-alert span { line-height: 1.45; }
   .demo-only-badge { margin-left: 31px; }
   .page-intro { min-height: 0; }
+  .dashboard-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
   .page-intro h1 { font-size: 24px; }
   .page-intro p { font-size: 13px; }
   .overline { font-size: 11px; }

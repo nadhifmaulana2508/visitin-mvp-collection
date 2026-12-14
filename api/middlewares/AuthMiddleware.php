@@ -5,7 +5,7 @@ class AuthMiddleware
 {
     private static function hydrateSessionFromToken(string $token): void
     {
-        if (session_status() === PHP_SESSION_NONE) {
+        if (session_status() === PHP_SESSION_NONE && !is_array($_SESSION['user_data'] ?? null)) {
             session_start();
         }
 
@@ -34,7 +34,7 @@ class AuthMiddleware
 
     public static function getToken(): ?string
     {
-        if (session_status() === PHP_SESSION_NONE) {
+        if (session_status() === PHP_SESSION_NONE && !is_array($_SESSION['user_data'] ?? null)) {
             session_start();
         }
 
@@ -74,6 +74,18 @@ class AuthMiddleware
             sendResponse(401, 'Unauthorized', null);
         }
         self::hydrateSessionFromToken($token);
+        // Read-only API requests do not need to hold PHP's per-user session lock.
+        if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'GET') {
+            self::releaseSessionLock();
+        }
         return $token;
+    }
+
+    /** Release the per-user session lock before long read or upstream API work. */
+    public static function releaseSessionLock(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
     }
 }

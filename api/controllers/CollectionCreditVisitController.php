@@ -5,6 +5,7 @@ class CollectionCreditVisitController
 {
     private PDO $db;
     private PDO $visitinDb;
+    private array $authorNameCache = [];
 
     public function __construct()
     {
@@ -16,6 +17,11 @@ class CollectionCreditVisitController
 
     public function list(array $query, array $actor, array $scope, string $token, array $allowedSegments): void
     {
+        $lightweightInput = $query['lightweight'] ?? '';
+        if (!is_string($lightweightInput) || !in_array($lightweightInput, ['', '0', '1'], true)) {
+            sendResponse(400, 'Parameter lightweight tidak valid.', null);
+        }
+        $lightweight = $lightweightInput === '1';
         $allowedSegments = array_values(array_intersect(['SC', 'FE', 'BE'], array_map('strtoupper', $allowedSegments)));
         if (!$allowedSegments) sendResponse(403, 'Akun ini tidak memiliki akses ke segment Collection Kredit.', null);
         $segmentFilter = strtoupper(trim((string) ($query['segment'] ?? '')));
@@ -27,20 +33,18 @@ class CollectionCreditVisitController
         $bindings = [];
         $this->applyScope($where, $bindings, $actor, $scope);
 
-        $startDate = $this->dateValue($query, 'start_date', date('Y-m-01'));
-        $endDate = $this->dateValue($query, 'end_date', date('Y-m-d'));
-        if ($startDate > $endDate) sendResponse(400, 'Tanggal awal tidak boleh setelah tanggal akhir.', null);
-        $where[] = 'a.created_at >= :visit_created_start';
-        $where[] = 'a.created_at < DATE_ADD(:visit_created_end, INTERVAL 1 DAY)';
-        $bindings[':visit_created_start'] = $startDate;
-        $bindings[':visit_created_end'] = $endDate;
-
         $defaultActualDate = $this->todayWib();
         $defaultClosingDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->modify('last day of previous month')->format('Y-m-d');
         $closingDate = $this->dateValue($query, 'closing_date', $defaultClosingDate);
         $actualDate = $this->dateValue($query, 'actual_date', $defaultActualDate);
         $this->validateClosingDate($closingDate);
         if ($actualDate < $closingDate) sendResponse(400, 'Tanggal actual tidak boleh sebelum tanggal closing.', null);
+        $startDate = (new DateTimeImmutable($closingDate, new DateTimeZone('Asia/Jakarta')))->modify('+1 day')->format('Y-m-d');
+        $endDate = $actualDate;
+        $where[] = 'a.created_at >= :visit_created_start';
+        $where[] = 'a.created_at < DATE_ADD(:visit_created_end, INTERVAL 1 DAY)';
+        $bindings[':visit_created_start'] = $startDate;
+        $bindings[':visit_created_end'] = $endDate;
 
         $segmentPlaceholders = [];
         foreach ($allowedSegments as $index => $allowedSegment) {
@@ -57,8 +61,8 @@ class CollectionCreditVisitController
         $search = trim((string) ($query['q'] ?? ''));
         if (strlen($search) > 100) sendResponse(400, 'Pencarian maksimal 100 karakter.', null);
         if ($search !== '') {
-            $where[] = '(a.no_rekening LIKE :visit_search_account OR a.nama_nasabah LIKE :visit_search_name OR a.alamat LIKE :visit_search_address OR a.kode_kantor LIKE :visit_search_office OR a.kode_ao LIKE :visit_search_ao OR a.created_by LIKE :visit_search_author OR a.kode_tindakan LIKE :visit_search_action OR a.keterangan LIKE :visit_search_note)';
-            foreach (['account', 'name', 'address', 'office', 'ao', 'author', 'action', 'note'] as $key) {
+            $where[] = '(a.no_rekening LIKE :visit_search_account OR a.nama_nasabah LIKE :visit_search_name OR a.alamat LIKE :visit_search_address OR a.kode_kantor LIKE :visit_search_office OR a.kode_ao LIKE :visit_search_ao OR a.created_by LIKE :visit_search_author OR a.created_by_name LIKE :visit_search_author_name OR a.kode_tindakan LIKE :visit_search_action OR a.keterangan LIKE :visit_search_note)';
+            foreach (['account', 'name', 'address', 'office', 'ao', 'author', 'author_name', 'action', 'note'] as $key) {
                 $bindings[':visit_search_' . $key] = '%' . $search . '%';
             }
         }
@@ -91,21 +95,22 @@ class CollectionCreditVisitController
             $summary = $this->db->prepare('SELECT COUNT(*) AS visit_count, COUNT(DISTINCT a.no_rekening) AS debtor_count, COUNT(DISTINCT NULLIF(a.created_by, \'\')) AS employee_count FROM ao_credit_portfolio_activities a' . $whereSql);
             $summary->execute($bindings);
             $summaryRow = $summary->fetch(PDO::FETCH_ASSOC) ?: [];
+            $total = (int) ($summaryRow['visit_count'] ?? 0);
 
-            $count = $this->db->prepare('SELECT COUNT(*) FROM ao_credit_portfolio_activities a' . $whereSql);
-            $count->execute($bindings);
-            $total = (int) $count->fetchColumn();
-
-            $statement = $this->db->prepare('SELECT a.id, a.no_rekening, a.kode_kantor, a.kode_ao, a.ao_employee_id, a.jenis_tindakan, a.kode_tindakan, a.lokasi_tindakan, a.orang_ditemui, a.nominal_janji, a.tanggal_janji, a.keterangan, a.geo_address, a.foto_path, a.created_by, a.created_at,
-                    a.nama_nasabah, a.alamat, a.nama_kantor, a.segment, a.closing_date, a.actual_date, a.nominal_actual, a.total_transaksi_kredit,
-                    (SELECT p.nominal_janji FROM ao_credit_portfolio_activities p
+            $latestPromiseSelect = $lightweight
+                ? 'NULL AS latest_promise_amount, NULL AS latest_promise_date'
+                : '(SELECT p.nominal_janji FROM ao_credit_portfolio_activities p
                      WHERE p.no_rekening = a.no_rekening AND p.kode_kantor = a.kode_kantor
                        AND p.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\') AND p.tanggal_janji IS NOT NULL
                      ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS latest_promise_amount,
                     (SELECT p.tanggal_janji FROM ao_credit_portfolio_activities p
                      WHERE p.no_rekening = a.no_rekening AND p.kode_kantor = a.kode_kantor
                        AND p.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\') AND p.tanggal_janji IS NOT NULL
-                     ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS latest_promise_date
+                     ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS latest_promise_date';
+
+            $statement = $this->db->prepare('SELECT a.id, a.no_rekening, a.kode_kantor, a.kode_ao, a.ao_employee_id, a.jenis_tindakan, a.kode_tindakan, a.lokasi_tindakan, a.orang_ditemui, a.nominal_janji, a.tanggal_janji, a.keterangan, a.geo_address, a.foto_path, a.created_by, a.created_by_name, a.created_at,
+                    a.nama_nasabah, a.alamat, a.nama_kantor, a.segment, a.closing_date, a.actual_date, a.nominal_actual, a.total_transaksi_kredit,
+                    ' . $latestPromiseSelect . '
                 FROM ao_credit_portfolio_activities a' . $whereSql . ' ORDER BY a.created_at DESC, a.id DESC LIMIT :visit_limit OFFSET :visit_offset');
             foreach ($bindings as $key => $value) $statement->bindValue($key, $value);
             $statement->bindValue(':visit_limit', $perPage, PDO::PARAM_INT);
@@ -117,10 +122,15 @@ class CollectionCreditVisitController
             sendResponse(503, 'Data kunjungan kredit belum tersedia.', null);
         }
 
+        if (!$lightweight) $this->hydrateAuthorNames($rows, $actor);
         $segmentController = new CollectionSegmentController();
         $accountLookups = [];
         $items = [];
         foreach ($rows as $row) {
+            if ($lightweight) {
+                $items[] = $this->mapVisit($row);
+                continue;
+            }
             $storedSegment = strtoupper(trim((string) ($row['segment'] ?? '')));
             $lookupSegments = $storedSegment !== '' ? [$storedSegment] : ($segmentFilter !== '' ? [$segmentFilter] : $allowedSegments);
             $snapshotMatches = ($row['closing_date'] ?? null) === $closingDate && ($row['actual_date'] ?? null) === $actualDate;
@@ -172,8 +182,6 @@ class CollectionCreditVisitController
             ],
             'allowed_segments' => $allowedSegments,
             'filters' => [
-                'start_date' => $startDate,
-                'end_date' => $endDate,
                 'kode_kantor' => $office,
                 'jenis_tindakan' => $actionType,
                 'segment' => $segmentFilter,
@@ -191,7 +199,7 @@ class CollectionCreditVisitController
         $bindings = [':visit_id' => (int) $id];
         $this->applyScope($where, $bindings, $actor, $scope);
         try {
-            $statement = $this->db->prepare('SELECT a.id, a.no_rekening, a.kode_kantor, a.kode_ao, a.ao_employee_id, a.jenis_tindakan, a.kode_tindakan, a.lokasi_tindakan, a.orang_ditemui, a.nominal_janji, a.tanggal_janji, a.keterangan, a.latitude, a.longitude, a.geo_address, a.foto_path, a.created_by, a.created_at,
+            $statement = $this->db->prepare('SELECT a.id, a.no_rekening, a.kode_kantor, a.kode_ao, a.ao_employee_id, a.jenis_tindakan, a.kode_tindakan, a.lokasi_tindakan, a.orang_ditemui, a.nominal_janji, a.tanggal_janji, a.keterangan, a.latitude, a.longitude, a.geo_address, a.foto_path, a.created_by, a.created_by_name, a.created_at,
                     a.nama_nasabah, a.alamat, a.nama_kantor, a.segment, a.closing_date, a.actual_date, a.nominal_actual, a.total_transaksi_kredit,
                     (SELECT p.nominal_janji FROM ao_credit_portfolio_activities p
                      WHERE p.no_rekening = a.no_rekening AND p.kode_kantor = a.kode_kantor
@@ -210,6 +218,9 @@ class CollectionCreditVisitController
             sendResponse(503, 'Data kunjungan kredit belum tersedia.', null);
         }
         if (!$visit) sendResponse(404, 'Catatan kunjungan kredit tidak ditemukan.', null);
+        $visitRows = [$visit];
+        $this->hydrateAuthorNames($visitRows, $actor);
+        $visit = $visitRows[0];
         sendResponse(200, 'Detail kunjungan kredit berhasil dimuat.', $this->mapVisit($visit, true));
     }
 
@@ -266,7 +277,7 @@ class CollectionCreditVisitController
             $count->execute($countBindings);
             $total = (int) $count->fetchColumn();
 
-            $statement = $this->db->prepare('SELECT a.id, a.no_rekening, a.kode_kantor, a.kode_ao, a.ao_employee_id, a.jenis_tindakan, a.kode_tindakan, a.lokasi_tindakan, a.orang_ditemui, a.nominal_janji, a.tanggal_janji, a.keterangan, a.geo_address, a.foto_path, a.created_by, a.created_at,
+            $statement = $this->db->prepare('SELECT a.id, a.no_rekening, a.kode_kantor, a.kode_ao, a.ao_employee_id, a.jenis_tindakan, a.kode_tindakan, a.lokasi_tindakan, a.orang_ditemui, a.nominal_janji, a.tanggal_janji, a.keterangan, a.geo_address, a.foto_path, a.created_by, a.created_by_name, a.created_at,
                     COALESCE(NULLIF(a.nama_nasabah, \'\'), :history_debtor_name) AS nama_nasabah,
                     COALESCE(NULLIF(a.alamat, \'\'), :history_debtor_address) AS alamat,
                     COALESCE(NULLIF(a.nama_kantor, \'\'), :history_branch_name) AS nama_kantor,
@@ -288,7 +299,9 @@ class CollectionCreditVisitController
             $statement->bindValue(':visit_limit', $perPage, PDO::PARAM_INT);
             $statement->bindValue(':visit_offset', $offset, PDO::PARAM_INT);
             $statement->execute();
-            $items = array_map([$this, 'mapVisit'], $statement->fetchAll(PDO::FETCH_ASSOC));
+            $items = $statement->fetchAll(PDO::FETCH_ASSOC);
+            $this->hydrateAuthorNames($items, $actor);
+            $items = array_map([$this, 'mapVisit'], $items);
         } catch (PDOException $error) {
             error_log('Credit visit history failed: ' . $error->getMessage());
             sendResponse(503, 'Riwayat kunjungan kredit belum tersedia.', null);
@@ -362,11 +375,12 @@ class CollectionCreditVisitController
 
         $employeeId = trim((string) ($actor['employee_id'] ?? $actor['id_peg'] ?? ''));
         if ($employeeId === '') sendResponse(401, 'Identitas pegawai pada sesi tidak tersedia.', null);
+        $employeeName = $this->resolveAuthorName($employeeId, $actor);
         $photoPath = $this->savePhoto($input);
         try {
             $statement = $this->db->prepare('INSERT INTO ao_credit_portfolio_activities
-                (no_rekening, kode_kantor, nama_nasabah, alamat, nama_kantor, segment, closing_date, actual_date, nominal_actual, total_transaksi_kredit, kode_ao, ao_employee_id, jenis_tindakan, kode_tindakan, lokasi_tindakan, orang_ditemui, nominal_janji, tanggal_janji, keterangan, latitude, longitude, geo_address, foto_path, created_by)
-                VALUES (:account, :office, :debtor_name, :address, :branch_name, :segment, :closing_date, :actual_date, :nominal_actual, :total_transaksi_kredit, :ao_code, :ao_employee_id, :action_type, :action_code, :location, :person_met, :promise_amount, :promise_date, :note, :latitude, :longitude, :geo_address, :photo_path, :created_by)');
+                (no_rekening, kode_kantor, nama_nasabah, alamat, nama_kantor, segment, closing_date, actual_date, nominal_actual, total_transaksi_kredit, kode_ao, ao_employee_id, jenis_tindakan, kode_tindakan, lokasi_tindakan, orang_ditemui, nominal_janji, tanggal_janji, keterangan, latitude, longitude, geo_address, foto_path, created_by, created_by_name)
+                VALUES (:account, :office, :debtor_name, :address, :branch_name, :segment, :closing_date, :actual_date, :nominal_actual, :total_transaksi_kredit, :ao_code, :ao_employee_id, :action_type, :action_code, :location, :person_met, :promise_amount, :promise_date, :note, :latitude, :longitude, :geo_address, :photo_path, :created_by, :created_by_name)');
             $statement->execute([
                 ':account' => $account,
                 ':office' => $office,
@@ -392,6 +406,7 @@ class CollectionCreditVisitController
                 ':geo_address' => trim((string) ($input['geo_address'] ?? '')) ?: null,
                 ':photo_path' => $photoPath,
                 ':created_by' => $employeeId,
+                ':created_by_name' => $employeeName,
             ]);
             $id = (string) $this->db->lastInsertId();
         } catch (PDOException $error) {
@@ -431,6 +446,7 @@ class CollectionCreditVisitController
             'has_photo' => $photoPath !== null,
             'photo_path' => $photoPath,
             'author_id' => $employeeId,
+            'author_name' => $employeeName,
             'created_at' => date('Y-m-d H:i:s'),
         ]);
     }
@@ -662,7 +678,100 @@ class CollectionCreditVisitController
             'has_photo' => !empty($row['foto_path']),
             'photo_path' => $includePhotoPath ? ($row['foto_path'] ?? null) : null,
             'author_id' => $row['created_by'] ?? null,
+            'author_name' => $row['created_by_name'] ?? null,
             'created_at' => $row['created_at'] ?? null,
         ];
+    }
+
+    private function hydrateAuthorNames(array &$rows, array $actor = []): void
+    {
+        $updated = [];
+        $missingIds = [];
+        $actorId = trim((string) ($actor['employee_id'] ?? $actor['id_peg'] ?? ''));
+        $actorName = trim((string) ($actor['full_name'] ?? $actor['name'] ?? ''));
+        foreach ($rows as &$row) {
+            $employeeId = trim((string) ($row['created_by'] ?? ''));
+            $name = trim((string) ($row['created_by_name'] ?? ''));
+            if ($name !== '' || $employeeId === '') continue;
+            if ($employeeId === $actorId && $actorName !== '') {
+                $this->authorNameCache[$employeeId] = $actorName;
+            } elseif (!array_key_exists($employeeId, $this->authorNameCache)) {
+                $missingIds[$employeeId] = true;
+            }
+        }
+        unset($row);
+
+        if ($missingIds) {
+            $ids = array_keys($missingIds);
+            $placeholders = [];
+            $bindings = [];
+            foreach ($ids as $index => $id) {
+                $placeholder = ':author_id_' . $index;
+                $placeholders[] = $placeholder;
+                $bindings[$placeholder] = $id;
+                $this->authorNameCache[$id] = null;
+            }
+            try {
+                $statement = Database::getSimpeg()->prepare(
+                    'SELECT p.id_peg AS employee_id, p.nama AS full_name
+                     FROM tb_pegawai p
+                     WHERE p.id_peg IN (' . implode(', ', $placeholders) . ')'
+                );
+                $statement->execute($bindings);
+                foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $employee) {
+                    $id = trim((string) ($employee['employee_id'] ?? ''));
+                    $name = trim((string) ($employee['full_name'] ?? ''));
+                    if ($id !== '' && $name !== '' && $this->authorNameCache[$id] === null) {
+                        $this->authorNameCache[$id] = $name;
+                    }
+                }
+            } catch (Throwable $error) {
+                error_log('Credit visit author lookup failed: ' . $error->getMessage());
+            }
+        }
+
+        foreach ($rows as &$row) {
+            $employeeId = trim((string) ($row['created_by'] ?? ''));
+            $name = trim((string) ($row['created_by_name'] ?? ''));
+            if ($name === '' && $employeeId !== '') {
+                $name = (string) ($this->authorNameCache[$employeeId] ?? '');
+                if ($name !== '') $updated[(string) ($row['id'] ?? '')] = $name;
+            }
+            $row['created_by_name'] = $name !== '' ? $name : null;
+        }
+        unset($row);
+
+        if (!$updated) return;
+        try {
+            $statement = $this->db->prepare('UPDATE ao_credit_portfolio_activities SET created_by_name = :author_name WHERE id = :activity_id AND (created_by_name IS NULL OR created_by_name = \'\')');
+            foreach ($updated as $id => $name) {
+                if ($id === '') continue;
+                $statement->execute([':author_name' => $name, ':activity_id' => $id]);
+            }
+        } catch (PDOException $error) {
+            error_log('Credit visit author name backfill failed: ' . $error->getMessage());
+        }
+    }
+
+    private function resolveAuthorName(string $employeeId, array $actor = []): ?string
+    {
+        $employeeId = trim($employeeId);
+        if ($employeeId === '') return null;
+        $actorId = trim((string) ($actor['employee_id'] ?? $actor['id_peg'] ?? ''));
+        if ($actorId === $employeeId) {
+            $actorName = trim((string) ($actor['full_name'] ?? $actor['name'] ?? ''));
+            if ($actorName !== '') return $actorName;
+        }
+        if (array_key_exists($employeeId, $this->authorNameCache)) return $this->authorNameCache[$employeeId];
+
+        try {
+            $employee = Database::getPegawaiById($employeeId);
+            $name = trim((string) ($employee['full_name'] ?? ''));
+            $this->authorNameCache[$employeeId] = $name !== '' ? $name : null;
+        } catch (Throwable $error) {
+            error_log('Credit visit author lookup failed: ' . $error->getMessage());
+            $this->authorNameCache[$employeeId] = null;
+        }
+        return $this->authorNameCache[$employeeId];
     }
 }

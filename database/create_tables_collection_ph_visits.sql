@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS `collection_ph_visits` (
     PRIMARY KEY (`id`),
     KEY `idx_collection_ph_visits_account_date` (`ph_account_id`, `created_at`),
     KEY `idx_collection_ph_visits_scope_date` (`kode_kantor`, `created_at`),
+    KEY `idx_collection_ph_visits_dashboard_recent` (`created_at`, `id`),
     KEY `idx_collection_ph_visits_employee` (`created_by_employee_id`, `created_at`),
     KEY `idx_collection_ph_visits_action` (`kode_tindakan`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

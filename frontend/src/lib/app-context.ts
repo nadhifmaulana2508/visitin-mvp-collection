@@ -14,6 +14,7 @@ export type VisitinAppContext = {
   accountHandle?: {
     ph?: boolean
   }
+  loginError?: string
   user?: {
     name?: string
     employeeId?: string

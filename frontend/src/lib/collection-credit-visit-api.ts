@@ -27,6 +27,7 @@ export type CreditVisit = {
   has_photo: boolean
   photo_path: string | null
   author_id: string | null
+  author_name: string | null
   created_at: string | null
 }
 
@@ -36,8 +37,6 @@ export type CreditVisitListResponse = {
   scope: { type: string; label: string; office_codes: string[] }
   allowed_segments: Array<'BE' | 'FE' | 'SC'>
   filters: {
-    start_date: string
-    end_date: string
     kode_kantor: string
     jenis_tindakan: string
     segment: string

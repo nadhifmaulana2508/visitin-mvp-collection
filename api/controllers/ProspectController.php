@@ -100,7 +100,7 @@ class ProspectController
      */
     private function getCurrentUser(): array
     {
-        if (session_status() === PHP_SESSION_NONE) session_start();
+        if (session_status() === PHP_SESSION_NONE && !is_array($_SESSION['user_data'] ?? null)) session_start();
         return $_SESSION['user_data'] ?? [];
     }
 

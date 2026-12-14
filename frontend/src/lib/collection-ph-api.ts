@@ -163,17 +163,38 @@ export function formatPhDate(value: string | null) {
 
 type PhPicApiEnvelope<T> = { status: number; message?: string; data?: T | null }
 
-async function readPhPicResponse<T>(response: Response): Promise<T> {
+async function readPhResponse<T>(response: Response): Promise<T> {
   let payload: PhPicApiEnvelope<T>
   try {
     payload = await response.json() as PhPicApiEnvelope<T>
   } catch {
-    throw new PhApiError('Respons server mapping PIC tidak dapat dibaca.', response.status)
+    throw new PhApiError('Respons server PH tidak dapat dibaca.', response.status)
   }
   if (!response.ok || payload.status !== 200 || !payload.data) {
-    throw new PhApiError(payload.message || 'Mapping PIC gagal diproses.', response.status)
+    throw new PhApiError(payload.message || 'Permintaan data PH gagal diproses.', response.status)
   }
   return payload.data
+}
+
+export async function loadPhList(
+  basePath: string,
+  params: URLSearchParams,
+  signal?: AbortSignal,
+): Promise<PhListResponse> {
+  params.set('action', 'collection_ph_list')
+  try {
+    const response = await fetch(`${basePath}/api/?${params.toString()}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+      signal,
+    })
+    return await readPhResponse<PhListResponse>(response)
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    if (error instanceof PhApiError) throw error
+    throw new PhApiError('Daftar Hapus Buku gagal dimuat. Periksa koneksi lalu coba lagi.')
+  }
 }
 
 export async function loadPhPicEmployees(
@@ -190,7 +211,7 @@ export async function loadPhPicEmployees(
       headers: { Accept: 'application/json' },
       signal,
     })
-    return await readPhPicResponse<{ office_code: string; employees: PhPicEmployee[] }>(response)
+    return await readPhResponse<{ office_code: string; employees: PhPicEmployee[] }>(response)
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
     if (error instanceof PhApiError) throw error
@@ -210,7 +231,7 @@ export async function assignPhPics(
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     })
-    return await readPhPicResponse<PhPicAssignmentResponse>(response)
+    return await readPhResponse<PhPicAssignmentResponse>(response)
   } catch (error) {
     if (error instanceof PhApiError) throw error
     throw new PhApiError('Mapping PIC gagal disimpan. Periksa koneksi lalu coba lagi.')

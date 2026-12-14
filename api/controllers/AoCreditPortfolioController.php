@@ -12,7 +12,7 @@ class AoCreditPortfolioController
 
     private function getCurrentUser(): array
     {
-        if (session_status() === PHP_SESSION_NONE) {
+        if (session_status() === PHP_SESSION_NONE && !is_array($_SESSION['user_data'] ?? null)) {
             session_start();
         }
         return $_SESSION['user_data'] ?? [];
@@ -91,7 +91,28 @@ class AoCreditPortfolioController
             return;
         }
 
-        $this->db->exec("
+        $tableNames = ['ao_credit_pipeline_targets', 'ao_credit_portfolio_activities'];
+        $placeholders = [];
+        $bindings = [];
+        foreach ($tableNames as $index => $tableName) {
+            $placeholder = ':portfolio_table_' . $index;
+            $placeholders[] = $placeholder;
+            $bindings[$placeholder] = $tableName;
+        }
+        $schemaQuery = $this->db->prepare(
+            'SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (' . implode(', ', $placeholders) . ')'
+        );
+        $schemaQuery->execute($bindings);
+        $columnsByTable = [];
+        foreach ($schemaQuery->fetchAll(PDO::FETCH_ASSOC) as $column) {
+            $tableName = (string) ($column['TABLE_NAME'] ?? '');
+            $columnName = (string) ($column['COLUMN_NAME'] ?? '');
+            if ($tableName !== '' && $columnName !== '') $columnsByTable[$tableName][$columnName] = true;
+        }
+
+        if (!isset($columnsByTable['ao_credit_pipeline_targets'])) {
+            $this->db->exec("
             CREATE TABLE IF NOT EXISTS `ao_credit_pipeline_targets` (
                 `id` INT NOT NULL AUTO_INCREMENT,
                 `periode_bulan` CHAR(7) NOT NULL,
@@ -112,9 +133,23 @@ class AoCreditPortfolioController
                 KEY `idx_ao_credit_pipeline_targets_ao` (`ao_employee_id`),
                 KEY `idx_ao_credit_pipeline_targets_cabang` (`kode_kantor`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
-        ");
+            ");
+        }
 
-        $this->db->exec("
+        $activityColumnDefinitions = [
+            'nama_nasabah' => 'VARCHAR(255) DEFAULT NULL',
+            'alamat' => 'TEXT DEFAULT NULL',
+            'nama_kantor' => 'VARCHAR(255) DEFAULT NULL',
+            'segment' => 'VARCHAR(2) DEFAULT NULL',
+            'closing_date' => 'DATE DEFAULT NULL',
+            'actual_date' => 'DATE DEFAULT NULL',
+            'nominal_actual' => 'DECIMAL(18,2) DEFAULT NULL',
+            'total_transaksi_kredit' => 'DECIMAL(18,2) DEFAULT NULL',
+            'created_by_name' => 'VARCHAR(255) DEFAULT NULL',
+        ];
+        $activityTableCreated = !isset($columnsByTable['ao_credit_portfolio_activities']);
+        if ($activityTableCreated) {
+            $this->db->exec("
             CREATE TABLE IF NOT EXISTS `ao_credit_portfolio_activities` (
                 `id` INT NOT NULL AUTO_INCREMENT,
                 `no_rekening` VARCHAR(30) NOT NULL,
@@ -141,27 +176,26 @@ class AoCreditPortfolioController
                 `geo_address` VARCHAR(255) DEFAULT NULL,
                 `foto_path` VARCHAR(255) DEFAULT NULL,
                 `created_by` VARCHAR(30) DEFAULT NULL,
+                `created_by_name` VARCHAR(255) DEFAULT NULL,
                 `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (`id`),
                 KEY `idx_ao_credit_portfolio_activities_rekening` (`no_rekening`),
-                KEY `idx_ao_credit_portfolio_activities_ao` (`ao_employee_id`)
+                KEY `idx_ao_credit_portfolio_activities_ao` (`ao_employee_id`),
+                KEY `idx_ao_credit_activity_recent` (`created_at`, `id`),
+                KEY `idx_ao_credit_activity_branch_recent` (`kode_kantor`, `created_at`, `id`),
+                KEY `idx_ao_credit_activity_author_recent` (`created_by`, `created_at`, `id`),
+                KEY `idx_ao_credit_activity_account_action_recent` (`kode_kantor`, `no_rekening`, `kode_tindakan`, `created_at`, `id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
-        ");
+            ");
+        }
 
         // Add metadata columns for installations where the activity table predates
         // credit account history support. Keep this migration idempotent.
-        $activityColumns = $this->db->query('SHOW COLUMNS FROM `ao_credit_portfolio_activities`')->fetchAll(PDO::FETCH_COLUMN, 0);
-        foreach ([
-            'nama_nasabah' => 'VARCHAR(255) DEFAULT NULL',
-            'alamat' => 'TEXT DEFAULT NULL',
-            'nama_kantor' => 'VARCHAR(255) DEFAULT NULL',
-            'segment' => 'VARCHAR(2) DEFAULT NULL',
-            'closing_date' => 'DATE DEFAULT NULL',
-            'actual_date' => 'DATE DEFAULT NULL',
-            'nominal_actual' => 'DECIMAL(18,2) DEFAULT NULL',
-            'total_transaksi_kredit' => 'DECIMAL(18,2) DEFAULT NULL',
-        ] as $column => $definition) {
-            if (!in_array($column, $activityColumns, true)) {
+        $activityColumns = $activityTableCreated
+            ? array_fill_keys(array_keys($activityColumnDefinitions), true)
+            : ($columnsByTable['ao_credit_portfolio_activities'] ?? []);
+        foreach ($activityColumnDefinitions as $column => $definition) {
+            if (!isset($activityColumns[$column])) {
                 $this->db->exec('ALTER TABLE `ao_credit_portfolio_activities` ADD COLUMN `' . $column . '` ' . $definition);
             }
         }

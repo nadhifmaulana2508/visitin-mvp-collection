@@ -3,7 +3,6 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   Archive,
   BriefcaseBusiness,
-  ChartNoAxesCombined,
   ChevronDown,
   CircleHelp,
   ClipboardList,
@@ -84,7 +83,7 @@ function SidebarNavigation({ onNavigate, onProfile, profileName, profileRole }: 
   const visibleCollectionLinks = collectionLinks.filter(({ line }) => menuAccess?.collection?.[line] !== false)
   const canViewCreditVisits = !menuAccess?.collection || ['be', 'fe', 'sc'].some((line) => menuAccess.collection?.[line as 'be' | 'fe' | 'sc'] !== false)
   const canViewMappingProgress = menuAccess?.phMappingProgress !== false
-  return (
+  return <>
     <nav className="sidebar-nav" aria-label="Navigasi utama">
       {auditLogOnly && <div className="nav-group">
         <span className="nav-group-label">Keamanan</span>
@@ -132,16 +131,6 @@ function SidebarNavigation({ onNavigate, onProfile, profileName, profileRole }: 
         ))}
       </div>}
 
-      {!auditLogOnly && <div className="nav-group nav-upcoming">
-        <span className="nav-group-label">Tahap berikutnya</span>
-        <div className="nav-link is-disabled" aria-disabled="true" title="Prospek · MVP 2">
-          <UsersRound size={18} /> <span className="nav-label">Prospek</span><span className="nav-coming">MVP 2</span>
-        </div>
-        <div className="nav-link is-disabled" aria-disabled="true" title="Pipeline · MVP 3">
-          <ChartNoAxesCombined size={18} /> <span className="nav-label">Pipeline</span><span className="nav-coming">MVP 3</span>
-        </div>
-      </div>}
-
       {!auditLogOnly && appContext?.canManageRbac && <div className="nav-group">
         <span className="nav-group-label">Administrasi</span>
         <a className="nav-link" href={`${(appContext.basePath || '').replace(/\/$/, '')}/setting_rbac`} onClick={onNavigate} title="Matrix Akses Menu">
@@ -156,19 +145,19 @@ function SidebarNavigation({ onNavigate, onProfile, profileName, profileRole }: 
         </NavLink>
       </div>}
 
-      <div className="sidebar-bottom">
-        <Separator />
-        <div className="sidebar-help"><CircleHelp size={17} /><span className="nav-label">Pusat bantuan</span></div>
-        <button className="sidebar-user" type="button" onClick={onProfile} aria-label="Lihat profil pengguna">
-          <div className="user-avatar">{profileName.slice(0, 1).toUpperCase()}</div>
-          <div className="sidebar-user-copy">
-            <span className="sidebar-user-name">{profileName}</span>
-            <span className="sidebar-user-role">{profileRole}</span>
-          </div>
-        </button>
-      </div>
     </nav>
-  )
+    <div className="sidebar-bottom">
+      <Separator />
+      <div className="sidebar-help"><CircleHelp size={17} /><span className="nav-label">Pusat bantuan</span></div>
+      <button className="sidebar-user" type="button" onClick={onProfile} aria-label="Lihat profil pengguna">
+        <div className="user-avatar">{profileName.slice(0, 1).toUpperCase()}</div>
+        <div className="sidebar-user-copy">
+          <span className="sidebar-user-name">{profileName}</span>
+          <span className="sidebar-user-role">{profileRole}</span>
+        </div>
+      </button>
+    </div>
+  </>
 }
 
 function pageLabel(pathname: string) {
@@ -231,7 +220,8 @@ export function AppShell() {
   const [loggingOut, setLoggingOut] = useState(false)
   const { theme, setTheme } = useTheme()
   const { pathname } = useLocation()
-  const showDemoNotice = !appContext?.auditLogOnly
+  const showDemoNotice = demoIdentity.isPreview
+    && !appContext?.auditLogOnly
     && !pathname.startsWith('/collection/')
     && pathname !== '/account-handle'
     && pathname !== '/setting_rbac'

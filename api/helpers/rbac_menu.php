@@ -172,7 +172,22 @@ function visitinRbacLegacyAccess(array $row): array
 
 function visitinRbacEnsureSchema(PDO $pdo): void
 {
-    $pdo->exec("CREATE TABLE IF NOT EXISTS rbac_menu (
+    $tableNames = ['rbac_menu', 'rbac_jabatan_permission', 'rbac_user_permission', 'visitin_rbac_migration'];
+    $tableParameters = [];
+    $tableBindings = [];
+    foreach ($tableNames as $index => $tableName) {
+        $parameter = ':rbac_table_' . $index;
+        $tableParameters[] = $parameter;
+        $tableBindings[$parameter] = $tableName;
+    }
+    $tableCheck = $pdo->prepare(
+        'SELECT COUNT(DISTINCT TABLE_NAME) FROM information_schema.TABLES
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (' . implode(', ', $tableParameters) . ')'
+    );
+    $tableCheck->execute($tableBindings);
+
+    if ((int) $tableCheck->fetchColumn() !== count($tableNames)) {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS rbac_menu (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         feature_key VARCHAR(120) NOT NULL,
         feature_label VARCHAR(180) NOT NULL,
@@ -188,7 +203,7 @@ function visitinRbacEnsureSchema(PDO $pdo): void
         KEY idx_rbac_menu_active (is_active)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-    $pdo->exec("CREATE TABLE IF NOT EXISTS rbac_jabatan_permission (
+        $pdo->exec("CREATE TABLE IF NOT EXISTS rbac_jabatan_permission (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         unit_kerja VARCHAR(150) NOT NULL DEFAULT '',
         job_position VARCHAR(150) NOT NULL,
@@ -210,7 +225,7 @@ function visitinRbacEnsureSchema(PDO $pdo): void
         KEY idx_rbac_jabatan_menu (menu_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-    $pdo->exec("CREATE TABLE IF NOT EXISTS rbac_user_permission (
+        $pdo->exec("CREATE TABLE IF NOT EXISTS rbac_user_permission (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         employee_id VARCHAR(50) NOT NULL,
         menu_id BIGINT UNSIGNED NOT NULL,
@@ -229,25 +244,48 @@ function visitinRbacEnsureSchema(PDO $pdo): void
         KEY idx_rbac_user_menu (menu_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-    $pdo->exec("CREATE TABLE IF NOT EXISTS visitin_rbac_migration (
+        $pdo->exec("CREATE TABLE IF NOT EXISTS visitin_rbac_migration (
         migration_key VARCHAR(100) NOT NULL PRIMARY KEY,
         applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    }
 
-    $insertMenu = $pdo->prepare("INSERT INTO rbac_menu
-        (feature_key, feature_label, page_slug, module_name, sort_order, is_active)
-        VALUES (:feature_key, :feature_label, :page_slug, :module_name, :sort_order, 1)
-        ON DUPLICATE KEY UPDATE feature_label = VALUES(feature_label), page_slug = VALUES(page_slug),
-            module_name = VALUES(module_name), sort_order = VALUES(sort_order), is_active = 1");
-    $pdo->exec("UPDATE rbac_menu SET is_active = 0 WHERE feature_key LIKE 'visitin:%'");
-    foreach (visitinRbacCatalog() as $menu) {
-        $insertMenu->execute([
-            'feature_key' => $menu['feature_key'],
-            'feature_label' => $menu['feature_label'],
-            'page_slug' => $menu['page_slug'],
-            'module_name' => $menu['module_name'],
-            'sort_order' => $menu['sort_order'],
-        ]);
+    // Bump this key when the static menu catalog changes; syncing it on every
+    // API request creates needless writes and serializes otherwise independent reads.
+    $catalogVersion = 'visitin_menu_catalog_v1';
+    $catalogCheck = $pdo->prepare(
+        'SELECT 1 FROM visitin_rbac_migration WHERE migration_key = :migration_key LIMIT 1'
+    );
+    $catalogCheck->execute([':migration_key' => $catalogVersion]);
+    if (!$catalogCheck->fetchColumn()) {
+        $pdo->beginTransaction();
+        try {
+            $claimCatalog = $pdo->prepare(
+                'INSERT IGNORE INTO visitin_rbac_migration (migration_key) VALUES (:migration_key)'
+            );
+            $claimCatalog->execute([':migration_key' => $catalogVersion]);
+            if ($claimCatalog->rowCount() === 1) {
+                $insertMenu = $pdo->prepare("INSERT INTO rbac_menu
+                    (feature_key, feature_label, page_slug, module_name, sort_order, is_active)
+                    VALUES (:feature_key, :feature_label, :page_slug, :module_name, :sort_order, 1)
+                    ON DUPLICATE KEY UPDATE feature_label = VALUES(feature_label), page_slug = VALUES(page_slug),
+                        module_name = VALUES(module_name), sort_order = VALUES(sort_order), is_active = 1");
+                $pdo->exec("UPDATE rbac_menu SET is_active = 0 WHERE feature_key LIKE 'visitin:%'");
+                foreach (visitinRbacCatalog() as $menu) {
+                    $insertMenu->execute([
+                        'feature_key' => $menu['feature_key'],
+                        'feature_label' => $menu['feature_label'],
+                        'page_slug' => $menu['page_slug'],
+                        'module_name' => $menu['module_name'],
+                        'sort_order' => $menu['sort_order'],
+                    ]);
+                }
+            }
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
     }
 
     visitinRbacMigrateLegacyMenuAccess($pdo);
@@ -266,19 +304,28 @@ function visitinRbacMigrateLegacyMenuAccess(PDO $pdo): void
         return;
     }
 
-    $rows = $pdo->query("SELECT job_position, can_access_prospek, can_input_prospek,
-            can_delegate_prospek, can_view_report_prospek, can_access_mapping,
-            can_access_nominatif, can_access_history, can_access_profile
-        FROM menu_access_by_jabatan
-        WHERE kode_kantor IN ('all', '*') AND TRIM(job_position) <> ''
-        ORDER BY job_position")->fetchAll(PDO::FETCH_ASSOC);
-    $insertPermission = $pdo->prepare("INSERT IGNORE INTO rbac_jabatan_permission
-        (unit_kerja, job_position, group_jabatan, kode_kantor, menu_id, can_view, is_active)
-        VALUES ('', :job_position, '', '*', :menu_id, :can_view, 1)");
-    $menuId = $pdo->prepare('SELECT id FROM rbac_menu WHERE feature_key = :feature_key LIMIT 1');
-
     $pdo->beginTransaction();
     try {
+        $claimMigration = $pdo->prepare(
+            'INSERT IGNORE INTO visitin_rbac_migration (migration_key) VALUES (:migration_key)'
+        );
+        $claimMigration->execute([':migration_key' => $migrationKey]);
+        if ($claimMigration->rowCount() !== 1) {
+            $pdo->commit();
+            return;
+        }
+
+        $rows = $pdo->query("SELECT job_position, can_access_prospek, can_input_prospek,
+                can_delegate_prospek, can_view_report_prospek, can_access_mapping,
+                can_access_nominatif, can_access_history, can_access_profile
+            FROM menu_access_by_jabatan
+            WHERE kode_kantor IN ('all', '*') AND TRIM(job_position) <> ''
+            ORDER BY job_position")->fetchAll(PDO::FETCH_ASSOC);
+        $insertPermission = $pdo->prepare("INSERT IGNORE INTO rbac_jabatan_permission
+            (unit_kerja, job_position, group_jabatan, kode_kantor, menu_id, can_view, is_active)
+            VALUES ('', :job_position, '', '*', :menu_id, :can_view, 1)");
+        $menuId = $pdo->prepare('SELECT id FROM rbac_menu WHERE feature_key = :feature_key LIMIT 1');
+
         foreach ($rows as $row) {
             $access = visitinRbacLegacyAccess($row);
             foreach (visitinRbacCatalog() as $menu) {
@@ -294,8 +341,6 @@ function visitinRbacMigrateLegacyMenuAccess(PDO $pdo): void
                 ]);
             }
         }
-        $mark = $pdo->prepare('INSERT INTO visitin_rbac_migration (migration_key) VALUES (:migration_key)');
-        $mark->execute(['migration_key' => $migrationKey]);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {

@@ -72,8 +72,6 @@ function visitHref(id: string) {
 export function CollectionCreditVisitRecapPage() {
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
   const today = localDate(new Date())
-  const [startDate, setStartDate] = useState(() => `${today.slice(0, 7)}-01`)
-  const [endDate, setEndDate] = useState(today)
   const [closingDate, setClosingDate] = useState(defaultClosingDate)
   const [actualDate, setActualDate] = useState(today)
   const [office, setOffice] = useState('')
@@ -93,13 +91,13 @@ export function CollectionCreditVisitRecapPage() {
   }, [search])
 
   const paramsKey = useMemo(() => {
-    const params = new URLSearchParams({ start_date: startDate, end_date: endDate, closing_date: closingDate, actual_date: actualDate, page: String(page), per_page: String(perPage) })
+    const params = new URLSearchParams({ closing_date: closingDate, actual_date: actualDate, page: String(page), per_page: String(perPage) })
     if (office.trim()) params.set('kode_kantor', office.trim())
     if (actionType) params.set('jenis_tindakan', actionType)
     if (segmentFilter) params.set('segment', segmentFilter)
     if (debouncedSearch) params.set('q', debouncedSearch)
     return params.toString()
-  }, [startDate, endDate, closingDate, actualDate, page, perPage, office, actionType, segmentFilter, debouncedSearch])
+  }, [closingDate, actualDate, page, perPage, office, actionType, segmentFilter, debouncedSearch])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -118,8 +116,6 @@ export function CollectionCreditVisitRecapPage() {
 
   function resetFilters() {
     const now = localDate(new Date())
-    setStartDate(`${now.slice(0, 7)}-01`)
-    setEndDate(now)
     setClosingDate(defaultClosingDate())
     setActualDate(now)
     setOffice('')
@@ -145,15 +141,13 @@ export function CollectionCreditVisitRecapPage() {
     <Card className="panel-card ph-visit-recap-card">
       <CardContent className="ph-visit-recap-content" aria-busy={state === 'loading'}>
         <div className="ph-visit-recap-toolbar">
-          <Badge variant="outline" className="ph-recap-scope">Closing {formatDate(data?.filters.closing_date || closingDate)} · Actual {formatDate(data?.filters.actual_date || actualDate)}</Badge>
+          <Badge variant="outline" className="ph-recap-scope">Closing {formatDate(data?.filters.closing_date || closingDate)} · Harian {formatDate(data?.filters.actual_date || actualDate)}</Badge>
           <div className="collection-toolbar-actions">
             <CollectionSearchPopover value={search} onChange={(value) => { setSearch(value); setPage(1) }} label="Cari kunjungan kredit" placeholder="Rekening, kantor, AO, atau hasil" />
-            <CompactFilterPopover activeCount={Number(startDate !== `${today.slice(0, 7)}-01`) + Number(endDate !== today) + Number(closingDate !== defaultClosingDate()) + Number(actualDate !== today) + Number(office !== '') + Number(actionType !== '') + Number(segmentFilter !== '') + Number(perPage !== 25)} onReset={resetFilters}>
+            <CompactFilterPopover activeCount={Number(closingDate !== defaultClosingDate()) + Number(actualDate !== today) + Number(office !== '') + Number(actionType !== '') + Number(segmentFilter !== '') + Number(perPage !== 25)} onReset={resetFilters}>
               <div className="collection-filter-extra-grid">
-                <label className="ph-created-filter"><span>Dari tanggal</span><Input type="date" value={startDate} max={endDate} aria-label="Tanggal awal kunjungan" onChange={(event) => { setStartDate(event.target.value); setPage(1) }} /></label>
-                <label className="ph-created-filter"><span>Sampai tanggal</span><Input type="date" value={endDate} min={startDate} max={today} aria-label="Tanggal akhir kunjungan" onChange={(event) => { setEndDate(event.target.value); setPage(1) }} /></label>
                 <label className="ph-created-filter"><span>Closing</span><Input type="month" value={closingDate.slice(0, 7)} max={previousMonth(actualDate)} aria-label="Bulan closing" onChange={(event) => { setClosingDate(monthEndDate(`${event.target.value}-01`)); setPage(1) }} /></label>
-                <label className="ph-created-filter"><span>Actual</span><Input type="date" value={actualDate} min={closingDate} max={today} aria-label="Tanggal actual" onChange={(event) => { setActualDate(event.target.value); setPage(1) }} /></label>
+                <label className="ph-created-filter"><span>Harian / actual</span><Input type="date" value={actualDate} min={closingDate} max={today} aria-label="Tanggal harian" onChange={(event) => { setActualDate(event.target.value); setPage(1) }} /></label>
                 <label className="ph-created-filter"><span>Kode kantor</span><Input value={office} maxLength={10} inputMode="numeric" aria-label="Filter kode kantor" placeholder="Semua kantor" onChange={(event) => { setOffice(event.target.value.replace(/\D/g, '')); setPage(1) }} /></label>
                 <div className="collection-office-filter-field"><Label htmlFor="credit-visit-segment">Status kredit</Label><FilterMenuSelect id="credit-visit-segment" ariaLabel="Filter status kredit" value={segmentFilter || 'all'} onValueChange={(value) => { setSegmentFilter(value === 'all' ? '' : value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, ...((data?.allowed_segments?.length ? data.allowed_segments : ['SC', 'FE', 'BE']) as Array<'SC' | 'FE' | 'BE'>).map((line) => ({ value: line, label: line === 'SC' ? 'SC · 0–30 hari' : line === 'FE' ? 'FE · >30 hari' : 'BE · 180+ hari' }))]} /></div>
                 <div className="collection-office-filter-field"><Label htmlFor="credit-visit-action">Jenis tindakan</Label><FilterMenuSelect id="credit-visit-action" ariaLabel="Filter jenis tindakan" value={actionType || 'all'} onValueChange={(value) => { setActionType(value === 'all' ? '' : value); setPage(1) }} options={[{ value: 'all', label: 'Semua jenis' }, { value: 'KUNJUNGAN', label: 'Kunjungan' }, { value: 'TELEPON', label: 'Telepon' }]} /></div>
@@ -176,10 +170,10 @@ export function CollectionCreditVisitRecapPage() {
             <td>{formatCurrency(visit.amount_collect)}</td>
             <td><strong>{formatCurrency(visit.baki_debet_actual)}</strong></td>
             <td>{visit.branch_name || visit.branch_code || '—'}<small className="ph-visit-secondary">AO {visit.ao_code || '—'}</small></td>
-            <td>{visit.author_id || '—'}</td>
+            <td>{visit.author_name || 'Petugas'}</td>
             <td><Button asChild variant="ghost" size="icon-sm" aria-label={`Detail kunjungan ${visit.account}`}><Link to={visitHref(visit.id)}><ArrowRight size={15} /></Link></Button></td>
           </tr>)}</tbody></table></div>
-          <div className="ph-visit-mobile-list">{data.items.map((visit) => <Link to={visitHref(visit.id)} className="ph-visit-mobile-card" key={visit.id}><div><strong>{visit.debtor_name || 'Nama tidak tersedia'}</strong><span>{visit.account} · Kantor {visit.branch_code || '—'}</span></div><div className="ph-visit-mobile-badges"><Badge variant="outline">{visit.segment || '—'}</Badge><Badge variant="secondary">{visit.action_code || 'Kunjungan'}</Badge></div><small>{formatDateTime(visit.created_at)} · {visit.action_type || '—'} · {visit.location || 'Lokasi tidak tersedia'}</small><span className="ph-visit-mobile-note">{visit.address || 'Alamat belum tersedia'}</span><div className="ph-visit-mobile-values"><span>Janji terakhir<strong>{formatCurrency(visit.latest_promise_amount)}</strong></span><span>Amount collect<strong>{formatCurrency(visit.amount_collect)}</strong></span><span>Baki debet<strong>{formatCurrency(visit.baki_debet_actual)}</strong></span></div></Link>)}</div>
+          <div className="ph-visit-mobile-list">{data.items.map((visit) => <Link to={visitHref(visit.id)} className="ph-visit-mobile-card" key={visit.id}><div><strong>{visit.debtor_name || 'Nama tidak tersedia'}</strong><span>{visit.account} · Kantor {visit.branch_code || '—'}</span></div><div className="ph-visit-mobile-badges"><Badge variant="outline">{visit.segment || '—'}</Badge><Badge variant="secondary">{visit.action_code || 'Kunjungan'}</Badge></div><small>{formatDateTime(visit.created_at)} · {visit.action_type || '—'} · {visit.location || 'Lokasi tidak tersedia'}</small><small>Petugas: {visit.author_name || 'Petugas'}</small><span className="ph-visit-mobile-note">{visit.address || 'Alamat belum tersedia'}</span><div className="ph-visit-mobile-values"><span>Janji terakhir<strong>{formatCurrency(visit.latest_promise_amount)}</strong></span><span>Amount collect<strong>{formatCurrency(visit.amount_collect)}</strong></span><span>Baki debet<strong>{formatCurrency(visit.baki_debet_actual)}</strong></span></div></Link>)}</div>
           <VisitPagination page={pagination?.page || page} totalPages={pagination?.total_pages || 1} total={pagination?.total_rows || 0} onPageChange={setPage} />
         </>}
         {state === 'ready' && data && data.items.length === 0 && <div className="ph-visit-empty"><Search size={19} /><strong>{pagination?.total_rows ? 'Tidak ada kunjungan yang cocok' : 'Belum ada catatan kunjungan kredit'}</strong><p>{pagination?.total_rows ? 'Ubah pencarian atau pilihan filter.' : 'Kunjungan kredit yang disimpan akan tampil di sini.'}</p></div>}
@@ -221,7 +215,7 @@ export function CollectionCreditVisitDetailPage() {
     <div className="ph-visit-detail-grid">
       <Card className="panel-card ph-visit-detail-card"><CardHeader className="panel-heading"><div><CardTitle>Hasil kunjungan</CardTitle><CardDescription>Ringkasan tindakan dan tindak lanjut.</CardDescription></div></CardHeader><CardContent className="ph-visit-fields">
         <VisitField label="Jenis tindakan" value={visit.action_type} /><VisitField label="Kode tindakan" value={visit.action_code} /><VisitField label="Lokasi tindakan" value={visit.location} /><VisitField label="Orang ditemui" value={visit.person_met} /><VisitField label="Nominal janji bayar" value={formatCurrency(visit.promise_amount)} /><VisitField label="Tanggal janji bayar" value={formatDate(visit.promise_date)} />
-        <div className="ph-visit-note"><span>Keterangan</span><p>{visit.note || 'Tidak ada keterangan.'}</p></div><div className="ph-visit-author"><span className="visit-author-avatar">{(visit.author_id || 'P').slice(0, 1).toUpperCase()}</span><span>Dicatat oleh <strong>{visit.author_id || 'Petugas'}</strong></span></div>
+        <div className="ph-visit-note"><span>Keterangan</span><p>{visit.note || 'Tidak ada keterangan.'}</p></div><div className="ph-visit-author"><span className="visit-author-avatar">{(visit.author_name || 'P').slice(0, 1).toUpperCase()}</span><span>Dicatat oleh <strong>{visit.author_name || 'Petugas'}</strong></span></div>
       </CardContent></Card>
       <div className="ph-visit-detail-aside">
         <Card className="panel-card"><CardHeader className="panel-heading"><div><CardTitle>Lokasi dan foto</CardTitle><CardDescription>Lokasi dan lampiran hasil kunjungan.</CardDescription></div><MapPin size={17} className="panel-icon" /></CardHeader><CardContent>
