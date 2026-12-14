@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Eye, EyeOff, MapPinned, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -10,7 +9,6 @@ import { appContext } from '@/lib/app-context'
 type LoginResponse = { status?: number; message?: string; data?: unknown }
 
 export function LoginPage() {
-  const navigate = useNavigate()
   const [employeeId, setEmployeeId] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -39,11 +37,7 @@ export function LoginPage() {
         throw new Error(result.message || 'Login gagal. Periksa ID pegawai dan password.')
       }
       setPassword('')
-      if (appContext?.basePath) {
-        window.location.assign(`${appContext.basePath}/home`)
-      } else {
-        navigate('/', { replace: true })
-      }
+      window.location.assign(`${basePath}/home`)
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'Login gagal. Coba kembali.')
     } finally {
