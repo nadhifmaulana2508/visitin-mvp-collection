@@ -13,7 +13,7 @@ Data PH berasal dari sumber/API yang ditetapkan bank. Aplikasi menjadi antarmuka
 
 ## 2. Kondisi saat ini
 
-Repo sudah memiliki halaman [`pages/hapus-buku.php`](../../pages/hapus-buku.php), tetapi isinya masih data simulasi: level `pusat` ditetapkan langsung di halaman, ringkasan saldo dan jumlah NOA statis, serta contoh debitur dan cabang. Halaman juga menyediakan pencarian/filter contoh dan tautan ke halaman kunjungan.
+Frontend lama `pages/hapus-buku.php` sudah dihapus saat migrasi ke React + Vite. Implementasi UI yang aktif berada di `frontend/src`; PHP API dan sumber database tetap dipakai untuk sesi, autentikasi, dan data operasional.
 
 Fondasi aplikasi saat ini menggunakan PHP native dan memiliki API client bersama. Dokumen API repo yang ditemukan membahas autentikasi dan prospek; kontrak API PH belum ada di repo. Karena itu, tampilan dan data contoh PH saat ini belum menjadi sumber data operasional.
 

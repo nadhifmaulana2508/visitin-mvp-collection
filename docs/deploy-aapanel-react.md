@@ -39,4 +39,4 @@ Simpan dan gunakan **Test config** aaPanel sebelum menerapkan. Pertahankan konfi
 
 ## Catatan untuk domain yang masih menampilkan login PHP
 
-Jika `/login` menampilkan halaman lama berbasis Bootstrap, periksa bahwa document root menunjuk ke checkout yang benar, branch `main` sudah diperbarui, `index.php` memuat perubahan terbaru, dan `frontend/dist/index.html` beserta asetnya tersedia. Fitur **Redirect** domain aaPanel tidak menggantikan URL rewrite aplikasi.
+Jika `/login` masih menampilkan halaman Bootstrap, server belum menjalankan checkout terbaru: halaman PHP lama dan file Bootstrap sudah dihapus dari repository. Pastikan document root menunjuk ke checkout yang benar, branch `main` sudah diperbarui, `index.php` memuat perubahan terbaru, lalu jalankan `npm run build`. Fitur **Redirect** domain aaPanel tidak menggantikan URL rewrite aplikasi.

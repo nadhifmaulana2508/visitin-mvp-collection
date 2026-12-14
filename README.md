@@ -4,22 +4,15 @@
 
 Aplikasi web responsif (mobile + tablet + desktop) untuk mengelola prospek bisnis, kunjungan nasabah, mapping debitur, dan monitoring pipeline kredit.
 
-> **Live URL**: `visitin-ao.bkkjateng.co.id`  
-> **Branch kerja yang dituju**: `dev-responsif`
-> Branch sudah tersedia. Worktree saat ini masih berada di `prospek` karena ada perubahan lokal yang belum diamankan dan Git menolak perpindahan agar tidak menimpa perubahan.
+## Status Aplikasi
 
-## Status Aktual (2026-09-07)
-
-Fondasi FE reusable sudah tersedia di [`assets/README.md`](assets/README.md). Fokus pekerjaan saat ini adalah merapikan tampilan responsif dan memigrasikan page ke component tersebut sebelum membangun API tambahan.
+Frontend aplikasi menggunakan React + Vite dan disajikan melalui `index.php`. PHP tetap menangani sesi, autentikasi, API, dan koneksi database. Halaman PHP lama beserta Bootstrap sudah dihapus; API dan migrasi database tetap dipertahankan.
 
 | Area | Status aktual | Catatan |
 |---|---|---|
-| Component FE | Fondasi selesai | Toolbar, button, field, tabs, badge, state, pagination, API client, formatter, modal, filter, dan responsive data view tersedia. |
-| E-Prospek | Berjalan | Flow inbox `OPEN`/`FOLLOW_UP`, lifecycle, delegasi, dan pipeline sudah dipisahkan; refactor component serta QA masih berjalan. |
-| Pipeline Kredit | Berjalan | Entry point sudah mandiri; kontrak API dan QA tahap sampai closing perlu difinalkan. |
-| Kunjungan, Mapping, Nominatif | Belum terintegrasi penuh | Beberapa page masih berisi dummy/legacy flow dan perlu endpoint dari database existing. |
-| Autentikasi | Development fallback | SSO SIMPEG dan konfigurasi production belum final; dummy/local fallback masih ada. |
-| Database | Visitin lokal | Data Visitin disimpan di `visitin_ao_native_local`; SIMPEG dibaca terpisah. Data Monbis akan dihubungkan melalui API. |
+| Frontend | React + Vite | Build disimpan lokal di `frontend/dist` dan dibuat dengan `npm run build` dari root repository. |
+| Backend | PHP native | Menangani sesi, autentikasi, API, RBAC, dan akses database. |
+| Data | MySQL | Skema dan skrip migrasi tetap berada di `database/`; konfigurasi rahasia berada di `api/.env`. |
 
 Rancangan produk dan kontrak API dicatat pada `docs/product/`.
 
@@ -31,7 +24,7 @@ Rancangan produk dan kontrak API dicatat pada `docs/product/`.
 |-------|--------|------------|
 | E-Prospek (FE+BE) | Berjalan | CRUD, filter, report, lifecycle, dan pipeline existing perlu QA/refactor |
 | Auth | Development fallback | SSO SIMPEG belum final, dummy/local fallback masih tersedia |
-| Responsive UI | Fondasi selesai | Component global tersedia, migrasi seluruh page belum selesai |
+| Frontend | React + Vite | Halaman aplikasi menggunakan route React dari `frontend/src`. |
 | Database | Visitin lokal | Schema aplikasi tersimpan terpisah dari Monbis; SIMPEG tetap sumber data pegawai |
 | Kunjungan & Mapping | UI sebagian | Integrasi BE dan penggantian dummy belum selesai |
 | SSO SIMPEG | Pending | Menunggu konfigurasi serta pengujian environment production |
@@ -42,8 +35,8 @@ Rancangan produk dan kontrak API dicatat pada `docs/product/`.
 
 ```bash
 # 1. Clone
-git clone https://github.com/nadhifmaulana2508/visitin-ao.git
-cd visitin-ao
+git clone https://github.com/nadhifmaulana2508/visitin-mvp-collection.git
+cd visitin-mvp-collection
 
 # 2. Setup environment
 # Buat api/.env.local untuk kredensial lokal; api/.env.local diabaikan Git
@@ -54,8 +47,9 @@ php database/run_migration_dpk.php
 php database/run_migration_visitin_audit_log.php
 
 # 4. Jalankan
+npm run build
 php -S localhost:8080
-# Akses: http://localhost:8080/kunjungan-ao
+# Akses: http://localhost:8080/
 ```
 
 > Migration membuat database lokal Visitin beserta tabel prospek. Data dari Monbis tidak disalin; integrasi Monbis dapat ditambahkan lewat API yang disediakan.
@@ -72,16 +66,16 @@ php -S localhost:8080
                      │
          ┌───────────┴───────────┐
          │                       │
-  ┌──────▼──────┐       ┌───────▼───────┐
-  │  index.php  │       │  api/index.php │
-  │  (Page      │       │  (API Router)  │
-  │   Router)   │       │               │
-  └──────┬──────┘       └───────┬───────┘
-         │                       │
-  ┌──────┴──────┐       ┌───────┴───────┐
-  │  pages/     │       │  routers/     │
-  │  views/     │       │  controllers/ │
-  └─────────────┘       └───────┬───────┘
+  ┌──────▼──────────┐   ┌───────▼────────┐
+  │ index.php       │   │ api/index.php   │
+  │ React build +   │   │ API router      │
+  │ PHP session     │   │                 │
+  └─────────────────┘   └───────┬────────┘
+                                │
+                        ┌───────▼────────┐
+                        │ routers/       │
+                        │ controllers/   │
+                        └───────┬────────┘
                                 │
                     ┌───────────┴───────────┐
                     │                       │
@@ -288,21 +282,8 @@ visitin-ao/
 │   ├── migration_dpk.sql        # CREATE TABLE + kode_kantor data
 │   ├── dummy_data_dpk.sql       # Sample prospek + histories
 │   └── query_simpeg_pegawai_aktif.sql  # Reference query SIMPEG
-├── pages/
-│   ├── login.php                # Login + demo accounts
-│   ├── home.php                 # Dashboard role-based
-│   ├── input-prospek.php        # Form + foto + geotagging + cabang
-│   ├── daftar-prospek.php       # List + filter + report view
-│   ├── prospek-detail.php       # Detail + SLA pipeline + actions
-│   ├── mapping.php              # Mapping debitur (UI)
-│   ├── nominatif.php            # Data nominatif (UI)
-│   ├── history.php              # Riwayat kunjungan (UI)
-│   ├── profile.php              # Profil pegawai (UI)
-│   └── ...
-├── views/
-│   ├── header.php               # Responsive CSS + layout
-│   ├── navbar.php               # Bottom nav role-based
-│   └── script.php               # Global JS utilities
+├── frontend/                    # Source React + konfigurasi Vite
+│   └── dist/                    # Build lokal (gitignored)
 └── uploads/                     # Foto prospek (gitignored)
 ```
 
@@ -349,9 +330,9 @@ Saat prospek kredit masuk status SLA, otomatis menjadi pipeline AO Kredit dengan
 |-------|-----------|
 | Backend | PHP 8.x Native (tanpa framework) |
 | Database | MySQL via PDO (dual connection) |
-| Frontend | Bootstrap 5.3.2 + Custom CSS |
-| Maps | Leaflet.js 1.9.4 + OSM |
-| Icons | FontAwesome 6.4.2 |
+| Frontend | React + Vite + shadcn/ui |
+| Maps | Leaflet.js + OSM |
+| Icons | Lucide |
 | Camera | WebRTC (getUserMedia) |
 | Wilayah | emsifa API (provinsi→kab→kec→desa) |
 

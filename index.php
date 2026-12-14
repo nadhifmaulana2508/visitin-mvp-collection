@@ -108,33 +108,23 @@ if ($url === '') {
     $url = !empty($_SESSION['user_data']) ? 'home' : 'login';
 }
 
-// Pisahkan antara halaman (page) dan parameter (param)
-[$page, $param] = array_pad(explode('/', $url, 2), 2, null);
+// Nama route tingkat pertama dipakai untuk guard khusus Audit Log.
+$page = explode('/', $url, 2)[0] ?? '';
 
 // =========================
 // GUARD: halaman yang butuh login
 // =========================
-$publicPages = ['login', 'reset'];
+$publicPages = ['login'];
 if (!in_array($page, $publicPages, true) && empty($_SESSION['user_data'])) {
     header('Location: ' . BASE_APP . '/login');
     exit;
 }
 
 // =========================
-// KEAMANAN (SECURITY FIX)
+// REACT FRONTEND
 // =========================
-// Mencegah Path Traversal (Hacker memasukkan URL ../../ untuk baca file rahasia)
-$page = basename($page); 
-
-$baseDir = __DIR__;
-
-// =========================
-// REACT / SHADCN COLLECTION UI
-// =========================
-// Serve the compiled frontend for the authenticated dashboard and Collection
-// routes. PHP remains the session boundary; only non-sensitive display fields
-// are exposed to the browser. Legacy PHP pages continue through the router.
-$reactUiPages = ['home', 'collection', 'account-handle', 'login', 'setting_rbac'];
+// Serve every application page from React. PHP remains the session boundary;
+// old PHP-rendered pages are no longer used as a fallback.
 $reactIndexPath = __DIR__ . '/frontend/dist/index.html';
 $reactDevServer = rtrim(trim((string) env('VISITIN_FRONTEND_DEV_SERVER', '')), '/');
 $requestHost = strtolower(trim((string)($_SERVER['HTTP_HOST'] ?? ''), '[]'));
@@ -159,9 +149,7 @@ if ($isAuditLogRoute && !$canViewAuditLog) {
     exit;
 }
 
-$shouldServeReact = in_array($page, $reactUiPages, true)
-    || ($isAuditLogRoute && $canViewAuditLog);
-if ($shouldServeReact && ($useReactDevServer || is_file($reactIndexPath))) {
+if ($useReactDevServer || is_file($reactIndexPath)) {
     $menuAccess = visitinRbacDefaultAccess((string)($sessionUser['job_position'] ?? ''), $sessionUser);
     if (!$isAuditLogRoute && !empty($sessionUser['employee_id'])) {
         try {
@@ -281,50 +269,9 @@ if ($shouldServeReact && ($useReactDevServer || is_file($reactIndexPath))) {
     }
 }
 
-// Login is a React route; fail clearly if its build is missing instead of
-// falling through to a PHP page.
-if ($page === 'login') {
-    http_response_code(503);
-    header('Content-Type: text/plain; charset=UTF-8');
-    header('Cache-Control: no-store');
-    exit('Build React login belum tersedia. Deploy frontend/dist atau jalankan npm run build di folder frontend.');
-}
-
-// Lempar variabel $page biar bisa dibaca sama navbar.php untuk nentuin menu aktif
-$current_page = $page; 
-
-// =========================
-// HEADER
-// =========================
-include $baseDir . "/views/header.php";
-
-include $baseDir . "/views/navbar.php";
-
-// =========================
-// LOAD PAGE
-// =========================
-$path = $baseDir . "/pages/{$page}.php";
-
-if (is_file($path)) {
-    if ($param !== null) {
-        // Cegah serangan XSS pada parameter URL
-        $_GET['id'] = htmlspecialchars($param, ENT_QUOTES, 'UTF-8'); 
-    }
-    include $path;
-} else {
-    // Tampilkan pesan 404 jika file halaman tidak ditemukan
-    http_response_code(404);
-    echo "<div class='container mt-5 pt-5 text-center'>
-            <h1 class='text-danger' style='font-size: 5rem;'>404</h1>
-            <h4>Halaman Tidak Ditemukan</h4>
-            <p>Halaman <b>" . htmlspecialchars($page) . "</b> belum dibuat brokuu!</p>
-            <a href='" . BASE_APP . "' class='btn btn-primary mt-3'>Kembali ke Home</a>
-          </div>";
-}
-
-// =========================
-// FOOTER / SCRIPT
-// =========================
-include $baseDir . "/views/script.php";
-// include $baseDir . "/views/footer.php"; // Buka comment ini kalau nanti punya file footer khusus
-?>
+// Never fall through to the removed PHP/Bootstrap frontend when the React
+// build is missing or unreadable.
+http_response_code(503);
+header('Content-Type: text/plain; charset=UTF-8');
+header('Cache-Control: no-store');
+exit('Build React belum tersedia atau gagal dibaca. Jalankan npm run build dari root repository.');

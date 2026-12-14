@@ -13,10 +13,10 @@ Nama serta logo Visitin dipertahankan. Sistem visual memakai permukaan netral da
 
 ## 2. Fakta sistem saat ini
 
-- Halaman dirender lewat router PHP di `index.php`; `.htaccess` mengarahkan rute halaman ke router tersebut.
-- Shared UI masih memakai Bootstrap, CSS, dan JavaScript biasa. Belum ada konfigurasi React atau Vite.
-- `pages/hapus-buku.php` masih memakai data simulasi dan level `pusat` yang ditetapkan langsung di halaman.
-- Halaman kunjungan dan riwayat terkait juga masih memiliki data/contoh statis.
+- Halaman aplikasi dirender dengan React + Vite melalui `index.php`; `.htaccess` mengarahkan route aplikasi ke front controller.
+- Halaman PHP lama, Bootstrap, dan aset FE globalnya sudah dihapus. PHP tetap menangani sesi, autentikasi, API, RBAC, dan database.
+- Build production dibuat ke `frontend/dist` dari source React di `frontend/src`.
+- Integrasi data tiap lini tetap mengikuti kontrak dan izin yang disediakan API.
 - Home saat ini menampilkan identitas pengguna dan pintasan menu sesuai akses RBAC; belum ada API antrean tugas atau ringkasan tim.
 - Cakupan baca PH sudah diterapkan pada server: Pusat melihat semua kantor, Korwil kantor di wilayahnya, dan cabang hanya kantor sendiri. Create kunjungan memerlukan sesi serta izin menu Hapus Buku; kontrak Monbis PH tetap belum tersedia.
 
