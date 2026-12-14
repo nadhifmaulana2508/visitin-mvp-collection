@@ -301,6 +301,16 @@ if ($shouldServeReact && ($useReactDevServer || is_file($reactIndexPath))) {
     }
 }
 
+// Production login must not silently fall back to the legacy PHP page when
+// the React build is missing or unreadable. This makes incomplete deployments
+// visible and keeps /login on the React implementation.
+if ($page === 'login') {
+    http_response_code(503);
+    header('Content-Type: text/plain; charset=UTF-8');
+    header('Cache-Control: no-store');
+    exit('Build React login belum tersedia. Deploy frontend/dist atau jalankan npm run build di folder frontend.');
+}
+
 // Lempar variabel $page biar bisa dibaca sama navbar.php untuk nentuin menu aktif
 $current_page = $page; 
 

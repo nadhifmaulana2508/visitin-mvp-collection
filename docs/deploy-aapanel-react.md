@@ -1,0 +1,44 @@
+# Deploy Visitin React + PHP di aaPanel
+
+Visitin tetap memakai PHP untuk sesi, autentikasi SSO, API, dan akses database. Halaman `/login` dan halaman React lain disajikan dari build `frontend/dist` melalui `index.php`, sehingga konteks sesi tetap disiapkan oleh server. Jangan arahkan `/login` langsung ke `frontend/dist/index.html` lewat fitur Redirect aaPanel.
+
+## Sebelum deploy
+
+1. Buat backup website dan database melalui aaPanel.
+2. Pastikan document root website menunjuk ke root repository, yaitu folder yang berisi `index.php`, `api/`, dan `frontend/`.
+3. Deploy branch `main` dari repository Visitin. Sertakan folder `frontend/dist`; build production sudah menjadi bagian repository.
+4. Pastikan PHP-FPM website aktif dan memakai PHP 8 atau lebih baru.
+
+Jika build perlu dibuat ulang, jalankan dari root repository:
+
+```bash
+cd frontend
+npm ci
+npm run build
+```
+
+Build akan menghasilkan `frontend/dist/`. Node.js hanya dibutuhkan saat membangun frontend; server web tetap menjalankan PHP dan menyajikan file hasil build sebagai aset statis.
+
+## URL rewrite Nginx aaPanel
+
+aaPanel tidak membaca `.htaccess` saat website memakai Nginx. Buka **Website → pilih website → URL Rewrite**, buat/pilih template Nginx, lalu gunakan:
+
+```nginx
+location / {
+    try_files $uri $uri/ /index.php?$query_string;
+}
+```
+
+Simpan dan gunakan **Test config** aaPanel sebelum menerapkan. Pertahankan konfigurasi PHP-FPM yang dibuat aaPanel; jangan menambahkan blok PHP-FPM kedua. Jika website memakai Apache, aturan route tetap memakai `.htaccess` di root repository.
+
+## Cek setelah deploy
+
+- Buka `/login`: harus menampilkan login React. Jika build tidak ada, aplikasi sekarang mengembalikan `503` yang menjelaskan build perlu dipasang, bukan menampilkan login PHP lama.
+- Pastikan file JS/CSS yang dirujuk dari `/frontend/dist/assets/` merespons `200`.
+- Buka `/api/?action=whoami` tanpa sesi: harus tetap memberi respons JSON dari PHP, bukan diarahkan ke HTML React.
+- Buka route React secara langsung, misalnya `/home` setelah login, lalu refresh untuk memastikan Nginx meneruskannya ke `index.php`.
+- Periksa access log dan error log website aaPanel bila route atau aset gagal dimuat.
+
+## Catatan untuk domain yang masih menampilkan login PHP
+
+Jika `/login` menampilkan halaman lama berbasis Bootstrap, periksa bahwa document root menunjuk ke checkout yang benar, branch `main` sudah diperbarui, `index.php` memuat perubahan terbaru, dan `frontend/dist/index.html` beserta asetnya tersedia. Fitur **Redirect** domain aaPanel tidak menggantikan URL rewrite aplikasi.
