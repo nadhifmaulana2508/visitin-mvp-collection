@@ -25,10 +25,11 @@ if (!in_array($action, $collectionPhActions, true)) {
     return false;
 }
 
-$host = strtolower(trim((string) ($_SERVER['HTTP_HOST'] ?? ''), '[]'));
-$host = preg_replace('/:\\d+$/', '', $host) ?? $host;
-if (!in_array($host, ['localhost', '127.0.0.1', '::1'], true)
-    || !env_bool('COLLECTION_PH_LOCAL_DATA_ENABLED', false)) {
+$phDataEnabled = env_bool(
+    'COLLECTION_PH_DATA_ENABLED',
+    env_bool('COLLECTION_PH_LOCAL_DATA_ENABLED', false)
+);
+if (!$phDataEnabled) {
     sendResponse(404, 'Data PH lokal tidak tersedia di lingkungan ini.', null);
 }
 

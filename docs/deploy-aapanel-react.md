@@ -8,6 +8,7 @@ Visitin tetap memakai PHP untuk sesi, autentikasi SSO, API, dan akses database. 
 2. Pastikan document root website menunjuk ke root repository, yaitu folder yang berisi `index.php`, `api/`, dan `frontend/`.
 3. Deploy branch `main` dari repository Visitin. Folder `frontend/dist` tidak disimpan di Git; buat ulang di server dengan `npm run build` setelah pull.
 4. Pastikan PHP-FPM website aktif dan memakai PHP 8 atau lebih baru.
+5. Setelah snapshot PH dan tabelnya tersedia di database Visitin server, aktifkan `COLLECTION_PH_DATA_ENABLED=true` di `api/.env`. Tanpa flag ini endpoint PH tetap memberi 404. Flag lama `COLLECTION_PH_LOCAL_DATA_ENABLED` masih dibaca sebagai fallback.
 
 Untuk membuat build dari root repository tanpa masuk ke folder `frontend`, jalankan:
 

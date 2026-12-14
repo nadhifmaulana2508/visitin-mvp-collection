@@ -177,7 +177,11 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
     }
     $hasAssignedPhAccounts = false;
     $sessionEmployeeId = trim((string) ($sessionUser['employee_id'] ?? $sessionUser['id_peg'] ?? ''));
-    if ($isLocalPrototypeHost && env_bool('COLLECTION_PH_LOCAL_DATA_ENABLED', false) && $sessionEmployeeId !== '') {
+    $phDataEnabled = env_bool(
+        'COLLECTION_PH_DATA_ENABLED',
+        env_bool('COLLECTION_PH_LOCAL_DATA_ENABLED', false)
+    );
+    if ($phDataEnabled && $sessionEmployeeId !== '') {
         try {
             $assignedPhCount = Database::getDpk()->prepare(
                 'SELECT COUNT(*) FROM collection_ph_debtor_pic WHERE employee_id = :employee_id'
