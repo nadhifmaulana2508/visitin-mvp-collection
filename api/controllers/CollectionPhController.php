@@ -1162,6 +1162,11 @@ class CollectionPhController
         if ($accountNumber === '') {
             sendResponse(422, 'Nomor rekening wajib diisi.', null);
         }
+        $fastInput = $this->queryString($query, 'fast', 1);
+        if (!in_array($fastInput, ['', '0', '1'], true)) {
+            sendResponse(422, 'Parameter fast tidak valid.', null);
+        }
+        $fastMode = $fastInput === '1';
 
         $closingDate = $this->queryString($query, 'created', 10);
         if ($closingDate === '') $closingDate = '2026-11-30';
@@ -1218,7 +1223,8 @@ class CollectionPhController
                 $rangeClosingDate,
                 $actualDate,
                 [(string) $account['kode_kantor']],
-                true
+                true,
+                $fastMode
             );
             $balanceActualDate = $rangeStartInput !== ''
                 ? (new DateTimeImmutable($actualDate))->modify('last day of this month')->format('Y-m-d')
@@ -1229,7 +1235,8 @@ class CollectionPhController
                     $closingDate,
                     $balanceActualDate,
                     [(string) $account['kode_kantor']],
-                    true
+                    true,
+                    $fastMode
                 );
 
             $amountCallJoin = $amountCall['ready']
@@ -1315,7 +1322,9 @@ class CollectionPhController
                 sendResponse(404, 'Rekening PH tidak ditemukan pada cakupan akun ini.', null);
             }
 
-            sendResponse(200, 'Detail rekening PH berhasil dimuat.', $this->mapPhDebtor($row));
+            $debtor = $this->mapPhDebtor($row);
+            $debtor['balance_pending'] = $fastMode && (!$amountCall['ready'] || !$balanceAmountCall['ready']);
+            sendResponse(200, 'Detail rekening PH berhasil dimuat.', $debtor);
         } catch (Throwable $error) {
             error_log('Collection PH debtor detail failed: ' . $error->getMessage());
             sendResponse(500, 'Detail rekening PH gagal dimuat.', null);
@@ -2864,7 +2873,8 @@ class CollectionPhController
         string $closingDate,
         string $actualDate,
         array $officeCodes,
-        bool $allowFreshSuperset = false
+        bool $allowFreshSuperset = false,
+        bool $skipRemoteRefresh = false
     ): array
     {
         $officeCodes = array_values(array_unique(array_filter(array_map(
@@ -2932,6 +2942,15 @@ class CollectionPhController
             } catch (Throwable $error) {
                 error_log('Collection PH covering Amount Call cache lookup failed: ' . $error->getMessage());
             }
+        }
+
+        if ($skipRemoteRefresh) {
+            return [
+                'cache_key' => $cacheKey,
+                'ready' => false,
+                'stale' => $cachedSet !== null,
+                'error' => 'Data Amount Call sedang diperbarui.',
+            ];
         }
 
         try {

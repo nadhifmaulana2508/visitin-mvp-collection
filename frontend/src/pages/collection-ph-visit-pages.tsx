@@ -220,10 +220,7 @@ function usePhDebtor(account: string, assignedOnly = false) {
 
   useEffect(() => {
     const controller = new AbortController()
-    setState('loading')
-    setDebtor(null)
-    setErrorMessage('')
-    loadPhDebtor(account, basePath, controller.signal, {
+    const options = {
       created: created || undefined,
       actualDate: actualDate || undefined,
       rangeStart: rangeStart || undefined,
@@ -234,10 +231,27 @@ function usePhDebtor(account: string, assignedOnly = false) {
         appContext?.user?.role || '',
         appContext?.user?.permissions || [],
       ]),
-    })
+    }
+    setState('loading')
+    setDebtor(null)
+    setErrorMessage('')
+    loadPhDebtor(account, basePath, controller.signal, { ...options, fast: true })
       .then((result) => {
+        if (controller.signal.aborted) return
         setDebtor(result)
         setState(result ? 'ready' : 'not-found')
+        if (!result?.balance_pending) return
+
+        void loadPhDebtor(account, basePath, controller.signal, options)
+          .then((updated) => {
+            if (controller.signal.aborted) return
+            setDebtor(updated)
+            if (!updated) setState('not-found')
+          })
+          .catch(() => {
+            if (controller.signal.aborted) return
+            setDebtor((current) => current ? { ...current, balance_pending: false } : current)
+          })
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'AbortError') return
@@ -408,29 +422,33 @@ export function CollectionPhDebtorDetailPage({ assignedOnly = false }: { assigne
   const { state, debtor, errorMessage, basePath, rangeQuery } = usePhDebtor(account, assignedOnly)
   const historyQuery = usePhVisitHistory(account, 1, 25, assignedOnly)
 
-  if (state === 'loading' || historyQuery.state === 'loading') return <PhPageLoading />
+  if (state === 'loading') return <PhPageLoading />
   if (state === 'not-found') return <PhNotFound assignedOnly={assignedOnly} />
   if (state !== 'ready') return <AccountRequestState state={state} message={errorMessage} basePath={basePath} assignedOnly={assignedOnly} />
-  if (historyQuery.state !== 'ready') return <PhVisitRequestState state={historyQuery.state} message={historyQuery.errorMessage} basePath={basePath} assignedOnly={assignedOnly} />
   if (!debtor) return <PhNotFound assignedOnly={assignedOnly} />
-  const history = historyQuery.data?.items || []
-  const historyCount = historyQuery.data?.pagination.total_rows || 0
-  const visitBlockedReason = phVisitBlockedReason(debtor.saldo_ph)
+  const history = historyQuery.state === 'ready' ? historyQuery.data?.items || [] : []
+  const historyCount = historyQuery.state === 'ready' ? historyQuery.data?.pagination.total_rows || 0 : 0
+  const visitBlockedReason = debtor.balance_pending
+    ? 'Memuat saldo PH terbaru. Tombol kunjungan akan aktif setelah saldo terverifikasi.'
+    : phVisitBlockedReason(debtor.saldo_ph)
 
   return <div className="page-stack ph-account-detail-page">
     <div className="ph-debtor-heading">
       <div><h1>{debtor.nama_nasabah || 'Nama tidak tersedia'}</h1><p>{debtor.nomor_rekening} · Kantor {debtor.kode_kantor || '—'}</p></div>
       {visitBlockedReason
-        ? <Button type="button" size="sm" className="primary-action" disabled title={visitBlockedReason}>{isPhBalanceSettled(debtor.saldo_ph) ? 'Saldo lunas' : 'Saldo belum tersedia'}</Button>
+        ? <Button type="button" size="sm" className="primary-action" disabled title={visitBlockedReason}>{debtor.balance_pending ? 'Memuat saldo…' : isPhBalanceSettled(debtor.saldo_ph) ? 'Saldo lunas' : 'Saldo belum tersedia'}</Button>
         : <Button asChild size="sm" className="primary-action"><Link to={withRangeQuery(`${accountPath(account, assignedOnly)}/kunjungan/new`, rangeQuery)}><Plus size={14} /> Catat kunjungan</Link></Button>}
     </div>
     {visitBlockedReason && <div className="ph-amount-call-notice" role="status">{visitBlockedReason}</div>}
     <PhDebtorSummary debtor={debtor} />
     <Card className="panel-card ph-visit-history-card">
-      <CardHeader className="panel-heading"><div><CardTitle>Riwayat kunjungan</CardTitle><CardDescription>{historyCount ? `${countFormatter.format(historyCount)} catatan tersimpan untuk rekening ini.` : 'Belum ada catatan kunjungan pada rekening ini.'}</CardDescription></div></CardHeader>
+      <CardHeader className="panel-heading"><div><CardTitle>Riwayat kunjungan</CardTitle><CardDescription>{historyQuery.state === 'loading' ? 'Memuat riwayat kunjungan…' : historyQuery.state === 'ready' ? historyCount ? `${countFormatter.format(historyCount)} catatan tersimpan untuk rekening ini.` : 'Belum ada catatan kunjungan pada rekening ini.' : 'Riwayat kunjungan sementara tidak tersedia.'}</CardDescription></div></CardHeader>
       <CardContent>
-        <VisitRows visits={history.slice(0, 5)} emptyMessage="Mulai dengan mencatat kunjungan pertama untuk rekening ini." rangeQuery={rangeQuery} assignedOnly={assignedOnly} />
-        <div className="ph-account-history-actions"><Button asChild variant="outline" size="sm"><Link to={withRangeQuery(`${accountPath(account, assignedOnly)}/riwayat`, rangeQuery)}>Lihat semua riwayat <ArrowRight size={14} /></Link></Button></div>
+        {historyQuery.state === 'ready'
+          ? <><VisitRows visits={history.slice(0, 5)} emptyMessage="Mulai dengan mencatat kunjungan pertama untuk rekening ini." rangeQuery={rangeQuery} assignedOnly={assignedOnly} /><div className="ph-account-history-actions"><Button asChild variant="outline" size="sm"><Link to={withRangeQuery(`${accountPath(account, assignedOnly)}/riwayat`, rangeQuery)}>Lihat semua riwayat <ArrowRight size={14} /></Link></Button></div></>
+          : historyQuery.state === 'loading'
+            ? <div className="ph-visit-empty" role="status">Memuat riwayat kunjungan…</div>
+            : <PhVisitRequestState state={historyQuery.state} message={historyQuery.errorMessage} basePath={basePath} assignedOnly={assignedOnly} />}
       </CardContent>
     </Card>
   </div>
@@ -604,7 +622,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
     && promiseAmountValue > maxPromiseAmount
   const visitBlockedReason = phVisitBlockedReason(activeDebtor.saldo_ph)
 
-  if (visitBlockedReason) {
+  if (visitBlockedReason && !activeDebtor.balance_pending) {
     return <div className="page-stack ph-visit-create-page">
       <PageHeader
         className="history-intro ph-detail-intro"
@@ -832,6 +850,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
   }
 
   return <div className="page-stack ph-visit-create-page">
+    {activeDebtor.balance_pending && <div className="ph-amount-call-notice" role="status">Saldo PH terbaru sedang dimuat. Form sudah siap, tetapi penyimpanan akan aktif setelah saldo terverifikasi.</div>}
     <PhVisitMobileAccount debtor={debtor} />
     <Tabs value={visitTab} onValueChange={setVisitTab} className="ph-visit-create-tabs">
       <TabsList className="ph-visit-create-tab-list" aria-label="Form dan data rekening">

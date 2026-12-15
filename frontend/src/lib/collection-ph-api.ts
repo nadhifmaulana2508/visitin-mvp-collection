@@ -28,6 +28,8 @@ export type PhDebtor = {
   actual_date: string
   /** Total pembayaran pada rentang closing-actual. */
   amount_call?: string | null
+  /** Saldo Amount Call sedang dimuat setelah identitas rekening ditampilkan. */
+  balance_pending?: boolean
   /** Pembayaran terakhir pada rentang closing-actual. */
   last_payment?: {
     transaction_date: string
@@ -175,7 +177,7 @@ export class PhApiError extends Error {
   }
 }
 
-export type PhDebtorLoadOptions = { created?: string; actualDate?: string; rangeStart?: string; assignedOnly?: boolean; accessScopeKey?: string }
+export type PhDebtorLoadOptions = { created?: string; actualDate?: string; rangeStart?: string; assignedOnly?: boolean; accessScopeKey?: string; fast?: boolean }
 
 export async function loadPhDebtor(
   account: string,
@@ -190,6 +192,7 @@ export async function loadPhDebtor(
   if (options.created) params.set('created', options.created)
   if (options.actualDate) params.set('actual_date', options.actualDate)
   if (options.rangeStart) params.set('range_start', options.rangeStart)
+  if (options.fast) params.set('fast', '1')
   const cacheKey = JSON.stringify([basePath, account, options.created || '', options.actualDate || '', options.rangeStart || '', Boolean(options.assignedOnly), options.accessScopeKey || ''])
   const cached = phDebtorCache.get(cacheKey)
   if (cached && Date.now() - cached.savedAt < phDebtorCacheTtlMs) return cached.debtor
@@ -230,7 +233,7 @@ export async function loadPhDebtor(
   }
   if (!payload.data) throw new PhApiError('Detail rekening PH tidak tersedia.', response.status)
 
-  if (!signal?.aborted) {
+  if (!signal?.aborted && !payload.data.balance_pending) {
     rememberPhDebtor(cacheKey, payload.data)
   }
   return payload.data
