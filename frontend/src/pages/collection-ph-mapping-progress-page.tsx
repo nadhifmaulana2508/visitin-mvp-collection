@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CalendarClock, MapPin, Search, Trash2, UsersRound, Wallet } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarClock, MapPin, Search, Trash2, UsersRound, Wallet, WalletCards } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -124,8 +124,8 @@ export function CollectionPhMappingProgressPage() {
       actions={data?.scope && <Badge variant="outline">{data.scope.label}</Badge>}
     />
     <div className="ph-visit-recap-summary ph-mapping-summary">
-      <Metric label="Pegawai terpetakan" value={countFormatter.format(data?.summary.employee_count || 0)} icon={<UsersRound size={15} />} />
-      <Metric label="Rekening dipetakan" value={countFormatter.format(data?.summary.total_assigned_accounts || 0)} icon={<MapPin size={15} />} />
+      <Metric label="Pegawai / rekening dipetakan" value={`${countFormatter.format(data?.summary.employee_count || 0)} / ${countFormatter.format(data?.summary.total_assigned_accounts || 0)}`} icon={<UsersRound size={15} />} />
+      <Metric label="Sisa saldo PH" value={formatPhCurrency(data?.summary.total_saldo_ph ?? null)} icon={<WalletCards size={15} />} />
       <Metric label="Amount Collect" value={formatPhCurrency(data?.summary.total_amount_call ?? null)} icon={<Wallet size={15} />} />
       <Metric label="Debitur / kunjungan" value={`${countFormatter.format(data?.summary.visited_accounts || 0)} / ${countFormatter.format(data?.summary.visit_count || 0)}`} icon={<CalendarClock size={15} />} />
     </div>
