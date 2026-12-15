@@ -112,15 +112,26 @@ if (!buildMigrationTableExists($db, 'collection_ph_unhandled') || buildMigration
     throw new RuntimeException('Tabel collection_ph_unhandled tidak memiliki kolom id yang dibutuhkan aplikasi.');
 }
 
-// Legacy local PH imports predate the snapshot field; retain the established
-// compatibility date once, then leave existing dates untouched on later builds.
+// Legacy local PH imports predate the snapshot field. Backfill only missing
+// values, and only when the column still needs the compatibility default.
 $createdColumn = buildMigrationColumn($db, 'collection_ph_unhandled', 'created');
-if ($createdColumn !== null && ($createdColumn['IS_NULLABLE'] === 'YES' || $createdColumn['COLUMN_DEFAULT'] !== '2026-11-30')) {
-    $db->exec("UPDATE `collection_ph_unhandled` SET `created` = '2026-11-30' WHERE `created` IS NULL");
-    $db->exec("ALTER TABLE `collection_ph_unhandled` MODIFY COLUMN `created` DATE NOT NULL DEFAULT '2026-11-30'");
-    echo "Kolom snapshot collection_ph_unhandled.created siap." . PHP_EOL;
+if ($createdColumn !== null) {
+    $createdDefault = trim((string) ($createdColumn['COLUMN_DEFAULT'] ?? ''), "'\" ");
+    $createdNeedsMigration = $createdColumn['IS_NULLABLE'] === 'YES' || $createdDefault !== '2026-11-30';
+    if ($createdNeedsMigration) {
+        $missingCreated = (int) $db->query('SELECT COUNT(*) FROM `collection_ph_unhandled` WHERE `created` IS NULL')->fetchColumn();
+        if ($missingCreated > 0) {
+            $db->exec("UPDATE `collection_ph_unhandled` SET `created` = '2026-11-30' WHERE `created` IS NULL");
+        }
+        $db->exec("ALTER TABLE `collection_ph_unhandled` MODIFY COLUMN `created` DATE NOT NULL DEFAULT '2026-11-30'");
+        echo "Kolom snapshot collection_ph_unhandled.created disesuaikan." . PHP_EOL;
+    }
 }
-$db->exec('UPDATE `collection_ph_unhandled` SET `is_current` = 1 WHERE `is_current` IS NULL');
+$missingCurrent = (int) $db->query('SELECT COUNT(*) FROM `collection_ph_unhandled` WHERE `is_current` IS NULL')->fetchColumn();
+if ($missingCurrent > 0) {
+    $db->exec('UPDATE `collection_ph_unhandled` SET `is_current` = 1 WHERE `is_current` IS NULL');
+    echo "Kolom collection_ph_unhandled.is_current: {$missingCurrent} nilai kosong diperbaiki." . PHP_EOL;
+}
 
 new AoCreditPortfolioController();
 visitinRbacEnsureSchema($db);

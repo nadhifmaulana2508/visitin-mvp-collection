@@ -68,7 +68,11 @@ async function request<T>(basePath: string, action: string, options: RequestInit
   try {
     envelope = await response.json() as ApiEnvelope<T>
   } catch {
-    throw new RbacApiError('Respons server tidak dapat dibaca.', response.status)
+    const statusText = response.statusText ? ` ${response.statusText}` : ''
+    throw new RbacApiError(
+      `Server tidak mengirim JSON (HTTP ${response.status}${statusText}). Periksa route API dan log PHP server.`,
+      response.status,
+    )
   }
 
   if (!response.ok || (envelope.status !== undefined && envelope.status !== 200)) {

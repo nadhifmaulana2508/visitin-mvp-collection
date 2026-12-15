@@ -21,6 +21,20 @@ if (!is_string($sql) || trim($sql) === '') {
 }
 $db->exec($sql);
 
+// This is reference data, not build-time refresh data. Record the catalog
+// version so repeated builds do not rewrite these rows on every run.
+$db->exec("CREATE TABLE IF NOT EXISTS visitin_schema_migrations (
+    migration_key VARCHAR(120) NOT NULL PRIMARY KEY,
+    applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+$migrationKey = 'collection_visit_action_catalog_v1';
+$migrationCheck = $db->prepare('SELECT 1 FROM visitin_schema_migrations WHERE migration_key = :migration_key LIMIT 1');
+$migrationCheck->execute(['migration_key' => $migrationKey]);
+if ($migrationCheck->fetchColumn()) {
+    echo "Katalog tindakan Collection sudah pernah disiapkan; data tidak ditulis ulang.\n";
+    return;
+}
+
 $actions = [
     ['ALM', 'Almarhum', 'contacted', 1],
     ['PBD', 'Pasang Badan', 'contacted', 2],
@@ -43,19 +57,30 @@ $actions = [
     ['SKP', 'Skip', 'non_contacted', 6],
 ];
 
-$insert = $db->prepare('INSERT INTO collection_visit_action_catalog
-    (kode_tindakan, nama_tindakan, status_kunjungan, urutan, is_active)
-    VALUES (:kode_tindakan, :nama_tindakan, :status_kunjungan, :urutan, 1)
-    ON DUPLICATE KEY UPDATE nama_tindakan = VALUES(nama_tindakan),
-        status_kunjungan = VALUES(status_kunjungan), urutan = VALUES(urutan), is_active = 1');
+$db->beginTransaction();
+try {
+    $claimMigration = $db->prepare('INSERT IGNORE INTO visitin_schema_migrations (migration_key) VALUES (:migration_key)');
+    $claimMigration->execute(['migration_key' => $migrationKey]);
+    if ($claimMigration->rowCount() === 1) {
+        $insert = $db->prepare('INSERT INTO collection_visit_action_catalog
+            (kode_tindakan, nama_tindakan, status_kunjungan, urutan, is_active)
+            VALUES (:kode_tindakan, :nama_tindakan, :status_kunjungan, :urutan, 1)
+            ON DUPLICATE KEY UPDATE nama_tindakan = VALUES(nama_tindakan),
+                status_kunjungan = VALUES(status_kunjungan), urutan = VALUES(urutan), is_active = 1');
 
-foreach ($actions as [$code, $label, $status, $order]) {
-    $insert->execute([
-        'kode_tindakan' => $code,
-        'nama_tindakan' => $label,
-        'status_kunjungan' => $status,
-        'urutan' => $order,
-    ]);
+        foreach ($actions as [$code, $label, $status, $order]) {
+            $insert->execute([
+                'kode_tindakan' => $code,
+                'nama_tindakan' => $label,
+                'status_kunjungan' => $status,
+                'urutan' => $order,
+            ]);
+        }
+    }
+    $db->commit();
+} catch (Throwable $error) {
+    if ($db->inTransaction()) $db->rollBack();
+    throw $error;
 }
 
-echo 'Katalog tindakan Collection diperbarui di ' . $databaseName . ' (' . count($actions) . " kode)\n";
+echo 'Katalog tindakan Collection disiapkan sekali di ' . $databaseName . ' (' . count($actions) . " kode)\n";

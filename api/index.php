@@ -97,39 +97,44 @@ if (str_starts_with($action, 'rbac_')) {
     require_once __DIR__ . '/helpers/rbac_menu.php';
     require_once __DIR__ . '/controllers/RbacController.php';
 
-    $controller = new RbacController(
-        Database::getVisitin(),
-        is_array($_SESSION['user_data'] ?? null) ? $_SESSION['user_data'] : []
-    );
+    try {
+        $controller = new RbacController(
+            Database::getVisitin(),
+            is_array($_SESSION['user_data'] ?? null) ? $_SESSION['user_data'] : []
+        );
 
-    switch ($action) {
-        case 'rbac_bootstrap':
-            if ($request_method !== 'GET') sendResponse(405, 'Method harus GET', null);
-            $controller->bootstrap();
-            break;
+        switch ($action) {
+            case 'rbac_bootstrap':
+                if ($request_method !== 'GET') sendResponse(405, 'Method harus GET', null);
+                $controller->bootstrap();
+                break;
 
-        case 'rbac_matrix':
-            if ($request_method !== 'GET') sendResponse(405, 'Method harus GET', null);
-            $controller->matrix([
-                'scope' => $_GET['scope'] ?? 'role',
-                'job_position' => $_GET['job_position'] ?? '',
-                'unit_kerja' => $_GET['unit_kerja'] ?? '',
-                'employee_id' => $_GET['employee_id'] ?? '',
-            ]);
-            break;
+            case 'rbac_matrix':
+                if ($request_method !== 'GET') sendResponse(405, 'Method harus GET', null);
+                $controller->matrix([
+                    'scope' => $_GET['scope'] ?? 'role',
+                    'job_position' => $_GET['job_position'] ?? '',
+                    'unit_kerja' => $_GET['unit_kerja'] ?? '',
+                    'employee_id' => $_GET['employee_id'] ?? '',
+                ]);
+                break;
 
-        case 'rbac_save':
-            if ($request_method !== 'POST') sendResponse(405, 'Method harus POST', null);
-            $controller->save(readJsonBody());
-            break;
+            case 'rbac_save':
+                if ($request_method !== 'POST') sendResponse(405, 'Method harus POST', null);
+                $controller->save(readJsonBody());
+                break;
 
-        case 'rbac_reset_users':
-            if ($request_method !== 'POST') sendResponse(405, 'Method harus POST', null);
-            $controller->resetUsers(readJsonBody());
-            break;
+            case 'rbac_reset_users':
+                if ($request_method !== 'POST') sendResponse(405, 'Method harus POST', null);
+                $controller->resetUsers(readJsonBody());
+                break;
 
-        default:
-            sendResponse(404, 'Endpoint RBAC tidak ditemukan.', null);
+            default:
+                sendResponse(404, 'Endpoint RBAC tidak ditemukan.', null);
+        }
+    } catch (Throwable $error) {
+        error_log('Visitin RBAC endpoint failed: ' . $error->getMessage());
+        sendResponse(500, 'Matrix akses gagal diproses. Periksa migrasi database Visitin dan log PHP server.', null);
     }
 }
 
