@@ -34,6 +34,7 @@ if ($migrationCheck->fetchColumn()) {
     echo "Katalog tindakan Collection sudah pernah disiapkan; data tidak ditulis ulang.\n";
     return;
 }
+$existingActionCount = (int) $db->query('SELECT COUNT(*) FROM collection_visit_action_catalog')->fetchColumn();
 
 $actions = [
     ['ALM', 'Almarhum', 'contacted', 1],
@@ -61,7 +62,7 @@ $db->beginTransaction();
 try {
     $claimMigration = $db->prepare('INSERT IGNORE INTO visitin_schema_migrations (migration_key) VALUES (:migration_key)');
     $claimMigration->execute(['migration_key' => $migrationKey]);
-    if ($claimMigration->rowCount() === 1) {
+    if ($claimMigration->rowCount() === 1 && $existingActionCount === 0) {
         $insert = $db->prepare('INSERT INTO collection_visit_action_catalog
             (kode_tindakan, nama_tindakan, status_kunjungan, urutan, is_active)
             VALUES (:kode_tindakan, :nama_tindakan, :status_kunjungan, :urutan, 1)
@@ -83,4 +84,6 @@ try {
     throw $error;
 }
 
-echo 'Katalog tindakan Collection disiapkan sekali di ' . $databaseName . ' (' . count($actions) . " kode)\n";
+echo $existingActionCount > 0
+    ? "Katalog tindakan Collection sudah berisi data; isi dipertahankan tanpa ditulis ulang.\n"
+    : 'Katalog tindakan Collection disiapkan sekali di ' . $databaseName . ' (' . count($actions) . " kode)\n";
