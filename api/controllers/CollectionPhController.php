@@ -1088,6 +1088,9 @@ class CollectionPhController
 
         $visitStart = (new DateTimeImmutable($created))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
         $visitEnd = (new DateTimeImmutable($actualDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+        $promiseMonthValue = new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta'));
+        $promiseMonthStart = $promiseMonthValue->modify('first day of this month')->format('Y-m-d');
+        $promiseMonthEnd = $promiseMonthValue->modify('first day of next month')->format('Y-m-d');
         $summaryConditions = $officeFilters['conditions'];
         $summaryBindings = $officeFilters['bindings'];
         $summaryConditions[] = 'p.is_current = 1';
@@ -1139,10 +1142,15 @@ class CollectionPhController
                 AND vp.tanggal_janji IS NOT NULL
                 AND vp.created_at >= :ph_promise_filter_start AND vp.created_at < :ph_promise_filter_end
             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1)";
+        $promiseTargetCodeFilter = "(SELECT vp.kode_tindakan FROM collection_ph_visits vp
+            WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN ('PTP', 'PET', 'PPK', 'LNS', 'RES')
+                AND vp.tanggal_janji >= :ph_promise_target_filter_start
+                AND vp.tanggal_janji < :ph_promise_target_filter_end
+            ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1)";
         if ($promiseTargetsOnly === '1') {
-            $summaryBindings[':ph_promise_filter_start'] = $visitStart;
-            $summaryBindings[':ph_promise_filter_end'] = $visitEnd;
-            $summaryConditions[] = $promiseCodeFilter . ' IS NOT NULL';
+            $summaryBindings[':ph_promise_target_filter_start'] = $promiseMonthStart;
+            $summaryBindings[':ph_promise_target_filter_end'] = $promiseMonthEnd;
+            $summaryConditions[] = $promiseTargetCodeFilter . ' IS NOT NULL';
         }
         if ($promiseAction !== 'all') {
             $summaryBindings[':ph_promise_filter_start'] = $visitStart;
@@ -1203,6 +1211,17 @@ class CollectionPhController
             $conditions[] = '(' . implode(' OR ', $searchConditions) . ')';
         }
         $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
+        $promiseSelectRange = $promiseTargetsOnly === '1'
+            ? 'vp.tanggal_janji >= %s AND vp.tanggal_janji < %s'
+            : 'vp.created_at >= %s AND vp.created_at < %s';
+        $promiseCodeSelectRange = sprintf($promiseSelectRange,
+            ':ph_promise_select_start', ':ph_promise_select_end', ':ph_promise_select_created_before');
+        $promiseDateSelectRange = sprintf($promiseSelectRange,
+            ':ph_promise_date_start', ':ph_promise_date_end', ':ph_promise_date_created_before');
+        $promiseAmountSelectRange = sprintf($promiseSelectRange,
+            ':ph_promise_amount_start', ':ph_promise_amount_end', ':ph_promise_amount_created_before');
+        $promiseRangeStart = $promiseTargetsOnly === '1' ? $promiseMonthStart : $visitStart;
+        $promiseRangeEnd = $promiseTargetsOnly === '1' ? $promiseMonthEnd : $visitEnd;
 
         try {
             $amountCallJoin = $amountCall['ready']
@@ -1289,17 +1308,17 @@ class CollectionPhController
                         (SELECT vp.kode_tindakan FROM collection_ph_visits vp
                             WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
                                 AND vp.tanggal_janji IS NOT NULL
-                                AND vp.created_at >= :ph_promise_select_start AND vp.created_at < :ph_promise_select_end
+                                AND ' . $promiseCodeSelectRange . '
                             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1) AS last_promise_code,
                         (SELECT vp.tanggal_janji FROM collection_ph_visits vp
                             WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
                                 AND vp.tanggal_janji IS NOT NULL
-                                AND vp.created_at >= :ph_promise_date_start AND vp.created_at < :ph_promise_date_end
+                                AND ' . $promiseDateSelectRange . '
                             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1) AS last_promise_at,
                         (SELECT vp.nominal_janji FROM collection_ph_visits vp
                             WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
                                 AND vp.tanggal_janji IS NOT NULL
-                                AND vp.created_at >= :ph_promise_amount_start AND vp.created_at < :ph_promise_amount_end
+                                AND ' . $promiseAmountSelectRange . '
                             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1) AS last_promise_amount,
                         (SELECT action.status_kunjungan FROM collection_ph_visits lv
                             LEFT JOIN collection_visit_action_catalog action ON action.kode_tindakan = lv.kode_tindakan
@@ -1319,12 +1338,12 @@ class CollectionPhController
                 ':ph_visit_select_start' => $visitStart,
                 ':ph_visit_select_end' => $visitEnd,
                 ':ph_actual_date' => $actualDate,
-                ':ph_promise_select_start' => $visitStart,
-                ':ph_promise_select_end' => $visitEnd,
-                ':ph_promise_date_start' => $visitStart,
-                ':ph_promise_date_end' => $visitEnd,
-                ':ph_promise_amount_start' => $visitStart,
-                ':ph_promise_amount_end' => $visitEnd,
+                ':ph_promise_select_start' => $promiseRangeStart,
+                ':ph_promise_select_end' => $promiseRangeEnd,
+                ':ph_promise_date_start' => $promiseRangeStart,
+                ':ph_promise_date_end' => $promiseRangeEnd,
+                ':ph_promise_amount_start' => $promiseRangeStart,
+                ':ph_promise_amount_end' => $promiseRangeEnd,
             ];
             if ($amountCall['ready']) {
                 $rowBindings[':ph_amount_call_cache_key'] = $amountCall['cache_key'];

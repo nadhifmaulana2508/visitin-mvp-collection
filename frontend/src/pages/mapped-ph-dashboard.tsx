@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, CalendarClock, HandCoins, RefreshCw, WalletCards } from 'lucide-react'
+import { ArrowRight, BadgeDollarSign, CalendarClock, HandCoins, RefreshCw, WalletCards } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -106,43 +106,54 @@ export function MappedPhDashboardPage() {
       <div className="mapped-ph-stats">
         <MappedStat label="Rekening kelolaan" value={summary ? new Intl.NumberFormat('id-ID').format(summary.total_accounts) : '—'} detail={`PIC Anda · Closing ${formatPhDate(closingDate)}`} icon={<WalletCards size={17} />} tone="blue" />
         <MappedStat label="Amount Collect" value={amountCallAvailable ? formatPhCurrency(summary?.total_amount_call ?? null) : loading ? '…' : '—'} detail={`Periode ${formatPhDate(closingDate)} – ${formatPhDate(actualDate)}`} icon={<HandCoins size={17} />} tone="green" />
-        <MappedStat label="Estimasi reward" value={amountCallAvailable ? formatPhCurrency(summary?.total_estimated_reward ?? null) : loading ? '…' : '—'} detail="Dihitung dari Amount Collect kelolaan Anda">
-          <div className="mapped-ph-reward-rates">
-            <span>≤2019 <strong>{amountCallAvailable ? formatPhCurrency(summary?.reward_before_2020 ?? null) : '—'}</strong> · 15%</span>
-            <span>2020–2023 <strong>{amountCallAvailable ? formatPhCurrency(summary?.reward_2020_2023 ?? null) : '—'}</strong> · 12,5%</span>
-            <span>2024–2026 <strong>{amountCallAvailable ? formatPhCurrency(summary?.reward_2024_2026 ?? null) : '—'}</strong> · 10%</span>
-          </div>
-        </MappedStat>
+        <MappedStat label="Saldo PH kelolaan" value={amountCallAvailable ? formatPhCurrency(summary?.total_saldo_ph ?? null) : loading ? '…' : '—'} detail="Saldo closing dikurangi Amount Collect" icon={<BadgeDollarSign size={17} />} tone="blue" />
       </div>
 
       {data?.accounts.amount_call.message && <p className="mapped-ph-data-note">{data.accounts.amount_call.message}</p>}
       {error && <div className="mapped-ph-error" role="alert"><span>{error}</span><Button variant="outline" size="sm" onClick={() => setReload((value) => value + 1)}><RefreshCw size={14} /> Coba lagi</Button></div>}
 
-      <Card className="panel-card mapped-ph-target-card">
-        <CardHeader className="panel-heading">
-          <div><CardTitle>Target kunjungan dari janji bayar</CardTitle><CardDescription>PTP, PET, PPK, LNS, dan RES pada rekening yang dipetakan ke Anda.</CardDescription></div>
-          <Button asChild variant="outline" size="sm"><Link to="/account-handle">Semua kelolaan <ArrowRight size={14} /></Link></Button>
-        </CardHeader>
-        <CardContent className="mapped-ph-target-list" aria-busy={loading}>
-          {loading && !data && <><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></>}
-          {targets.map((item) => {
-            const date = item.last_promise_at || ''
-            const distance = dateDistance(date, today)
-            const timingClass = distance !== null && distance < 0 ? 'overdue' : distance === 0 ? 'today' : 'upcoming'
-            return <div className="mapped-ph-target-row" key={`${item.kode_kantor}:${item.nomor_rekening}`}>
-              <div className={`mapped-ph-target-date ${timingClass}`}><strong>{formatPhDate(date)}</strong><span>{promiseTiming(date, today)}</span></div>
-              <div className="mapped-ph-target-copy">
-                <div className="mapped-ph-target-title"><Link to={accountPath(item.nomor_rekening, closingDate, actualDate)}><strong>{item.nama_nasabah || 'Nama tidak tersedia'}</strong></Link><Badge variant="outline">{item.last_promise_code}</Badge></div>
-                <small>{item.nomor_rekening} · {item.nama_kantor || `Kantor ${item.kode_kantor || '—'}`}</small>
-                <small>Nominal janji {formatPhCurrency(item.last_promise_amount ?? null)}</small>
+      <div className="mapped-ph-followup-grid">
+        <Card className="panel-card mapped-ph-target-card">
+          <CardHeader className="panel-heading">
+            <div><CardTitle>Target kunjungan dari janji bayar</CardTitle><CardDescription>PTP, PET, PPK, LNS, dan RES dengan tanggal janji bulan berjalan.</CardDescription></div>
+            <Button asChild variant="outline" size="sm"><Link to="/account-handle">Semua kelolaan <ArrowRight size={14} /></Link></Button>
+          </CardHeader>
+          <CardContent className="mapped-ph-target-list" aria-busy={loading}>
+            {loading && !data && <><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></>}
+            {targets.map((item) => {
+              const date = item.last_promise_at || ''
+              const distance = dateDistance(date, today)
+              const timingClass = distance !== null && distance < 0 ? 'overdue' : distance === 0 ? 'today' : 'upcoming'
+              return <div className="mapped-ph-target-row" key={`${item.kode_kantor}:${item.nomor_rekening}`}>
+                <div className={`mapped-ph-target-date ${timingClass}`}><strong>{formatPhDate(date)}</strong><span>{promiseTiming(date, today)}</span></div>
+                <div className="mapped-ph-target-copy">
+                  <div className="mapped-ph-target-title"><Link to={accountPath(item.nomor_rekening, closingDate, actualDate)}><strong>{item.nama_nasabah || 'Nama tidak tersedia'}</strong></Link><Badge variant="outline">{item.last_promise_code}</Badge></div>
+                  <small>{item.nomor_rekening} · {item.nama_kantor || `Kantor ${item.kode_kantor || '—'}`}</small>
+                  <small>Nominal janji {formatPhCurrency(item.last_promise_amount ?? null)}</small>
+                </div>
+                <Button asChild variant="outline" size="sm"><Link to={visitPath(item.nomor_rekening, closingDate, actualDate)}><CalendarClock size={14} /> Catat kunjungan</Link></Button>
               </div>
-              <Button asChild variant="outline" size="sm"><Link to={visitPath(item.nomor_rekening, closingDate, actualDate)}><CalendarClock size={14} /> Catat kunjungan</Link></Button>
+            })}
+            {!loading && !error && targets.length === 0 && <div className="mapped-ph-empty"><CalendarClock size={18} /><strong>Belum ada janji bayar bulan ini</strong><span>Janji dengan tanggal pada bulan berjalan akan muncul sebagai target kunjungan.</span></div>}
+          </CardContent>
+          {data && <div className="mapped-ph-target-footer"><span>Closing {formatPhDate(closingDate)} · Actual {formatPhDate(actualDate)} WIB</span><span>{targets.length} target ditampilkan</span></div>}
+        </Card>
+
+        <Card className="panel-card mapped-ph-reward-card">
+          <CardHeader className="panel-heading">
+            <div><CardTitle>Estimasi reward</CardTitle><CardDescription>Dihitung dari Amount Collect kelolaan Anda.</CardDescription></div>
+          </CardHeader>
+          <CardContent className="mapped-ph-reward-content">
+            <div className="mapped-ph-reward-total"><span>Total estimasi</span><strong>{amountCallAvailable ? formatPhCurrency(summary?.total_estimated_reward ?? null) : loading ? '…' : '—'}</strong></div>
+            <div className="mapped-ph-reward-rates">
+              <span>≤2019 <strong>{amountCallAvailable ? formatPhCurrency(summary?.reward_before_2020 ?? null) : '—'}</strong><small>15%</small></span>
+              <span>2020–2023 <strong>{amountCallAvailable ? formatPhCurrency(summary?.reward_2020_2023 ?? null) : '—'}</strong><small>12,5%</small></span>
+              <span>2024–2026 <strong>{amountCallAvailable ? formatPhCurrency(summary?.reward_2024_2026 ?? null) : '—'}</strong><small>10%</small></span>
             </div>
-          })}
-          {!loading && !error && targets.length === 0 && <div className="mapped-ph-empty"><CalendarClock size={18} /><strong>Belum ada janji bayar</strong><span>Janji bayar yang dicatat pada periode ini akan muncul sebagai target kunjungan.</span></div>}
-        </CardContent>
-        {data && <div className="mapped-ph-target-footer"><span>Closing {formatPhDate(closingDate)} · Actual {formatPhDate(actualDate)} WIB</span><span>{targets.length} target ditampilkan</span></div>}
-      </Card>
+            <p>Periode {formatPhDate(closingDate)} – {formatPhDate(actualDate)}</p>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }
