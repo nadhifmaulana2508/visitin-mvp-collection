@@ -262,6 +262,8 @@ export function CollectionPhListPage() {
   const [korwilOptions, setKorwilOptions] = useState<PhListResponse['korwils']>([])
   const [state, setState] = useState<LoadState>('loading')
   const [errorMessage, setErrorMessage] = useState('')
+  const [amountCallRefreshing, setAmountCallRefreshing] = useState(false)
+  const [amountCallRefreshError, setAmountCallRefreshError] = useState('')
   const [mappingMode, setMappingMode] = useState(false)
   const [selectedAccounts, setSelectedAccounts] = useState<Array<{ kode_kantor: string; nomor_rekening: string }>>([])
   const [assignmentOpen, setAssignmentOpen] = useState(false)
@@ -310,57 +312,84 @@ export function CollectionPhListPage() {
     if (korwilFilter !== 'all') params.set('korwil', korwilFilter)
     if (debouncedSearch) params.set('q', debouncedSearch)
     if (officeFilter !== 'all') params.set('kode_kantor', officeFilter)
+    const quickParams = new URLSearchParams(params)
+    const canLoadQuickly = paymentStatus === 'all'
+    if (canLoadQuickly) quickParams.set('lightweight', '1')
+
+    async function requestList(queryParams: URLSearchParams): Promise<PhListResponse> {
+      const response = await fetch(`${basePath}/index.php?url=api/index&${queryParams.toString()}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      })
+      let payload: ApiEnvelope
+      try {
+        payload = await response.json() as ApiEnvelope
+      } catch {
+        throw new Error('Respons server tidak dapat dibaca. Muat ulang halaman atau coba lagi.')
+      }
+      if (!response.ok || payload.status !== 200 || !payload.data) {
+        const error = new Error(payload.message || 'Daftar PH gagal dimuat. Coba lagi.') as Error & { status?: number }
+        error.status = response.status
+        throw error
+      }
+      return payload.data
+    }
+
+    function applyListData(nextData: PhListResponse) {
+      setData(nextData)
+      setPaymentStatus(nextData.filters.payment_status)
+      setPicStatus(nextData.filters.pic_status)
+      setWriteoffYear(nextData.filters.writeoff_year)
+      setVisitStatus(nextData.filters.visit_status)
+      setOfficeOptions(nextData.offices)
+      setKorwilOptions(nextData.korwils)
+    }
 
     setState('loading')
     setData(null)
     setErrorMessage('')
+    setAmountCallRefreshing(false)
+    setAmountCallRefreshError('')
 
-    fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
-      method: 'GET',
-      credentials: 'include',
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        let payload: ApiEnvelope
-        try {
-          payload = await response.json() as ApiEnvelope
-        } catch {
-          throw new Error('Respons server tidak dapat dibaca. Muat ulang halaman atau coba lagi.')
-        }
-
-        if (response.status === 401) {
-          setState('unauthorized')
-          return
-        }
-        if (response.status === 403) {
-          setState('forbidden')
-          setErrorMessage(payload.message || 'Akun ini belum memiliki akses Hapus Buku.')
-          return
-        }
-        if (response.status === 404) {
-          setState('unavailable')
-          setErrorMessage(payload.message || 'Data PH lokal tidak aktif di lingkungan ini.')
-          return
-        }
-        if (!response.ok || payload.status !== 200 || !payload.data) {
-          throw new Error(payload.message || 'Daftar PH gagal dimuat. Coba lagi.')
-        }
-
-        setData(payload.data)
-        setPaymentStatus(payload.data.filters.payment_status)
-        setPicStatus(payload.data.filters.pic_status)
-        setWriteoffYear(payload.data.filters.writeoff_year)
-        setVisitStatus(payload.data.filters.visit_status)
-        setOfficeOptions(payload.data.offices)
-        setKorwilOptions(payload.data.korwils)
+    void (async () => {
+      try {
+        const quickData = await requestList(quickParams)
+        if (controller.signal.aborted) return
+        applyListData(quickData)
         setState('ready')
-      })
-      .catch((error: unknown) => {
+        if (!canLoadQuickly) return
+
+        setAmountCallRefreshing(true)
+        try {
+          const completeData = await requestList(params)
+          if (controller.signal.aborted) return
+          applyListData(completeData)
+        } catch (error: unknown) {
+          if (controller.signal.aborted) return
+          setAmountCallRefreshError(error instanceof Error ? error.message : 'Saldo dan rekap belum dapat diperbarui.')
+        } finally {
+          if (!controller.signal.aborted) setAmountCallRefreshing(false)
+        }
+      } catch (error: unknown) {
         if (error instanceof DOMException && error.name === 'AbortError') return
-        setErrorMessage(error instanceof Error ? error.message : 'Daftar PH gagal dimuat. Coba lagi.')
-        setState('error')
-      })
+        const status = typeof error === 'object' && error !== null && 'status' in error
+          ? Number((error as { status?: unknown }).status)
+          : 0
+        if (status === 401) setState('unauthorized')
+        else if (status === 403) {
+          setState('forbidden')
+          setErrorMessage(error instanceof Error ? error.message : 'Akun ini belum memiliki akses Hapus Buku.')
+        } else if (status === 404) {
+          setState('unavailable')
+          setErrorMessage(error instanceof Error ? error.message : 'Data PH lokal tidak aktif di lingkungan ini.')
+        } else {
+          setErrorMessage(error instanceof Error ? error.message : 'Daftar PH gagal dimuat. Coba lagi.')
+          setState('error')
+        }
+      }
+    })()
 
     return () => controller.abort()
   }, [actualDate, basePath, createdFilter, debouncedSearch, desaFilter, kabupatenFilter, kecamatanFilter, korwilFilter, officeFilter, page, paymentStatus, perPage, picStatus, promiseAction, reload, visitFrequency, visitStatus, writeoffYear])
@@ -822,7 +851,15 @@ export function CollectionPhListPage() {
 
           {state === 'loading' && <PhListLoading />}
 
-          {state === 'ready' && data?.amount_call && (!data.amount_call.available || data.amount_call.stale) && <div className="ph-amount-call-notice" role="status">
+          {state === 'ready' && amountCallRefreshing && <div className="ph-amount-call-notice" role="status">
+            Daftar rekening sudah tampil. Saldo, Amount Collect, dan ringkasan pembayaran sedang diperbarui.
+          </div>}
+
+          {state === 'ready' && !amountCallRefreshing && amountCallRefreshError && <div className="ph-amount-call-notice" role="status">
+            Daftar rekening tetap tersedia. {amountCallRefreshError}
+          </div>}
+
+          {state === 'ready' && !amountCallRefreshing && !amountCallRefreshError && data?.amount_call && (!data.amount_call.available || data.amount_call.stale) && <div className="ph-amount-call-notice" role="status">
             {data.amount_call.message || (data.amount_call.stale
               ? 'Menampilkan ringkasan pembayaran dari cache terakhir karena pembaruan belum berhasil.'
               : 'Ringkasan pembayaran belum tersedia. Data rekening PH tetap ditampilkan.')}
