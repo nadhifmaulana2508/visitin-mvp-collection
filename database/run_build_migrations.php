@@ -167,6 +167,7 @@ $indexes = [
     'collection_ph_unhandled' => [
         'idx_collection_ph_dashboard_snapshot' => '(`created`, `is_current`, `kode_kantor`, `source_row`)',
         'idx_collection_ph_account' => '(`nomor_rekening`)',
+        'idx_collection_ph_account_snapshot' => '(`nomor_rekening`, `created`, `is_current`)',
         'idx_collection_ph_branch' => '(`kode_kantor`)',
         'idx_collection_ph_cif' => '(`cif`)',
     ],

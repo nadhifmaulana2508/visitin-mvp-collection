@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CalendarClock, MapPin, Search, Trash2, UsersRound, Wallet, WalletCards } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Building2, CalendarClock, Eye, EyeOff, MapPin, Search, Trash2, UsersRound, Wallet, WalletCards } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { appContext } from '@/lib/app-context'
 import { formatPhCurrency, formatPhDate, type PhListResponse } from '@/lib/collection-ph-api'
-import { deletePhPicMappings, loadPhMappingAccounts, loadPhMappingProgress, type PhMappingProgressItem, type PhMappingProgressResponse } from '@/lib/collection-ph-mapping-api'
+import { deletePhPicMappings, loadPhMappingAccounts, loadPhMappingProgress, type PhMappingOfficeItem, type PhMappingProgressItem, type PhMappingProgressResponse } from '@/lib/collection-ph-mapping-api'
 
 const countFormatter = new Intl.NumberFormat('id-ID')
 const defaultClosingDate = '2026-11-30'
@@ -35,6 +35,35 @@ function PageStatus({ state, message }: { state: 'loading' | 'error' | 'empty'; 
     <strong>{state === 'loading' ? 'Memuat data progres…' : state === 'empty' ? 'Belum ada rekening yang dipetakan' : 'Data progres tidak dapat dimuat'}</strong>
     {message && <p>{message}</p>}
   </div>
+}
+
+function OfficeRecapTable({ items }: { items: PhMappingOfficeItem[] }) {
+  return <>
+    <div className="ph-visit-table-wrap ph-mapping-table-wrap">
+      <table className="ph-visit-table ph-mapping-office-table">
+        <thead><tr><th>Kode</th><th>Nama kantor</th><th>Pegawai</th><th>Saldo update</th><th>Amount Collect</th><th>Kunjungan</th></tr></thead>
+        <tbody>{items.map((item) => <tr key={item.kode_kantor}>
+          <td>{item.kode_kantor}</td>
+          <td><strong>{item.nama_kantor || `Kantor ${item.kode_kantor}`}</strong></td>
+          <td>{countFormatter.format(item.employee_count)}</td>
+          <td><strong>{formatPhCurrency(item.total_saldo_ph)}</strong></td>
+          <td><strong>{formatPhCurrency(item.total_amount_call)}</strong></td>
+          <td>{countFormatter.format(item.visit_count)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    <div className="ph-visit-mobile-list ph-mapping-office-mobile-list">
+      {items.map((item) => <article className="ph-visit-mobile-card" key={item.kode_kantor}>
+        <div><strong>{item.nama_kantor || `Kantor ${item.kode_kantor}`}</strong><span>Kode {item.kode_kantor}</span></div>
+        <Badge variant="secondary">{countFormatter.format(item.employee_count)} pegawai</Badge>
+        <div className="ph-visit-mobile-values">
+          <span>Saldo update<strong>{formatPhCurrency(item.total_saldo_ph)}</strong></span>
+          <span>Amount Collect<strong>{formatPhCurrency(item.total_amount_call)}</strong></span>
+          <span>Kunjungan<strong>{countFormatter.format(item.visit_count)}</strong></span>
+        </div>
+      </article>)}
+    </div>
+  </>
 }
 
 function useSnapshotParams(searchParams: URLSearchParams) {
@@ -63,6 +92,9 @@ export function CollectionPhMappingProgressPage() {
   const [refreshRevision, setRefreshRevision] = useState(0)
   const [deleteTarget, setDeleteTarget] = useState<PhMappingProgressItem | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [summaryVisible, setSummaryVisible] = useState(true)
+  const [recapMode, setRecapMode] = useState<'employee' | 'office'>('employee')
+  const [officePage, setOfficePage] = useState(1)
   const canDeleteMapping = appContext?.canManageRbac === true || appContext?.phMappingActions?.canDelete === true
 
   useEffect(() => {
@@ -84,6 +116,11 @@ export function CollectionPhMappingProgressPage() {
   }, [actualDate, basePath, created, employee, office, page, pageSize, korwil, refreshRevision])
 
   const employeeOptions = data?.employees || []
+  const officeItems = data?.office_items || []
+  const officePageSize = Number(pageSize)
+  const officeTotalPages = Math.max(1, Math.ceil(officeItems.length / officePageSize))
+  const visibleOfficeItems = officeItems.slice((officePage - 1) * officePageSize, officePage * officePageSize)
+  const hasRecapRows = recapMode === 'employee' ? Boolean(data?.items.length) : officeItems.length > 0
   const filterCount = Number(created !== defaultClosingDate) + Number(actualDate !== todayJakarta()) + Number(employee !== 'all') + Number(pageSize !== '25')
   const resetFilters = () => {
     setCreated(defaultClosingDate)
@@ -91,8 +128,9 @@ export function CollectionPhMappingProgressPage() {
     setEmployee('all')
     setPageSize('25')
     setPage(1)
+    setOfficePage(1)
   }
-  const resetPage = () => setPage(1)
+  const resetPage = () => { setPage(1); setOfficePage(1) }
 
   async function confirmDeleteMapping() {
     if (!deleteTarget || deleting) return
@@ -106,6 +144,7 @@ export function CollectionPhMappingProgressPage() {
       })
       setDeleteTarget(null)
       setPage(1)
+      setOfficePage(1)
       setRefreshRevision((current) => current + 1)
       toast.success(`${countFormatter.format(result.deleted_count)} rekening mapping dihapus.`)
     } catch (reason) {
@@ -116,42 +155,49 @@ export function CollectionPhMappingProgressPage() {
   }
 
   return <div className="page-stack ph-visit-recap-page ph-mapping-progress-page">
-    <PageHeader
-      className="ph-mapping-heading"
-      eyebrow={<div className="overline"><MapPin size={13} /> Aktivitas collection PH</div>}
-      title="Progres Mapping PH"
-      description="Amount Collect dan progres rekening PH yang sudah dipetakan per pegawai."
-      actions={data?.scope && <Badge variant="outline">{data.scope.label}</Badge>}
-    />
-    <div className="ph-visit-recap-summary ph-mapping-summary">
+    <div className="ph-mapping-view-controls">
+      <div className="ph-mapping-recap-toggle" role="group" aria-label="Tampilan rekap">
+        <Button type="button" size="sm" variant={recapMode === 'employee' ? 'secondary' : 'outline'} aria-pressed={recapMode === 'employee'} onClick={() => { setRecapMode('employee'); setPage(1) }}><UsersRound size={14} />Rekap pegawai</Button>
+        <Button type="button" size="sm" variant={recapMode === 'office' ? 'secondary' : 'outline'} aria-pressed={recapMode === 'office'} onClick={() => { setRecapMode('office'); setOfficePage(1) }}><Building2 size={14} />Rekap kantor</Button>
+      </div>
+    </div>
+    {summaryVisible && <div className="ph-visit-recap-summary ph-mapping-summary">
       <Metric label="Pegawai / rekening dipetakan" value={`${countFormatter.format(data?.summary.employee_count || 0)} / ${countFormatter.format(data?.summary.total_assigned_accounts || 0)}`} icon={<UsersRound size={15} />} />
       <Metric label="Sisa saldo PH" value={formatPhCurrency(data?.summary.total_saldo_ph ?? null)} icon={<WalletCards size={15} />} />
       <Metric label="Amount Collect" value={formatPhCurrency(data?.summary.total_amount_call ?? null)} icon={<Wallet size={15} />} />
       <Metric label="Debitur / kunjungan" value={`${countFormatter.format(data?.summary.visited_accounts || 0)} / ${countFormatter.format(data?.summary.visit_count || 0)}`} icon={<CalendarClock size={15} />} />
-    </div>
+    </div>}
     <Card className="panel-card ph-visit-recap-card">
       <CardContent className="ph-visit-recap-content" aria-busy={loading}>
         <div className="ph-visit-recap-toolbar">
-          <div className="ph-mapping-filter-summary"><Badge variant="outline">{office !== 'all' ? data?.offices.find((item) => item.kode_kantor === office)?.nama_kantor || `Kantor ${office}` : korwil !== 'all' ? data?.korwils.find((item) => item.key === korwil)?.label || data?.scope.label : data?.scope.label || 'Cakupan akses akun'}</Badge><span>Closing {formatPhDate(created)} · Actual {formatPhDate(actualDate)}</span></div>
-          <CollectionFiltersPopover
-            offices={data?.offices || []}
-            korwils={data?.korwils || []}
-            korwilValue={korwil}
-            officeValue={office}
-            additionalActiveCount={filterCount}
-            onKorwilChange={(value) => { setKorwil(value); resetPage() }}
-            onOfficeChange={(value) => { setOffice(value); resetPage() }}
-            onResetAdditional={resetFilters}
-          >
-            <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-employee">Pegawai</Label><FilterMenuSelect id="ph-mapping-employee" ariaLabel="Filter pegawai" value={employee} onValueChange={(value) => { setEmployee(value); resetPage() }} options={[{ value: 'all', label: 'Semua pegawai' }, ...employeeOptions.map((item) => ({ value: item.id, label: item.name }))]} /></div>
-            <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-closing">Tanggal Closing</Label><Input id="ph-mapping-closing" type="date" value={created} onChange={(event) => { const value = event.target.value; setCreated(value); if (actualDate <= value) setActualDate(dayAfter(value)); resetPage() }} /></div>
-            <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-actual">Tanggal Actual</Label><Input id="ph-mapping-actual" type="date" min={dayAfter(created)} value={actualDate} onChange={(event) => { setActualDate(event.target.value); resetPage() }} /></div>
-            <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-page-size">Jumlah baris</Label><FilterMenuSelect id="ph-mapping-page-size" ariaLabel="Jumlah baris" value={pageSize} onValueChange={(value) => { setPageSize(value); resetPage() }} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /></div>
-          </CollectionFiltersPopover>
+          <div className="ph-mapping-filter-summary"><Badge variant="outline">{office !== 'all' ? data?.offices.find((item) => item.kode_kantor === office)?.nama_kantor || `Kantor ${office}` : korwil !== 'all' ? data?.korwils.find((item) => item.key === korwil)?.label || data?.scope.label : data?.scope.label || 'Cakupan akses akun'}</Badge><span>Closing {formatPhDate(created)} · Actual {formatPhDate(actualDate)}</span>{recapMode === 'office' && !loading && !error && data && <Badge variant="outline">Belum mapping: {countFormatter.format(data.unmapped_office_count)} cabang</Badge>}</div>
+          <div className="ph-mapping-toolbar-actions">
+            <Button type="button" size="sm" variant="outline" className="ph-mapping-summary-toggle" aria-expanded={summaryVisible} onClick={() => setSummaryVisible((visible) => !visible)}>
+              {summaryVisible ? <EyeOff size={14} /> : <Eye size={14} />}{summaryVisible ? 'Sembunyikan ringkasan' : 'Tampilkan ringkasan'}
+            </Button>
+            <CollectionFiltersPopover
+              offices={data?.offices || []}
+              korwils={data?.korwils || []}
+              korwilValue={korwil}
+              officeValue={office}
+              additionalActiveCount={filterCount}
+              onKorwilChange={(value) => { setKorwil(value); resetPage() }}
+              onOfficeChange={(value) => { setOffice(value); resetPage() }}
+              onResetAdditional={resetFilters}
+            >
+              <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-employee">Pegawai</Label><FilterMenuSelect id="ph-mapping-employee" ariaLabel="Filter pegawai" value={employee} onValueChange={(value) => { setEmployee(value); resetPage() }} options={[{ value: 'all', label: 'Semua pegawai' }, ...employeeOptions.map((item) => ({ value: item.id, label: item.name }))]} /></div>
+              <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-closing">Tanggal Closing</Label><Input id="ph-mapping-closing" type="date" value={created} onChange={(event) => { const value = event.target.value; setCreated(value); if (actualDate <= value) setActualDate(dayAfter(value)); resetPage() }} /></div>
+              <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-actual">Tanggal Actual</Label><Input id="ph-mapping-actual" type="date" min={dayAfter(created)} value={actualDate} onChange={(event) => { setActualDate(event.target.value); resetPage() }} /></div>
+              <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-page-size">Jumlah baris</Label><FilterMenuSelect id="ph-mapping-page-size" ariaLabel="Jumlah baris" value={pageSize} onValueChange={(value) => { setPageSize(value); resetPage() }} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /></div>
+            </CollectionFiltersPopover>
+          </div>
         </div>
         {!loading && error && <PageStatus state="error" message={error} />}
         {!loading && !error && data?.amount_call && (!data.amount_call.available || data.amount_call.stale) && <div className="ph-amount-call-notice" role="status">{data.amount_call.message || 'Data Amount Collect belum tersedia untuk tanggal yang dipilih.'}</div>}
-        {loading ? <PageStatus state="loading" /> : !error && data?.items.length ? <>
+        {loading ? <PageStatus state="loading" /> : !error && data && hasRecapRows ? recapMode === 'office' ? <>
+          <OfficeRecapTable items={visibleOfficeItems} />
+          <MappingPagination page={officePage} totalPages={officeTotalPages} onPageChange={setOfficePage} />
+        </> : <>
           <div className="ph-visit-table-wrap ph-mapping-table-wrap"><table className="ph-visit-table ph-mapping-table"><thead><tr><th>Pegawai</th><th>Kantor</th><th>Rekening dipetakan</th><th>Debitur dikunjungi</th><th>Kunjungan</th><th>Amount Collect</th><th>Sisa saldo PH</th><th /></tr></thead><tbody>{data.items.map((item) => {
             const detailParams = new URLSearchParams({ created, actual_date: actualDate, employee_name: item.employee_name })
             if (office !== 'all') detailParams.set('kode_kantor', office)
@@ -165,7 +211,7 @@ export function CollectionPhMappingProgressPage() {
             return <div className="flex items-stretch gap-2" key={item.employee_id}><Link to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${detailParams}`} className="ph-visit-mobile-card min-w-0 flex-1"><div><strong>{item.employee_name}</strong><span>{item.employee_id} · {item.employee_job_position || 'Pegawai'}</span></div><Badge variant="secondary">{countFormatter.format(item.assigned_accounts)} rekening</Badge><small>{item.office_count === 1 ? item.office_names : `${countFormatter.format(item.office_count)} kantor`} · {countFormatter.format(item.visited_accounts)} debitur dikunjungi</small><div className="ph-visit-mobile-values"><span>Amount Collect<strong>{formatPhCurrency(item.total_amount_call)}</strong></span><span>Kunjungan<strong>{countFormatter.format(item.visit_count)}</strong></span></div></Link>{canDeleteMapping && <Button type="button" variant="outline" size="icon" className="shrink-0 self-center" aria-label={`Hapus mapping ${item.employee_name}`} onClick={() => setDeleteTarget(item)}><Trash2 size={15} /></Button>}</div>
           })}</div>
           <MappingPagination page={data.pagination.page} totalPages={data.pagination.total_pages} onPageChange={setPage} />
-        </> : !error && <PageStatus state="empty" message="Coba ubah filter kantor, pegawai, atau tanggal snapshot." />}
+        </> : !error && <PageStatus state="empty" message={recapMode === 'office' ? 'Belum ada data kantor untuk filter ini.' : 'Coba ubah filter kantor, pegawai, atau tanggal snapshot.'} />}
       </CardContent>
     </Card>
     <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null) }}>

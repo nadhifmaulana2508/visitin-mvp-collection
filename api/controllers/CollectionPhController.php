@@ -153,8 +153,72 @@ class CollectionPhController
                 ];
             }, $rowsSql->fetchAll(PDO::FETCH_ASSOC));
 
+            $officeAmountColumns = $amountCall['ready']
+                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
+                   COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0
+                        ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph'
+                : 'NULL AS total_amount_call, NULL AS total_saldo_ph';
+            $officeConditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_closing_date'];
+            $officeBindings = $officeFilters['bindings'] + [':mapping_closing_date' => $closingDate];
+            if ($employeeId !== '') {
+                $officeConditions[] = 'pic.employee_id = :mapping_employee_filter';
+                $officeBindings[':mapping_employee_filter'] = $employeeId;
+            }
+            $officeFrom = ' FROM collection_ph_unhandled p
+                LEFT JOIN collection_ph_debtor_pic pic
+                    ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening'
+                . $amountJoin . $visitJoin;
+            $officeWhere = ' WHERE ' . implode(' AND ', $officeConditions);
+            $officeQueryBindings = $officeBindings + [
+                ':mapping_visit_start' => $visitStart,
+                ':mapping_visit_end' => $visitEnd,
+            ];
+            if ($amountCall['ready']) $officeQueryBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
+            $officeRowsSql = $this->db->prepare(
+                'SELECT p.kode_kantor,
+                        MAX(COALESCE(NULLIF(p.nama_kantor, \'\'), CONCAT(\'Kantor \', p.kode_kantor))) AS nama_kantor,
+                        COUNT(DISTINCT pic.employee_id) AS employee_count,
+                        ' . $officeAmountColumns . ',
+                        COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count' . $officeFrom . $officeWhere . '
+                 GROUP BY p.kode_kantor
+                 ORDER BY p.kode_kantor ASC'
+            );
+            $officeRowsSql->execute($officeQueryBindings);
+            $officeItems = array_map(static function (array $row): array {
+                return [
+                    'kode_kantor' => (string) ($row['kode_kantor'] ?? ''),
+                    'nama_kantor' => (string) ($row['nama_kantor'] ?? ''),
+                    'employee_count' => (int) ($row['employee_count'] ?? 0),
+                    'total_saldo_ph' => $row['total_saldo_ph'] === null ? null : (string) $row['total_saldo_ph'],
+                    'total_amount_call' => $row['total_amount_call'] === null ? null : (string) $row['total_amount_call'],
+                    'visit_count' => (int) ($row['visit_count'] ?? 0),
+                ];
+            }, $officeRowsSql->fetchAll(PDO::FETCH_ASSOC));
+
+            // Count offices with no mapped employee in the selected closing snapshot.
+            // Keep this independent of employee_id so it remains an overall branch metric.
+            $unmappedOfficeConditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_unmapped_closing'];
+            $unmappedOfficeSql = $this->db->prepare(
+                'SELECT COUNT(*) FROM (
+                    SELECT p.kode_kantor
+                    FROM collection_ph_unhandled p
+                    LEFT JOIN collection_ph_debtor_pic pic
+                        ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening
+                    WHERE ' . implode(' AND ', $unmappedOfficeConditions) . '
+                    GROUP BY p.kode_kantor
+                    HAVING COUNT(DISTINCT CASE
+                        WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\' THEN pic.employee_id
+                        ELSE NULL
+                    END) = 0
+                ) unmapped_offices'
+            );
+            $unmappedOfficeSql->execute($officeFilters['bindings'] + [':mapping_unmapped_closing' => $closingDate]);
+            $unmappedOfficeCount = (int) $unmappedOfficeSql->fetchColumn();
+
             sendResponse(200, 'Progres Mapping PH berhasil dimuat.', [
                 'items' => $items,
+                'office_items' => $officeItems,
+                'unmapped_office_count' => $unmappedOfficeCount,
                 'summary' => [
                     'employee_count' => $totalRows,
                     'total_assigned_accounts' => (int) ($summary['total_assigned_accounts'] ?? 0),
@@ -1090,6 +1154,172 @@ class CollectionPhController
             'kode_kantor' => $branchCode,
             'codes' => [],
         ];
+    }
+
+    public function debtorDetail(array $query, array $scope, ?string $assignedEmployeeId = null): void
+    {
+        $accountNumber = $this->queryString($query, 'account', 50);
+        if ($accountNumber === '') {
+            sendResponse(422, 'Nomor rekening wajib diisi.', null);
+        }
+
+        $closingDate = $this->queryString($query, 'created', 10);
+        if ($closingDate === '') $closingDate = '2026-11-30';
+        if (!$this->isValidDate($closingDate)) {
+            sendResponse(422, 'Tanggal Closing tidak valid.', null);
+        }
+        $actualDate = $this->queryString($query, 'actual_date', 10);
+        if ($actualDate === '') {
+            $actualDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
+        }
+        if (!$this->isValidDate($actualDate) || $actualDate <= $closingDate) {
+            sendResponse(422, 'Tanggal Actual harus sesudah tanggal Closing.', null);
+        }
+        $rangeStartInput = $this->queryString($query, 'range_start', 10);
+        $rangeStart = $rangeStartInput !== ''
+            ? $rangeStartInput
+            : (new DateTimeImmutable($closingDate))->modify('+1 day')->format('Y-m-d');
+        if (!$this->isValidDate($rangeStart) || $rangeStart <= $closingDate || $rangeStart > $actualDate
+            || ($rangeStartInput !== '' && substr($rangeStart, 0, 7) !== substr($actualDate, 0, 7))) {
+            sendResponse(422, 'Rentang tanggal harus berada dalam bulan yang sama dan sesudah Closing.', null);
+        }
+
+        [$scopeConditions, $scopeBindings] = $this->scopeConditions($scope, 'p');
+        $accountConditions = [...$scopeConditions, 'p.is_current = 1', 'p.created = :ph_detail_created', 'p.nomor_rekening = :ph_detail_account'];
+        $accountBindings = $scopeBindings + [
+            ':ph_detail_created' => $closingDate,
+            ':ph_detail_account' => $accountNumber,
+        ];
+        if ($assignedEmployeeId !== null) {
+            $accountConditions[] = 'EXISTS (
+                SELECT 1 FROM collection_ph_debtor_pic assigned_pic
+                WHERE assigned_pic.kode_kantor = p.kode_kantor
+                  AND assigned_pic.nomor_rekening = p.nomor_rekening
+                  AND assigned_pic.employee_id = :ph_detail_assigned_employee
+            )';
+            $accountBindings[':ph_detail_assigned_employee'] = $assignedEmployeeId;
+        }
+
+        try {
+            $accountQuery = $this->db->prepare(
+                'SELECT p.id, p.kode_kantor, p.nomor_rekening
+                 FROM collection_ph_unhandled p
+                 WHERE ' . implode(' AND ', $accountConditions) . '
+                 ORDER BY p.source_row ASC LIMIT 1'
+            );
+            $accountQuery->execute($accountBindings);
+            $account = $accountQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$account) {
+                sendResponse(404, 'Rekening PH tidak ditemukan pada cakupan akun ini.', null);
+            }
+
+            $rangeClosingDate = (new DateTimeImmutable($rangeStart))->modify('-1 day')->format('Y-m-d');
+            $amountCall = $this->ensureAmountCallCache(
+                $rangeClosingDate,
+                $actualDate,
+                [(string) $account['kode_kantor']],
+                true
+            );
+            $balanceActualDate = $rangeStartInput !== ''
+                ? (new DateTimeImmutable($actualDate))->modify('last day of this month')->format('Y-m-d')
+                : $actualDate;
+            $balanceAmountCall = $rangeStartInput === ''
+                ? $amountCall
+                : $this->ensureAmountCallCache(
+                    $closingDate,
+                    $balanceActualDate,
+                    [(string) $account['kode_kantor']],
+                    true
+                );
+
+            $amountCallJoin = $amountCall['ready']
+                ? ' LEFT JOIN collection_ph_amount_call_cache_items ac
+                      ON ac.cache_key = :ph_detail_amount_cache_key
+                     AND ac.kode_kantor = p.kode_kantor
+                     AND ac.no_rekening = p.nomor_rekening'
+                : '';
+            $balanceAmountCallJoin = $balanceAmountCall['ready']
+                ? ' LEFT JOIN collection_ph_amount_call_cache_items ac_balance
+                      ON ac_balance.cache_key = :ph_detail_balance_cache_key
+                     AND ac_balance.kode_kantor = p.kode_kantor
+                     AND ac_balance.no_rekening = p.nomor_rekening'
+                : '';
+            $amountCallSelect = $amountCall['ready']
+                ? 'COALESCE(ac.amount_call, 0.00) AS amount_call,
+                   ac.last_payment_date AS last_payment_date,
+                   ac.last_payment_amount AS last_payment_amount,'
+                : 'NULL AS amount_call, NULL AS last_payment_date, NULL AS last_payment_amount,';
+            $balanceAmountCallSelect = $balanceAmountCall['ready']
+                ? 'CASE WHEN p.saldo_hapus_buku IS NULL THEN NULL
+                        ELSE p.saldo_hapus_buku - COALESCE(ac_balance.amount_call, 0.00) END AS saldo_ph,'
+                : 'NULL AS saldo_ph,';
+            $promiseCodes = "'PTP', 'PET', 'PPK', 'LNS', 'RES'";
+            $visitStart = $rangeStart . ' 00:00:00';
+            $visitEnd = (new DateTimeImmutable($actualDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+            $promiseSubquery = 'SELECT vp.%s FROM collection_ph_visits vp
+                WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (' . $promiseCodes . ')
+                  AND vp.tanggal_janji IS NOT NULL
+                  AND vp.created_at >= %s AND vp.created_at < %s
+                ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1';
+            $detailQuery = $this->db->prepare(
+                'SELECT p.id, p.nomor_rekening, p.nomor_rekening_lama, p.nama_nasabah,
+                        p.kode_kantor, p.nama_kantor, p.alamat, p.desa, p.kecamatan,
+                        p.kabupaten_kota, p.created,
+                        :ph_detail_actual_date AS actual_date,
+                        p.plafond, p.saldo_hapus_buku,
+                        pic.employee_id AS pic_employee_id,
+                        pic.employee_name AS pic_employee_name,
+                        pic.employee_job_position AS pic_employee_job_position,
+                        ' . $amountCallSelect . $balanceAmountCallSelect . '
+                        COALESCE((SELECT GROUP_CONCAT(sa.nomor_rekening_tabungan ORDER BY sa.nomor_rekening_tabungan SEPARATOR \'|\')
+                            FROM collection_ph_savings_accounts sa WHERE sa.ph_account_id = p.id), \'\') AS rekening_tabungan_csv,
+                        (SELECT COUNT(*) FROM collection_ph_visits vc
+                            WHERE vc.ph_account_id = p.id AND vc.created_at >= :ph_detail_visit_start
+                                AND vc.created_at < :ph_detail_visit_end) AS visit_frequency,
+                        (' . sprintf($promiseSubquery, 'kode_tindakan', ':ph_detail_promise_code_start', ':ph_detail_promise_code_end') . ') AS last_promise_code,
+                        (' . sprintf($promiseSubquery, 'tanggal_janji', ':ph_detail_promise_date_start', ':ph_detail_promise_date_end') . ') AS last_promise_at,
+                        (' . sprintf($promiseSubquery, 'nominal_janji', ':ph_detail_promise_amount_start', ':ph_detail_promise_amount_end') . ') AS last_promise_amount,
+                        (SELECT action.status_kunjungan FROM collection_ph_visits lv
+                            LEFT JOIN collection_visit_action_catalog action ON action.kode_tindakan = lv.kode_tindakan
+                            WHERE lv.ph_account_id = p.id
+                            ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_status,
+                        (SELECT lv.kode_tindakan FROM collection_ph_visits lv
+                            WHERE lv.ph_account_id = p.id
+                            ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_code,
+                        (SELECT lv.created_at FROM collection_ph_visits lv
+                            WHERE lv.ph_account_id = p.id
+                            ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_at
+                 FROM collection_ph_unhandled p
+                 LEFT JOIN collection_ph_debtor_pic pic
+                    ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening'
+                    . $amountCallJoin . $balanceAmountCallJoin . '
+                 WHERE ' . implode(' AND ', $accountConditions) . '
+                 ORDER BY p.source_row ASC LIMIT 1'
+            );
+            $detailBindings = $accountBindings + [
+                ':ph_detail_actual_date' => $actualDate,
+                ':ph_detail_visit_start' => $visitStart,
+                ':ph_detail_visit_end' => $visitEnd,
+                ':ph_detail_promise_code_start' => $visitStart,
+                ':ph_detail_promise_code_end' => $visitEnd,
+                ':ph_detail_promise_date_start' => $visitStart,
+                ':ph_detail_promise_date_end' => $visitEnd,
+                ':ph_detail_promise_amount_start' => $visitStart,
+                ':ph_detail_promise_amount_end' => $visitEnd,
+            ];
+            if ($amountCall['ready']) $detailBindings[':ph_detail_amount_cache_key'] = $amountCall['cache_key'];
+            if ($balanceAmountCall['ready']) $detailBindings[':ph_detail_balance_cache_key'] = $balanceAmountCall['cache_key'];
+            $detailQuery->execute($detailBindings);
+            $row = $detailQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$row) {
+                sendResponse(404, 'Rekening PH tidak ditemukan pada cakupan akun ini.', null);
+            }
+
+            sendResponse(200, 'Detail rekening PH berhasil dimuat.', $this->mapPhDebtor($row));
+        } catch (Throwable $error) {
+            error_log('Collection PH debtor detail failed: ' . $error->getMessage());
+            sendResponse(500, 'Detail rekening PH gagal dimuat.', null);
+        }
     }
 
     public function list(array $query, array $scope, ?string $assignedEmployeeId = null): void
@@ -2159,7 +2389,8 @@ class CollectionPhController
             $amountCallCache = $this->ensureAmountCallCache(
                 $closingDate,
                 $actualDate,
-                [(string) $account['kode_kantor']]
+                [(string) $account['kode_kantor']],
+                true
             );
             if (!$amountCallCache['ready'] || !empty($amountCallCache['stale'])) {
                 sendResponse(503, 'Saldo PH setelah pembayaran belum dapat diverifikasi.', null);
@@ -2629,7 +2860,12 @@ class CollectionPhController
      *
      * @return array{cache_key:string,ready:bool,stale:bool,error:?string}
      */
-    private function ensureAmountCallCache(string $closingDate, string $actualDate, array $officeCodes): array
+    private function ensureAmountCallCache(
+        string $closingDate,
+        string $actualDate,
+        array $officeCodes,
+        bool $allowFreshSuperset = false
+    ): array
     {
         $officeCodes = array_values(array_unique(array_filter(array_map(
             static fn($code): string => trim((string) $code),
@@ -2665,6 +2901,37 @@ class CollectionPhController
             && (time() - (strtotime($fetchedAt) ?: 0)) < $ttl;
         if ($isFresh) {
             return ['cache_key' => $cacheKey, 'ready' => true, 'stale' => false, 'error' => null];
+        }
+
+        if ($allowFreshSuperset && $ttl > 0) {
+            try {
+                $coveringSets = $this->db->prepare(
+                    'SELECT cache_key, kode_kantor_json, fetched_at
+                     FROM collection_ph_amount_call_cache_sets
+                     WHERE closing_date = :cover_closing_date AND actual_date = :cover_actual_date
+                     ORDER BY fetched_at DESC LIMIT 50'
+                );
+                $coveringSets->execute([
+                    ':cover_closing_date' => $closingDate,
+                    ':cover_actual_date' => $actualDate,
+                ]);
+                foreach ($coveringSets->fetchAll(PDO::FETCH_ASSOC) as $coveringSet) {
+                    $coverFetchedAt = strtotime((string) ($coveringSet['fetched_at'] ?? '')) ?: 0;
+                    if ($coverFetchedAt === 0 || (time() - $coverFetchedAt) >= $ttl) continue;
+                    $coverOfficeCodes = json_decode((string) ($coveringSet['kode_kantor_json'] ?? ''), true);
+                    if (!is_array($coverOfficeCodes)) continue;
+                    $coverOfficeCodes = array_map('strval', $coverOfficeCodes);
+                    if (array_diff($officeCodes, $coverOfficeCodes) !== []) continue;
+                    return [
+                        'cache_key' => (string) $coveringSet['cache_key'],
+                        'ready' => true,
+                        'stale' => false,
+                        'error' => null,
+                    ];
+                }
+            } catch (Throwable $error) {
+                error_log('Collection PH covering Amount Call cache lookup failed: ' . $error->getMessage());
+            }
         }
 
         try {

@@ -109,7 +109,18 @@ export type PhPicAssignmentResponse = {
   mapped_accounts: number
 }
 
-type ApiEnvelope = { status: number; message?: string; data?: PhListResponse | null }
+type PhDebtorApiEnvelope = { status: number; message?: string; data?: PhDebtor | null }
+
+const phDebtorCache = new Map<string, { savedAt: number; debtor: PhDebtor | null }>()
+const phDebtorCacheTtlMs = 20_000
+
+function rememberPhDebtor(cacheKey: string, debtor: PhDebtor | null) {
+  if (!phDebtorCache.has(cacheKey) && phDebtorCache.size >= 100) {
+    const oldestKey = phDebtorCache.keys().next().value
+    if (oldestKey !== undefined) phDebtorCache.delete(oldestKey)
+  }
+  phDebtorCache.set(cacheKey, { savedAt: Date.now(), debtor })
+}
 
 export class PhApiError extends Error {
   readonly status?: number
@@ -121,7 +132,7 @@ export class PhApiError extends Error {
   }
 }
 
-export type PhDebtorLoadOptions = { created?: string; actualDate?: string; rangeStart?: string; assignedOnly?: boolean }
+export type PhDebtorLoadOptions = { created?: string; actualDate?: string; rangeStart?: string; assignedOnly?: boolean; accessScopeKey?: string }
 
 export async function loadPhDebtor(
   account: string,
@@ -129,51 +140,56 @@ export async function loadPhDebtor(
   signal?: AbortSignal,
   options: PhDebtorLoadOptions = {},
 ): Promise<PhDebtor | null> {
-  let page = 1
-  let totalPages = 1
+  const params = new URLSearchParams({
+    action: options.assignedOnly ? 'collection_ph_my_account_detail' : 'collection_ph_detail',
+    account,
+  })
+  if (options.created) params.set('created', options.created)
+  if (options.actualDate) params.set('actual_date', options.actualDate)
+  if (options.rangeStart) params.set('range_start', options.rangeStart)
+  const cacheKey = JSON.stringify([basePath, account, options.created || '', options.actualDate || '', options.rangeStart || '', Boolean(options.assignedOnly), options.accessScopeKey || ''])
+  const cached = phDebtorCache.get(cacheKey)
+  if (cached && Date.now() - cached.savedAt < phDebtorCacheTtlMs) return cached.debtor
+  if (cached) phDebtorCache.delete(cacheKey)
 
-  do {
-    const params = new URLSearchParams({
-      action: options.assignedOnly ? 'collection_ph_my_accounts' : 'collection_ph_list',
-      q: account,
-      page: String(page),
-      per_page: '100',
+  let response: Response
+  try {
+    response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+      signal,
     })
-    if (options.created) params.set('created', options.created)
-    if (options.actualDate) params.set('actual_date', options.actualDate)
-    if (options.rangeStart) params.set('range_start', options.rangeStart)
-    let response: Response
-    try {
-      response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
-        method: 'GET',
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-        signal,
-      })
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') throw error
-      throw new PhApiError('Data rekening PH gagal dimuat. Periksa koneksi lalu coba lagi.')
-    }
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new PhApiError('Data rekening PH gagal dimuat. Periksa koneksi lalu coba lagi.')
+  }
 
-    let payload: ApiEnvelope
-    try {
-      payload = await response.json() as ApiEnvelope
-    } catch {
-      throw new PhApiError('Respons server tidak dapat dibaca.', response.status)
-    }
+  let payload: PhDebtorApiEnvelope
+  try {
+    payload = await response.json() as PhDebtorApiEnvelope
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new PhApiError('Respons server tidak dapat dibaca.', response.status)
+  }
 
-    if (!response.ok || payload.status !== 200 || !payload.data) {
-      throw new PhApiError(payload.message || 'Data rekening PH gagal dimuat.', response.status)
-    }
+  if (response.status === 404 && payload.status === 404) {
+    if (!signal?.aborted) rememberPhDebtor(cacheKey, null)
+    return null
+  }
+  if (!response.ok || payload.status !== 200) {
+    throw new PhApiError(payload.message || 'Data rekening PH gagal dimuat.', response.status)
+  }
+  if (!payload.data) throw new PhApiError('Detail rekening PH tidak tersedia.', response.status)
 
-    const exactMatch = payload.data.items.find((item) => item.nomor_rekening === account)
-    if (exactMatch) return exactMatch
+  if (!signal?.aborted) {
+    rememberPhDebtor(cacheKey, payload.data)
+  }
+  return payload.data
+}
 
-    totalPages = payload.data.pagination.total_pages
-    page += 1
-  } while (page <= totalPages)
-
-  return null
+export function clearPhDebtorCache() {
+  phDebtorCache.clear()
 }
 
 export function formatPhCurrency(value: string | null) {

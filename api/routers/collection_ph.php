@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 $collectionPhActions = [
     'collection_ph_list',
+    'collection_ph_detail',
     'collection_ph_my_accounts',
+    'collection_ph_my_account_detail',
     'collection_ph_my_visit_action_catalog',
     'collection_ph_my_visit_history',
     'collection_ph_my_visit_detail',
@@ -38,7 +40,7 @@ if (!$phDataEnabled) {
 }
 
 $allowedMethods = match ($action) {
-    'collection_ph_list', 'collection_ph_my_accounts', 'collection_ph_my_visit_action_catalog', 'collection_ph_my_visit_history',
+    'collection_ph_list', 'collection_ph_detail', 'collection_ph_my_accounts', 'collection_ph_my_account_detail', 'collection_ph_my_visit_action_catalog', 'collection_ph_my_visit_history',
     'collection_ph_my_visit_detail', 'collection_ph_my_visit_photo', 'collection_visit_action_catalog', 'collection_ph_visit_list', 'collection_ph_visit_history',
     'collection_ph_visit_detail', 'collection_ph_visit_photo', 'collection_ph_pic_employees',
     'collection_ph_mapping_progress', 'collection_ph_mapping_accounts', 'collection_ph_pic_export', 'collection_ph_promise_notifications' => ['GET'],
@@ -63,6 +65,7 @@ $access = visitinRbacMenuAccess(
 
 $accountHandleActions = [
     'collection_ph_my_accounts',
+    'collection_ph_my_account_detail',
     'collection_ph_my_visit_action_catalog',
     'collection_ph_my_visit_history',
     'collection_ph_my_visit_detail',
@@ -132,8 +135,14 @@ switch ($action) {
     case 'collection_ph_list':
         $controller->list($_GET, $scope);
         break;
+    case 'collection_ph_detail':
+        $controller->debtorDetail($_GET, $scope);
+        break;
     case 'collection_ph_my_accounts':
         $controller->myAccounts($_GET, $scope, $actor);
+        break;
+    case 'collection_ph_my_account_detail':
+        $controller->debtorDetail($_GET, $scope, $accountHandleEmployeeId);
         break;
     case 'collection_ph_my_visit_action_catalog':
         $controller->actionCatalog($accountHandleEmployeeId);

@@ -37,7 +37,7 @@ import { Select, SelectContent as SelectContentBase, SelectGroup, SelectItem, Se
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { appContext } from '@/lib/app-context'
-import { formatPhCurrency, formatPhDate, isPhBalanceSettled, loadPhDebtor, phVisitBlockedReason, PhApiError, type PhDebtor } from '@/lib/collection-ph-api'
+import { clearPhDebtorCache, formatPhCurrency, formatPhDate, isPhBalanceSettled, loadPhDebtor, phVisitBlockedReason, PhApiError, type PhDebtor } from '@/lib/collection-ph-api'
 import { createPhVisit, loadPhVisit, loadPhVisitActionCatalog, loadPhVisitHistory, loadPhVisits, phVisitPhotoUrl, PhVisitApiError, type PhVisit, type PhVisitAction, type PhVisitHistoryResponse, type PhVisitListResponse } from '@/lib/collection-ph-visit-api'
 import { compressPhotoToWebp, maxVisitSourcePhotoBytes } from '@/lib/visit-photo'
 
@@ -223,7 +223,18 @@ function usePhDebtor(account: string, assignedOnly = false) {
     setState('loading')
     setDebtor(null)
     setErrorMessage('')
-    loadPhDebtor(account, basePath, controller.signal, { created: created || undefined, actualDate: actualDate || undefined, rangeStart: rangeStart || undefined, assignedOnly })
+    loadPhDebtor(account, basePath, controller.signal, {
+      created: created || undefined,
+      actualDate: actualDate || undefined,
+      rangeStart: rangeStart || undefined,
+      assignedOnly,
+      accessScopeKey: JSON.stringify([
+        appContext?.user?.employeeId || '',
+        appContext?.user?.officeCode || '',
+        appContext?.user?.role || '',
+        appContext?.user?.permissions || [],
+      ]),
+    })
       .then((result) => {
         setDebtor(result)
         setState(result ? 'ready' : 'not-found')
@@ -810,6 +821,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
       ...(coordinates ? { latitude: coordinates.latitude, longitude: coordinates.longitude } : {}),
       ...(photoData ? { foto_base64: photoData, foto_mime_type: photoMimeType } : {}),
     }, assignedOnly)
+      clearPhDebtorCache()
       toast.success('Kunjungan tersimpan', { description: 'Catatan kini tersedia di riwayat sesuai cakupan akses.' })
       navigate(visitPath(visit, rangeQuery, assignedOnly))
     } catch (error) {

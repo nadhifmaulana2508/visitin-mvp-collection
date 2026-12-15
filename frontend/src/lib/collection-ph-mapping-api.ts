@@ -14,8 +14,19 @@ export type PhMappingProgressItem = {
   total_saldo_ph: string | null
 }
 
+export type PhMappingOfficeItem = {
+  kode_kantor: string
+  nama_kantor: string
+  employee_count: number
+  total_saldo_ph: string | null
+  total_amount_call: string | null
+  visit_count: number
+}
+
 export type PhMappingProgressResponse = {
   items: PhMappingProgressItem[]
+  office_items: PhMappingOfficeItem[]
+  unmapped_office_count: number
   summary: {
     employee_count: number
     total_assigned_accounts: number

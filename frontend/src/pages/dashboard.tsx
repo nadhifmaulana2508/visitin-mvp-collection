@@ -10,6 +10,7 @@ import { loadCollectionSegment, type CollectionSegment, type CollectionSegmentLi
 import { loadPhList, type PhListResponse } from '@/lib/collection-ph-api'
 import { loadPhVisits, type PhVisitListResponse } from '@/lib/collection-ph-visit-api'
 import { loadCreditVisits, type CreditVisitListResponse } from '@/lib/collection-credit-visit-api'
+import { CollectionFiltersPopover } from '@/components/collection-office-filter'
 import { DashboardDateRangeControls, closingDateForRange, defaultDashboardDateRange, type DashboardDateRange } from '@/components/dashboard-date-range'
 
 type SourceResult<T> = { data: T | null; error: string | null }
@@ -223,7 +224,8 @@ export function DashboardPage() {
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
-  const [dateRange, setDateRange] = useState<DashboardDateRange>(defaultDashboardDateRange)
+  const [defaultDateRange] = useState<DashboardDateRange>(defaultDashboardDateRange)
+  const [dateRange, setDateRange] = useState<DashboardDateRange>(defaultDateRange)
   const [officeFilters, setOfficeFilters] = useState({ korwil: 'all', office: 'all', picEmployee: 'all' })
   const rangeStart = dateRange.start
   const actualDate = dateRange.end
@@ -366,30 +368,62 @@ export function DashboardPage() {
   const dashboardOffices = snapshot?.ph.data?.offices || []
   const dashboardKorwils = snapshot?.ph.data?.korwils || []
   const dashboardEmployees = snapshot?.ph.data?.pic_employees || []
-  const visibleOffices = officeFilters.korwil === 'all'
-    ? dashboardOffices
-    : dashboardOffices.filter((office) => office.korwil === officeFilters.korwil)
+  const dateRangeFilterActive = dateRange.start !== defaultDateRange.start || dateRange.end !== defaultDateRange.end
 
   return (
     <div className="page-stack">
       <div className="dashboard-filter-toolbar">
-        <DashboardDateRangeControls range={dateRange} closingDate={closingDate} onChange={setDateRange} />
-        <DashboardFilterSelect label="Korwil" value={officeFilters.korwil} onChange={(value) => setOfficeFilters({ korwil: value, office: 'all', picEmployee: 'all' })}>
-          <option value="all">Semua Korwil</option>
-          {dashboardKorwils.map((korwil) => <option value={korwil.key} key={korwil.key}>{korwil.label}</option>)}
-        </DashboardFilterSelect>
-        <DashboardFilterSelect label="Kantor cabang" value={officeFilters.office} onChange={(value) => setOfficeFilters((current) => ({ ...current, office: value, picEmployee: 'all' }))}>
-          <option value="all">Semua cabang</option>
-          {visibleOffices.map((office) => <option value={office.kode_kantor} key={office.kode_kantor}>{office.kode_kantor} · {office.nama_kantor}</option>)}
-        </DashboardFilterSelect>
-        <DashboardFilterSelect label="Petugas PIC" value={officeFilters.picEmployee} onChange={(value) => setOfficeFilters((current) => ({ ...current, picEmployee: value }))}>
-          <option value="all">Semua petugas</option>
-          {dashboardEmployees.map((employee) => <option value={employee.employee_id} key={employee.employee_id}>{employee.employee_name} · {employee.assigned_count}</option>)}
-        </DashboardFilterSelect>
+        <h1 className="dashboard-page-title">Dashboard</h1>
+        <CollectionFiltersPopover
+          offices={dashboardOffices}
+          korwils={dashboardKorwils}
+          korwilValue={officeFilters.korwil}
+          officeValue={officeFilters.office}
+          panelClassName="dashboard-filter-panel"
+          additionalActiveCount={Number(officeFilters.picEmployee !== 'all') + Number(dateRangeFilterActive)}
+          onKorwilChange={(korwil) => setOfficeFilters((current) => ({ ...current, korwil, office: 'all', picEmployee: 'all' }))}
+          onOfficeChange={(office) => setOfficeFilters((current) => ({ ...current, office, picEmployee: 'all' }))}
+          onResetAdditional={() => {
+            setOfficeFilters((current) => ({ ...current, picEmployee: 'all' }))
+            setDateRange(defaultDateRange)
+          }}
+        >
+          <div className="collection-filter-extra-grid">
+            <div className="collection-filter-full-width">
+              <DashboardDateRangeControls range={dateRange} closingDate={closingDate} onChange={setDateRange} />
+            </div>
+            <label className="dashboard-filter-field collection-filter-full-width">
+              <span>Petugas PIC</span>
+              <select value={officeFilters.picEmployee} onChange={(event) => setOfficeFilters((current) => ({ ...current, picEmployee: event.target.value }))}>
+                <option value="all">Semua petugas</option>
+                {dashboardEmployees.map((employee) => <option value={employee.employee_id} key={employee.employee_id}>{employee.employee_name} · {employee.assigned_count}</option>)}
+              </select>
+            </label>
+          </div>
+        </CollectionFiltersPopover>
       </div>
       <div className="dashboard-stats">
-        <StatCard label="Rekening PH dalam cakupan" value={accountsPending ? '…' : countText(totalAccounts)} detail={accountsPending ? 'Memuat daftar rekening' : 'Sesuai hak akses akun'} icon={<WalletCards size={18} />} tone="blue" />
-        <StatCard label="Saldo PH" value={phBalancePending ? '…' : moneyText(phBalance)} detail={!canLoadPh ? 'Tidak ada akses Hapus Buku' : phBalancePending ? 'Memuat saldo PH' : snapshot?.ph.data?.balance_amount_call?.available ? 'Closing dikurangi pembayaran 1–akhir bulan' : snapshot?.ph.error || snapshot?.ph.data?.balance_amount_call?.message || 'Amount Call belum tersedia'} icon={<Clock3 size={18} />} tone="violet" />
+        <Card className="stat-card dashboard-portfolio-stat">
+          <CardContent className="dashboard-portfolio-content">
+            <div className="dashboard-portfolio-metric">
+              <div className="stat-icon tone-blue"><WalletCards size={17} /></div>
+              <div className="dashboard-portfolio-copy">
+                <span className="stat-label">Rekening PH dalam cakupan</span>
+                <strong className="dashboard-portfolio-value">{accountsPending ? '…' : countText(totalAccounts)}</strong>
+                <span className="dashboard-portfolio-detail">{accountsPending ? 'Memuat daftar rekening' : 'Sesuai hak akses akun'}</span>
+              </div>
+            </div>
+            <div className="dashboard-portfolio-divider" />
+            <div className="dashboard-portfolio-metric">
+              <div className="stat-icon tone-violet"><Clock3 size={17} /></div>
+              <div className="dashboard-portfolio-copy">
+                <span className="stat-label">Saldo PH</span>
+                <strong className="dashboard-portfolio-value">{phBalancePending ? '…' : moneyText(phBalance)}</strong>
+                <span className="dashboard-portfolio-detail">{!canLoadPh ? 'Tidak ada akses Hapus Buku' : phBalancePending ? 'Memuat saldo PH' : snapshot?.ph.data?.balance_amount_call?.available ? 'Closing dikurangi pembayaran 1–akhir bulan' : snapshot?.ph.error || snapshot?.ph.data?.balance_amount_call?.message || 'Amount Call belum tersedia'}</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
         <StatCard label="Amount Collect" value={phAmountCallAvailable ? moneyText(phAmountCall) : loading ? '…' : '—'} detail={`${formatDate(rangeStart)}–${formatDate(actualDate)}`} icon={<HandCoins size={18} />} tone="green" />
         <StatCard label="Kunjungan PH pada rentang" value={visitsPending ? '…' : countText(totalVisits)} detail={visitSources.length === 0 ? 'Tidak ada akses aktivitas' : `${formatDate(rangeStart)}–${formatDate(actualDate)} WIB`} icon={<Check size={18} />} tone="green" />
         <StatCard label="Estimasi reward" value={phAmountCallAvailable ? moneyText(phEstimatedReward) : loading ? '…' : '—'} detail="Dihitung dari Amount Collect rentang" icon={<CircleDot size={18} />} tone="amber" />
@@ -489,13 +523,4 @@ export function DashboardPage() {
 
 function StatCard({ label, value, detail, icon, tone }: { label: string; value: string; detail: string; icon: ReactNode; tone: string }) {
   return <Card className="stat-card"><CardContent className="stat-card-content"><div className={`stat-icon tone-${tone}`}>{icon}</div><span className="stat-label">{label}</span><strong className="stat-value">{value}</strong><span className="stat-detail">{detail}</span></CardContent></Card>
-}
-
-function DashboardFilterSelect({ label, value, onChange, children }: {
-  label: string
-  value: string
-  onChange: (value: string) => void
-  children: ReactNode
-}) {
-  return <label className="dashboard-filter-field"><span>{label}</span><select value={value} onChange={(event) => onChange(event.target.value)}>{children}</select></label>
 }
