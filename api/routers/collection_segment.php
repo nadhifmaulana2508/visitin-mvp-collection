@@ -16,7 +16,8 @@ $menuAccess = visitinRbacMenuAccess(
     Database::getVisitin(),
     (string) ($actor['job_position'] ?? ''),
     (string) ($actor['unit_kerja'] ?? ''),
-    (string) ($actor['employee_id'] ?? $actor['id_peg'] ?? '')
+    (string) ($actor['employee_id'] ?? $actor['id_peg'] ?? ''),
+    $actor
 );
 $segment = strtoupper(trim((string) ($_GET['segment'] ?? '')));
 $requiredAccess = match ($segment) {

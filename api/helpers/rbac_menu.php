@@ -445,15 +445,37 @@ function visitinRbacReadUserAccess(PDO $pdo, string $employeeId): ?array
     return $access;
 }
 
+function visitinRbacAllBranchScopeUnit(): string
+{
+    return '__visitin_all_branches__';
+}
+
+function visitinRbacIsBranchOfficeProfile(array $profile): bool
+{
+    $officeCode = trim((string)($profile['kode_kantor'] ?? $profile['kode'] ?? $profile['office_code'] ?? ''));
+    if ($officeCode === '' || $officeCode === '000') {
+        return false;
+    }
+
+    $branchName = function_exists('mb_strtolower')
+        ? mb_strtolower(trim((string)($profile['branch_name'] ?? $profile['branch'] ?? '')), 'UTF-8')
+        : strtolower(trim((string)($profile['branch_name'] ?? $profile['branch'] ?? '')));
+    return !str_contains($branchName, 'wilayah');
+}
+
 function visitinRbacMenuAccess(PDO $pdo, string $jobPosition, string $unitKerja = '', string $employeeId = '', array $profile = []): array
 {
     visitinRbacEnsureSchema($pdo);
     $jobPosition = trim($jobPosition);
-    $access = visitinRbacDefaultAccess($jobPosition, $profile + ['unit_kerja' => $unitKerja]);
+    $profile += ['unit_kerja' => $unitKerja];
+    $access = visitinRbacDefaultAccess($jobPosition, $profile);
 
     // Prioritas: override pegawai > jabatan > divisi > default berdasarkan jabatan.
     if (trim($unitKerja) !== '') {
         $access = array_merge($access, visitinRbacReadScopeAccess($pdo, $unitKerja, '') ?? []);
+    }
+    if (visitinRbacIsBranchOfficeProfile($profile)) {
+        $access = array_merge($access, visitinRbacReadScopeAccess($pdo, visitinRbacAllBranchScopeUnit(), '') ?? []);
     }
     if ($jobPosition !== '') {
         $access = array_merge($access, visitinRbacReadScopeAccess($pdo, '', $jobPosition) ?? []);

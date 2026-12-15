@@ -93,6 +93,7 @@ class RbacController
             $stmt = $simpeg->prepare("SELECT
                     j.id_peg AS employee_id,
                     COALESCE(p.nama, '') AS full_name,
+                    COALESCE(k.kode_cabang, '') AS kode_kantor,
                     COALESCE(mj.nama_jabatan, '') AS job_position,
                     COALESCE(mj.group_jabatan, '') AS group_jabatan,
                     COALESCE(mj.nama_unit_kerja, '') AS unit_kerja,
@@ -176,8 +177,17 @@ class RbacController
             WHERE jp.unit_kerja <> '' AND jp.job_position = '' AND jp.group_jabatan = ''
               AND jp.kode_kantor = '*' AND m.feature_key LIKE 'visitin:%'
             ORDER BY jp.unit_kerja")->fetchAll(PDO::FETCH_COLUMN);
-        $divisions = array_values(array_unique(array_filter(array_map('trim', array_merge($divisions, $savedDivisions)))));
-        usort($divisions, static fn(string $left, string $right): int => strnatcasecmp($left, $right));
+        $divisions = array_values(array_unique(array_filter(array_map('trim', array_merge(
+            $divisions,
+            $savedDivisions,
+            [visitinRbacAllBranchScopeUnit()]
+        )))));
+        $allBranchScopeUnit = visitinRbacAllBranchScopeUnit();
+        usort($divisions, static function (string $left, string $right) use ($allBranchScopeUnit): int {
+            if ($left === $allBranchScopeUnit) return 1;
+            if ($right === $allBranchScopeUnit) return -1;
+            return strnatcasecmp($left, $right);
+        });
 
         $usersById = [];
         foreach ($users as $user) {
@@ -191,6 +201,7 @@ class RbacController
             $usersById[$actorId] = [
                 'employee_id' => $actorId,
                 'full_name' => (string)($this->actor['full_name'] ?? ''),
+                'kode_kantor' => (string)($this->actor['kode_kantor'] ?? $this->actor['kode'] ?? ''),
                 'job_position' => (string)($this->actor['job_position'] ?? ''),
                 'group_jabatan' => (string)($this->actor['group_jabatan'] ?? ''),
                 'unit_kerja' => (string)($this->actor['unit_kerja'] ?? ''),
@@ -235,7 +246,8 @@ class RbacController
                 $this->pdo,
                 (string)($employee['job_position'] ?? ''),
                 (string)($employee['unit_kerja'] ?? ''),
-                $employeeId
+                $employeeId,
+                $employee
             );
             $userOverride = visitinRbacReadUserAccess($this->pdo, $employeeId);
             $source = $userOverride === null ? 'effective' : 'override';

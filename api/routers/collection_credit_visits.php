@@ -22,7 +22,8 @@ $menuAccess = visitinRbacMenuAccess(
     Database::getVisitin(),
     (string) ($actor['job_position'] ?? ''),
     (string) ($actor['unit_kerja'] ?? ''),
-    (string) ($actor['employee_id'] ?? $actor['id_peg'] ?? '')
+    (string) ($actor['employee_id'] ?? $actor['id_peg'] ?? ''),
+    $actor
 );
 $canAccessCreditCollection = !empty($menuAccess['can_access_be'])
     || !empty($menuAccess['can_access_fe'])

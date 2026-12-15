@@ -29,7 +29,7 @@ type RequestAction = 'save' | 'reset' | null
 const scopeNotes: Record<ScopeMode, string> = {
   user: 'Akses pegawai menampilkan aturan efektif. Simpan untuk membuat override; reset mengembalikan akses ke jabatan dan divisi. Jika beberapa pegawai dipilih, akses pegawai pertama menjadi acuan untuk semua.',
   role: 'Akses jabatan berlaku untuk seluruh pegawai dengan jabatan yang sama. Pengaturan pegawai dapat menimpanya.',
-  division: 'Akses divisi menjadi lapisan dasar dan dapat ditimpa oleh pengaturan jabatan atau pegawai.',
+  division: 'Akses divisi menjadi lapisan dasar dan dapat ditimpa oleh pengaturan jabatan atau pegawai. Kantor Cabang · Semua Cabang berlaku untuk seluruh kantor cabang.',
 }
 
 const sourceLabels: Record<string, string> = {
@@ -42,6 +42,12 @@ const sourceLabels: Record<string, string> = {
 }
 
 const phMappingFeature = 'visitin:page:ph_mapping_progress'
+
+const allBranchScopeUnit = '__visitin_all_branches__'
+
+function divisionLabel(value: string) {
+  return value === allBranchScopeUnit ? 'Kantor Cabang · Semua Cabang' : value
+}
 
 function sourceLabel(source: string) {
   return sourceLabels[source] || 'Akses tersimpan'
@@ -100,7 +106,7 @@ export function RbacAdminPage() {
   }, [jobs, jobSearch])
   const visibleDivisions = useMemo(() => {
     const needle = divisionSearch.trim().toLocaleLowerCase('id')
-    return divisions.filter((item) => item.toLocaleLowerCase('id').includes(needle))
+    return divisions.filter((item) => divisionLabel(item).toLocaleLowerCase('id').includes(needle))
   }, [divisions, divisionSearch])
   const visibleUsers = useMemo(() => {
     const needle = userSearch.trim().toLocaleLowerCase('id')
@@ -200,7 +206,8 @@ export function RbacAdminPage() {
 
   function updateDivisionSearch(value: string) {
     setDivisionSearch(value)
-    const nextDivisions = divisions.filter((item) => item.toLocaleLowerCase('id').includes(value.trim().toLocaleLowerCase('id')))
+    const needle = value.trim().toLocaleLowerCase('id')
+    const nextDivisions = divisions.filter((item) => divisionLabel(item).toLocaleLowerCase('id').includes(needle))
     if (division && !nextDivisions.includes(division)) setDivision(nextDivisions[0] || '')
   }
 
@@ -265,7 +272,11 @@ export function RbacAdminPage() {
       await saveRbacMatrix(basePath, payload)
       setDirty(false)
       setMatrixRevision((current) => current + 1)
-      toast.success(mode === 'user' ? 'Override pegawai tersimpan' : mode === 'division' ? 'Akses divisi tersimpan' : 'Akses jabatan tersimpan')
+      toast.success(mode === 'user'
+        ? 'Override pegawai tersimpan'
+        : mode === 'division'
+          ? division === allBranchScopeUnit ? 'Akses seluruh kantor cabang tersimpan' : 'Akses divisi tersimpan'
+          : 'Akses jabatan tersimpan')
     } catch (error) {
       setStatusText(errorMessage(error))
       toast.error('Akses gagal disimpan', { description: errorMessage(error) })
@@ -348,12 +359,12 @@ export function RbacAdminPage() {
               </div>}
 
               {mode === 'division' && <div className="grid gap-2">
-                <Label htmlFor="rbac-division-search">Cari divisi</Label>
+                <Label htmlFor="rbac-division-search">Cari divisi / kantor</Label>
                 <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-                  <div className="relative"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="rbac-division-search" value={divisionSearch} onChange={(event) => updateDivisionSearch(event.target.value)} placeholder="Cari divisi..." className="pl-8" /></div>
+                  <div className="relative"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="rbac-division-search" value={divisionSearch} onChange={(event) => updateDivisionSearch(event.target.value)} placeholder="Cari divisi atau kantor cabang..." className="pl-8" /></div>
                   <Select value={division} onValueChange={setDivision} disabled={!visibleDivisions.length}>
-                    <SelectTrigger aria-label="Pilih divisi"><SelectValue placeholder="Pilih divisi" /></SelectTrigger>
-                    <SelectContent>{visibleDivisions.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
+                    <SelectTrigger aria-label="Pilih divisi atau kantor"><SelectValue placeholder="Pilih divisi atau kantor" /></SelectTrigger>
+                    <SelectContent>{visibleDivisions.map((item) => <SelectItem key={item} value={item}>{divisionLabel(item)}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
               </div>}
