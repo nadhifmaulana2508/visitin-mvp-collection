@@ -251,7 +251,7 @@ export function CollectionCreditVisitDetailPage() {
         <Card className="panel-card"><CardHeader className="panel-heading"><div><CardTitle>Lokasi dan foto</CardTitle><CardDescription>Lokasi dan lampiran hasil kunjungan.</CardDescription></div><MapPin size={17} className="panel-icon" /></CardHeader><CardContent>
           {visit.latitude !== null && visit.longitude !== null ? <div className="ph-visit-coordinate"><MapPin size={15} /><span>{visit.latitude}, {visit.longitude}</span></div> : <div className="ph-visit-placeholder"><MapPin size={16} /><span>Koordinat tidak dicatat.</span></div>}
           {visit.geo_address && <p className="credit-visit-address">{visit.geo_address}</p>}
-          {visit.has_photo && visit.photo_path ? <img className="ph-visit-photo-image" src={`${basePath}/api/?${new URLSearchParams({ action: 'file_upload', path: visit.photo_path }).toString()}`} alt={`Foto kunjungan ${visit.account}`} loading="lazy" /> : <div className="ph-visit-placeholder"><span>Foto tidak dilampirkan.</span></div>}
+{visit.has_photo && visit.photo_path ? <img className="ph-visit-photo-image" src={`${basePath}/api/index.php?${new URLSearchParams({ action: 'file_upload', path: visit.photo_path }).toString()}`} alt={`Foto kunjungan ${visit.account}`} loading="lazy" /> : <div className="ph-visit-placeholder"><span>Foto tidak dilampirkan.</span></div>}
         </CardContent></Card>
         <Card className="panel-card ph-visit-debtor-card"><CardContent><div><span>Rekening terkait</span><strong>{visit.debtor_name || 'Nama tidak tersedia'}</strong><small>{visit.account} · Kantor {visit.branch_code || '—'} {visit.branch_name || ''}</small><small>{visit.address || 'Alamat belum tersedia'}</small></div></CardContent></Card>
       </div>

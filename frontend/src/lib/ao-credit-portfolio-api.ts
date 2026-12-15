@@ -57,7 +57,7 @@ export async function loadAoCreditPortfolio(
   params.set('action', 'ao_credit_portfolio_list')
   let response: Response
   try {
-    response = await fetch(`${basePath}/api/?${params.toString()}`, {
+    response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
       method: 'GET',
       credentials: 'include',
       headers: { Accept: 'application/json' },

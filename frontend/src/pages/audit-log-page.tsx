@@ -105,7 +105,7 @@ export function AuditLogPage() {
     setState('loading')
     setErrorMessage('')
 
-    fetch(`${basePath}/api/?${params.toString()}`, {
+    fetch(`${basePath}/api/index.php?${params.toString()}`, {
       credentials: 'include',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
