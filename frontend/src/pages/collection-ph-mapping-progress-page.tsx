@@ -41,11 +41,12 @@ function OfficeRecapTable({ items }: { items: PhMappingOfficeItem[] }) {
   return <>
     <div className="ph-visit-table-wrap ph-mapping-table-wrap">
       <table className="ph-visit-table ph-mapping-office-table">
-        <thead><tr><th>Kode</th><th>Nama kantor</th><th>Pegawai</th><th>Saldo update</th><th>Amount Collect</th><th>Kunjungan</th></tr></thead>
+        <thead><tr><th>Kode</th><th>Nama kantor</th><th>Pegawai</th><th>Nominatif PH (mapping / total)</th><th>Saldo update</th><th>Amount Collect</th><th>Kunjungan</th></tr></thead>
         <tbody>{items.map((item) => <tr key={item.kode_kantor}>
           <td>{item.kode_kantor}</td>
           <td><strong>{item.nama_kantor || `Kantor ${item.kode_kantor}`}</strong></td>
           <td>{countFormatter.format(item.employee_count)}</td>
+          <td><strong>{countFormatter.format(item.mapped_account_count)} / {countFormatter.format(item.nominative_count)}</strong></td>
           <td><strong>{formatPhCurrency(item.total_saldo_ph)}</strong></td>
           <td><strong>{formatPhCurrency(item.total_amount_call)}</strong></td>
           <td>{countFormatter.format(item.visit_count)}</td>
@@ -57,6 +58,7 @@ function OfficeRecapTable({ items }: { items: PhMappingOfficeItem[] }) {
         <div><strong>{item.nama_kantor || `Kantor ${item.kode_kantor}`}</strong><span>Kode {item.kode_kantor}</span></div>
         <Badge variant="secondary">{countFormatter.format(item.employee_count)} pegawai</Badge>
         <div className="ph-visit-mobile-values">
+          <span>Nominatif PH (mapping / total)<strong>{countFormatter.format(item.mapped_account_count)} / {countFormatter.format(item.nominative_count)}</strong></span>
           <span>Saldo update<strong>{formatPhCurrency(item.total_saldo_ph)}</strong></span>
           <span>Amount Collect<strong>{formatPhCurrency(item.total_amount_call)}</strong></span>
           <span>Kunjungan<strong>{countFormatter.format(item.visit_count)}</strong></span>
@@ -84,6 +86,7 @@ export function CollectionPhMappingProgressPage() {
   const [office, setOffice] = useState(snapshot.office)
   const [korwil, setKorwil] = useState(snapshot.korwil)
   const [employee, setEmployee] = useState(searchParams.get('employee_id') || 'all')
+  const [mappingStatus, setMappingStatus] = useState<'all' | 'mapped' | 'unmapped'>('all')
   const [pageSize, setPageSize] = useState('25')
   const [page, setPage] = useState(1)
   const [data, setData] = useState<PhMappingProgressResponse | null>(null)
@@ -117,15 +120,17 @@ export function CollectionPhMappingProgressPage() {
 
   const employeeOptions = data?.employees || []
   const officeItems = data?.office_items || []
+  const filteredOfficeItems = officeItems.filter((item) => mappingStatus === 'all' || (mappingStatus === 'mapped' ? item.mapped_account_count > 0 : item.mapped_account_count === 0))
   const officePageSize = Number(pageSize)
-  const officeTotalPages = Math.max(1, Math.ceil(officeItems.length / officePageSize))
-  const visibleOfficeItems = officeItems.slice((officePage - 1) * officePageSize, officePage * officePageSize)
-  const hasRecapRows = recapMode === 'employee' ? Boolean(data?.items.length) : officeItems.length > 0
-  const filterCount = Number(created !== defaultClosingDate) + Number(actualDate !== todayJakarta()) + Number(employee !== 'all') + Number(pageSize !== '25')
+  const officeTotalPages = Math.max(1, Math.ceil(filteredOfficeItems.length / officePageSize))
+  const visibleOfficeItems = filteredOfficeItems.slice((officePage - 1) * officePageSize, officePage * officePageSize)
+  const hasRecapRows = recapMode === 'employee' ? Boolean(data?.items.length) : filteredOfficeItems.length > 0
+  const filterCount = Number(created !== defaultClosingDate) + Number(actualDate !== todayJakarta()) + Number(employee !== 'all') + Number(recapMode === 'office' && mappingStatus !== 'all') + Number(pageSize !== '25')
   const resetFilters = () => {
     setCreated(defaultClosingDate)
     setActualDate(todayJakarta())
     setEmployee('all')
+    setMappingStatus('all')
     setPageSize('25')
     setPage(1)
     setOfficePage(1)
@@ -180,12 +185,14 @@ export function CollectionPhMappingProgressPage() {
               korwils={data?.korwils || []}
               korwilValue={korwil}
               officeValue={office}
+              panelClassName="ph-mapping-filter-panel"
               additionalActiveCount={filterCount}
               onKorwilChange={(value) => { setKorwil(value); resetPage() }}
               onOfficeChange={(value) => { setOffice(value); resetPage() }}
               onResetAdditional={resetFilters}
             >
               <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-employee">Pegawai</Label><FilterMenuSelect id="ph-mapping-employee" ariaLabel="Filter pegawai" value={employee} onValueChange={(value) => { setEmployee(value); resetPage() }} options={[{ value: 'all', label: 'Semua pegawai' }, ...employeeOptions.map((item) => ({ value: item.id, label: item.name }))]} /></div>
+              {recapMode === 'office' && <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-status">Status mapping cabang</Label><FilterMenuSelect id="ph-mapping-status" ariaLabel="Filter cabang berdasarkan status mapping" value={mappingStatus} onValueChange={(value) => { setMappingStatus(value as 'all' | 'mapped' | 'unmapped'); setOfficePage(1) }} options={[{ value: 'all', label: 'Semua cabang' }, { value: 'mapped', label: 'Sudah mapping' }, { value: 'unmapped', label: 'Belum mapping' }]} /></div>}
               <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-closing">Tanggal Closing</Label><Input id="ph-mapping-closing" type="date" value={created} onChange={(event) => { const value = event.target.value; setCreated(value); if (actualDate <= value) setActualDate(dayAfter(value)); resetPage() }} /></div>
               <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-actual">Tanggal Actual</Label><Input id="ph-mapping-actual" type="date" min={dayAfter(created)} value={actualDate} onChange={(event) => { setActualDate(event.target.value); resetPage() }} /></div>
               <div className="collection-office-filter-field"><Label htmlFor="ph-mapping-page-size">Jumlah baris</Label><FilterMenuSelect id="ph-mapping-page-size" ariaLabel="Jumlah baris" value={pageSize} onValueChange={(value) => { setPageSize(value); resetPage() }} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /></div>

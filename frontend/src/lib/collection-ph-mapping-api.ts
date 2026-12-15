@@ -18,6 +18,8 @@ export type PhMappingOfficeItem = {
   kode_kantor: string
   nama_kantor: string
   employee_count: number
+  mapped_account_count: number
+  nominative_count: number
   total_saldo_ph: string | null
   total_amount_call: string | null
   visit_count: number

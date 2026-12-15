@@ -177,7 +177,9 @@ class CollectionPhController
             $officeRowsSql = $this->db->prepare(
                 'SELECT p.kode_kantor,
                         MAX(COALESCE(NULLIF(p.nama_kantor, \'\'), CONCAT(\'Kantor \', p.kode_kantor))) AS nama_kantor,
-                        COUNT(DISTINCT pic.employee_id) AS employee_count,
+                        COUNT(DISTINCT CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\' THEN pic.employee_id END) AS employee_count,
+                        COUNT(DISTINCT CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\' THEN p.id END) AS mapped_account_count,
+                        COUNT(DISTINCT p.id) AS nominative_count,
                         ' . $officeAmountColumns . ',
                         COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count' . $officeFrom . $officeWhere . '
                  GROUP BY p.kode_kantor
@@ -189,6 +191,8 @@ class CollectionPhController
                     'kode_kantor' => (string) ($row['kode_kantor'] ?? ''),
                     'nama_kantor' => (string) ($row['nama_kantor'] ?? ''),
                     'employee_count' => (int) ($row['employee_count'] ?? 0),
+                    'mapped_account_count' => (int) ($row['mapped_account_count'] ?? 0),
+                    'nominative_count' => (int) ($row['nominative_count'] ?? 0),
                     'total_saldo_ph' => $row['total_saldo_ph'] === null ? null : (string) $row['total_saldo_ph'],
                     'total_amount_call' => $row['total_amount_call'] === null ? null : (string) $row['total_amount_call'],
                     'visit_count' => (int) ($row['visit_count'] ?? 0),
