@@ -242,8 +242,8 @@ export function DashboardPage() {
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const { closingDate, actualDate } = useMemo(snapshotDates, [])
-  const accessibleLines = useMemo(
-    () => lineOrder.filter((line) => appContext?.menuAccess?.collection?.[line] !== false),
+  const accessibleLines = useMemo<CollectionLine[]>(
+    () => appContext?.menuAccess?.collection?.['hapus-buku'] === false ? [] : ['hapus-buku'],
     [],
   )
   const accessibleSegments = useMemo(
@@ -326,7 +326,7 @@ export function DashboardPage() {
   const isCreditOfficer = /kredit/.test(job) && !/remedial/.test(job)
   const preferredLines: CollectionLine[] = isCreditOfficer ? ['sc'] : isLeader ? lineOrder : ['be', 'fe']
   const dashboardLine = preferredLines.find((line) => accessibleLines.includes(line)) || accessibleLines[0] || 'hapus-buku'
-  const title = isLeader ? 'Pantau portofolio penagihan' : 'Agenda tindak lanjut'
+  const title = isLeader ? 'Pantau portofolio PH' : 'Agenda tindak lanjut PH'
 
   const portfolioLinesForUniqueCount = accessibleLines.filter((line) => line !== 'be' || !accessibleLines.includes('fe'))
   const portfolioCounts = portfolioLinesForUniqueCount.map((line) => lineCount(snapshot, line))
@@ -372,16 +372,16 @@ export function DashboardPage() {
   return (
     <div className="page-stack">
       <div className="dashboard-stats">
-        <StatCard label="Rekening dalam cakupan" value={accountsPending ? '…' : countText(totalAccounts)} detail={accountsPending ? 'Memuat daftar rekening' : `${accessibleLines.length} lini sesuai hak akses`} icon={<WalletCards size={18} />} tone="blue" />
+        <StatCard label="Rekening PH dalam cakupan" value={accountsPending ? '…' : countText(totalAccounts)} detail={accountsPending ? 'Memuat daftar rekening' : 'Sesuai hak akses akun'} icon={<WalletCards size={18} />} tone="blue" />
         <StatCard label="Saldo PH" value={phBalancePending ? '…' : moneyText(phBalance)} detail={!canLoadPh ? 'Tidak ada akses Hapus Buku' : phBalancePending ? 'Memuat saldo PH' : snapshot?.ph.data?.amount_call.available ? 'Saldo setelah pembayaran aktual' : snapshot?.ph.error || 'Amount Call belum tersedia'} icon={<Clock3 size={18} />} tone="violet" />
-        <StatCard label="Kunjungan periode ini" value={visitsPending ? '…' : countText(totalVisits)} detail={visitSources.length === 0 ? 'Tidak ada akses aktivitas' : `${formatDate(closingDate)}–${formatDate(actualDate)} WIB`} icon={<Check size={18} />} tone="green" />
+        <StatCard label="Kunjungan PH periode ini" value={visitsPending ? '…' : countText(totalVisits)} detail={visitSources.length === 0 ? 'Tidak ada akses aktivitas' : `${formatDate(closingDate)}–${formatDate(actualDate)} WIB`} icon={<Check size={18} />} tone="green" />
       </div>
 
       <div className="dashboard-panels">
         <Card className="panel-card task-panel">
           <CardHeader className="panel-heading">
             <div><CardTitle>{title}</CardTitle><CardDescription>{firstScopeLabel} · data dari API sesuai hak akses</CardDescription></div>
-            <Badge variant="outline" className="subtle-badge"><CircleDot size={12} /> {isLeader ? 'Ringkasan tim' : isCreditOfficer ? 'AO Kredit' : 'AO Remedial'}</Badge>
+            <Badge variant="outline" className="subtle-badge"><CircleDot size={12} /> PH</Badge>
           </CardHeader>
           <CardContent className="task-list">
             {accountsPending && priorityDebtors.length === 0 && <p className="empty-note">Menghubungkan ke sumber data portofolio…</p>}
@@ -414,7 +414,7 @@ export function DashboardPage() {
         <div className="dashboard-side-stack">
           <Card className="panel-card portfolio-panel">
             <CardHeader className="panel-heading compact-heading">
-              <div><CardTitle>Cakupan lini</CardTitle><CardDescription>Jumlah rekening dari API · {firstScopeLabel}</CardDescription></div>
+              <div><CardTitle>Cakupan PH</CardTitle><CardDescription>Jumlah rekening dari API · {firstScopeLabel}</CardDescription></div>
               <ShieldAlert size={18} className="panel-icon" />
             </CardHeader>
             <CardContent className="line-coverage-list">
@@ -439,7 +439,7 @@ export function DashboardPage() {
 
           <Card className="panel-card recent-panel">
             <CardHeader className="panel-heading compact-heading">
-              <div><CardTitle>Aktivitas terbaru</CardTitle><CardDescription>Catatan kunjungan PH dan kredit dari API</CardDescription></div>
+              <div><CardTitle>Aktivitas terbaru</CardTitle><CardDescription>Catatan kunjungan PH dari API</CardDescription></div>
             </CardHeader>
             <CardContent className="recent-activity-list">
               {recentActivities.map((activity) => (
