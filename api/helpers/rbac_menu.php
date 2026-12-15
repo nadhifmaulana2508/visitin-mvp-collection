@@ -38,6 +38,9 @@ function visitinRbacGrantAllMenuAccess(array $access): array
         $access[$menu['access_key']] = true;
     }
 
+    $access['can_delete_ph_mapping'] = true;
+    $access['can_export_ph_mapping'] = true;
+
     return visitinRbacDerivedMenuAccess($access);
 }
 
@@ -115,6 +118,8 @@ function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): arr
         'can_access_hapus_buku' => $isDeveloper || $isLeader || $isAoRemedial,
         'can_access_ph_visits' => $isDeveloper || $isLeader || $isAoRemedial,
         'can_access_ph_mapping_progress' => $isDeveloper || $isLeader || $isHeadOfficeScope || $isKorwilScope,
+        'can_delete_ph_mapping' => false,
+        'can_export_ph_mapping' => false,
         'can_access_be' => $isDeveloper || $isLeader || $isAoRemedial,
         'can_access_fe' => $isDeveloper || $isLeader || $isAoRemedial,
         'can_access_sc' => $isDeveloper || $isLeader || $isAoKredit,
@@ -250,6 +255,21 @@ function visitinRbacEnsureSchema(PDO $pdo): void
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     }
 
+    // Keep installations created before delete/export permissions compatible.
+    // CREATE TABLE IF NOT EXISTS does not add fields to an existing schema.
+    $permissionColumns = $pdo->prepare(
+        'SELECT COUNT(*) FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table_name AND COLUMN_NAME = :column_name'
+    );
+    foreach (['rbac_jabatan_permission', 'rbac_user_permission'] as $tableName) {
+        foreach (['can_delete', 'can_export'] as $columnName) {
+            $permissionColumns->execute([':table_name' => $tableName, ':column_name' => $columnName]);
+            if ((int) $permissionColumns->fetchColumn() === 0) {
+                $pdo->exec("ALTER TABLE `{$tableName}` ADD COLUMN `{$columnName}` TINYINT(1) NOT NULL DEFAULT 0 AFTER `can_update`");
+            }
+        }
+    }
+
     // Bump this key when the static menu catalog changes; syncing it on every
     // API request creates needless writes and serializes otherwise independent reads.
     $catalogVersion = 'visitin_menu_catalog_v1';
@@ -358,7 +378,7 @@ function visitinRbacReadScopeAccess(PDO $pdo, string $unitKerja, string $jobPosi
         return null;
     }
 
-    $stmt = $pdo->prepare("SELECT m.feature_key, jp.can_view
+    $stmt = $pdo->prepare("SELECT m.feature_key, jp.can_view, jp.can_delete, jp.can_export
         FROM rbac_jabatan_permission jp
         INNER JOIN rbac_menu m ON m.id = jp.menu_id
         WHERE jp.unit_kerja = :unit_kerja AND jp.job_position = :job_position
@@ -380,6 +400,10 @@ function visitinRbacReadScopeAccess(PDO $pdo, string $unitKerja, string $jobPosi
         $key = $accessByFeature[$row['feature_key']] ?? null;
         if ($key !== null) {
             $access[$key] = (int)$row['can_view'] === 1;
+            if ($row['feature_key'] === 'visitin:page:ph_mapping_progress') {
+                $access['can_delete_ph_mapping'] = (int)($row['can_delete'] ?? 0) === 1;
+                $access['can_export_ph_mapping'] = (int)($row['can_export'] ?? 0) === 1;
+            }
         }
     }
     return $access;
@@ -392,7 +416,7 @@ function visitinRbacReadUserAccess(PDO $pdo, string $employeeId): ?array
         return null;
     }
 
-    $stmt = $pdo->prepare("SELECT m.feature_key, up.can_view
+    $stmt = $pdo->prepare("SELECT m.feature_key, up.can_view, up.can_delete, up.can_export
         FROM rbac_user_permission up
         INNER JOIN rbac_menu m ON m.id = up.menu_id
         WHERE up.employee_id = :employee_id AND up.is_active = 1 AND m.is_active = 1
@@ -412,6 +436,10 @@ function visitinRbacReadUserAccess(PDO $pdo, string $employeeId): ?array
         $key = $accessByFeature[$row['feature_key']] ?? null;
         if ($key !== null) {
             $access[$key] = (int)$row['can_view'] === 1;
+            if ($row['feature_key'] === 'visitin:page:ph_mapping_progress') {
+                $access['can_delete_ph_mapping'] = (int)($row['can_delete'] ?? 0) === 1;
+                $access['can_export_ph_mapping'] = (int)($row['can_export'] ?? 0) === 1;
+            }
         }
     }
     return $access;

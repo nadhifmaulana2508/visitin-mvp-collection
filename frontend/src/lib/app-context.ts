@@ -3,6 +3,10 @@ export type VisitinAppContext = {
   authenticated?: boolean
   canManageRbac?: boolean
   canManagePhMapping?: boolean
+  phMappingActions?: {
+    canDelete?: boolean
+    canExport?: boolean
+  }
   canViewAuditLog?: boolean
   auditLogOnly?: boolean
   menuAccess?: {

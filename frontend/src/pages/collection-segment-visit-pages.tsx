@@ -15,6 +15,7 @@ import {
   Navigation,
   Plus,
   Search,
+  SwitchCamera,
   Upload,
   UserRound,
 } from 'lucide-react'
@@ -238,11 +239,14 @@ export function CollectionSegmentVisitCreatePage() {
   const [cameraOpen, setCameraOpen] = useState(false)
   const [cameraError, setCameraError] = useState('')
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null)
+  const [cameraFacingMode, setCameraFacingMode] = useState<'environment' | 'user'>('environment')
+  const [cameraSwitching, setCameraSwitching] = useState(false)
   const [locating, setLocating] = useState(false)
   const [saving, setSaving] = useState(false)
   const photoInputRef = useRef<HTMLInputElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const cameraOpenRef = useRef(false)
+  const cameraSessionRef = useRef(0)
   const baseAccountPath = segment ? accountPath(segment, kodeKantor, noRekening) : '/collection'
   const detailHref = withQuery(baseAccountPath, params)
   const historyHref = withQuery(`${baseAccountPath}/riwayat`, params)
@@ -270,6 +274,7 @@ export function CollectionSegmentVisitCreatePage() {
   }, [cameraStream, cameraOpen])
 
   useEffect(() => () => cameraStream?.getTracks().forEach((track) => track.stop()), [cameraStream])
+  useEffect(() => () => { cameraOpenRef.current = false; cameraSessionRef.current += 1 }, [])
 
   useEffect(() => {
     if (actionCode === 'RKS') setPerson('Tidak Ada')
@@ -342,6 +347,8 @@ export function CollectionSegmentVisitCreatePage() {
 
   async function openCamera() {
     setCameraError('')
+    setCameraSwitching(false)
+    const cameraSession = ++cameraSessionRef.current
     cameraOpenRef.current = true
     setCameraOpen(true)
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -350,21 +357,62 @@ export function CollectionSegmentVisitCreatePage() {
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
-      if (!cameraOpenRef.current) {
+      if (!cameraOpenRef.current || cameraSession !== cameraSessionRef.current) {
         stream.getTracks().forEach((track) => track.stop())
         return
       }
+      setCameraFacingMode(stream.getVideoTracks()[0]?.getSettings().facingMode === 'user' ? 'user' : 'environment')
       setCameraStream(stream)
     } catch {
+      if (!cameraOpenRef.current || cameraSession !== cameraSessionRef.current) return
       setCameraError('Kamera tidak dapat dibuka. Periksa izin kamera atau pilih foto dari perangkat.')
     }
   }
 
   function closeCamera() {
     cameraOpenRef.current = false
+    cameraSessionRef.current += 1
+    setCameraSwitching(false)
     cameraStream?.getTracks().forEach((track) => track.stop())
     setCameraStream(null)
     setCameraOpen(false)
+  }
+
+  async function switchCamera() {
+    if (!cameraStream || cameraSwitching || !navigator.mediaDevices?.getUserMedia) return
+    const cameraSession = cameraSessionRef.current
+    const previousMode = cameraFacingMode
+    const nextMode = previousMode === 'environment' ? 'user' : 'environment'
+    setCameraSwitching(true)
+    setCameraError('')
+    cameraStream.getTracks().forEach((track) => track.stop())
+    setCameraStream(null)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: nextMode } }, audio: false })
+      if (!cameraOpenRef.current || cameraSession !== cameraSessionRef.current) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      setCameraFacingMode(nextMode)
+      setCameraStream(stream)
+    } catch {
+      if (!cameraOpenRef.current || cameraSession !== cameraSessionRef.current) return
+      setCameraError(`Kamera ${nextMode === 'user' ? 'depan' : 'belakang'} tidak tersedia. Kamera sebelumnya dipulihkan.`)
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: previousMode } }, audio: false })
+        if (!cameraOpenRef.current || cameraSession !== cameraSessionRef.current) {
+          stream.getTracks().forEach((track) => track.stop())
+          return
+        }
+        setCameraStream(stream)
+      } catch {
+        if (cameraOpenRef.current && cameraSession === cameraSessionRef.current) {
+          setCameraError('Kamera tidak dapat dipulihkan. Tutup lalu buka kamera kembali.')
+        }
+      }
+    } finally {
+      if (cameraSession === cameraSessionRef.current) setCameraSwitching(false)
+    }
   }
 
   async function capturePhoto() {
@@ -465,7 +513,7 @@ export function CollectionSegmentVisitCreatePage() {
         <CreditAccountSummary item={item} segment={segment} closingDate={closingDate} actualDate={actualDate} />
       </TabsContent>
     </Tabs>
-    <Dialog open={cameraOpen} onOpenChange={(open) => { if (!open) closeCamera() }}><DialogContent className="ph-camera-dialog"><DialogHeader><DialogTitle>Ambil foto kunjungan</DialogTitle><DialogDescription>Foto dikirim ke Visitin saat kunjungan disimpan.</DialogDescription></DialogHeader>{cameraStream ? <video ref={videoRef} className="ph-camera-preview" autoPlay playsInline muted aria-label="Pratinjau kamera" /> : <div className="ph-camera-state" role="status"><Camera size={20} /><span>{cameraError || 'Menunggu kamera dibuka…'}</span></div>}{cameraError && cameraStream && <p className="field-error" role="alert">{cameraError}</p>}<DialogFooter><Button type="button" variant="outline" onClick={closeCamera}>Batal</Button><Button type="button" onClick={() => void capturePhoto()} disabled={!cameraStream}><Camera size={15} /> Ambil foto</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={cameraOpen} onOpenChange={(open) => { if (!open) closeCamera() }}><DialogContent className="ph-camera-dialog"><DialogHeader><DialogTitle>Ambil foto kunjungan</DialogTitle><DialogDescription>Foto dikirim ke Visitin saat kunjungan disimpan.</DialogDescription></DialogHeader>{cameraStream ? <video ref={videoRef} className="ph-camera-preview" autoPlay playsInline muted aria-label="Pratinjau kamera" /> : <div className="ph-camera-state" role="status"><Camera size={20} /><span>{cameraError || 'Menunggu kamera dibuka…'}</span></div>}{cameraError && cameraStream && <p className="field-error" role="alert">{cameraError}</p>}<DialogFooter><Button type="button" variant="outline" onClick={closeCamera}>Batal</Button><Button type="button" variant="outline" onClick={() => void switchCamera()} disabled={!cameraStream || cameraSwitching} aria-label={`Gunakan kamera ${cameraFacingMode === 'environment' ? 'depan' : 'belakang'}`}><SwitchCamera size={16} /><span>{cameraSwitching ? 'Mengganti…' : cameraFacingMode === 'environment' ? 'Depan' : 'Belakang'}</span></Button><Button type="button" onClick={() => void capturePhoto()} disabled={!cameraStream || cameraSwitching}><Camera size={15} /> Ambil foto</Button></DialogFooter></DialogContent></Dialog>
   </div>
 }
 

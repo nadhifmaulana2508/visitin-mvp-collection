@@ -14,7 +14,6 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  MapPinned,
   RefreshCw,
   ShieldAlert,
   Sun,
@@ -46,6 +45,8 @@ import {
 } from '@/components/ui/sheet'
 import { appContext, demoIdentity } from '@/lib/app-context'
 import { lineInfo, type CollectionLine } from '@/lib/demo-data'
+import lightVisitinLogo from '@/assets/visitin-logo-light.jpeg'
+import darkVisitinLogo from '@/assets/visitin-logo-dark.jpeg'
 
 const collectionLinks: { line: CollectionLine; icon: typeof Archive }[] = [
   { line: 'hapus-buku', icon: Archive },
@@ -55,9 +56,11 @@ const collectionLinks: { line: CollectionLine; icon: typeof Archive }[] = [
 ]
 
 function Brand() {
+  const { resolvedTheme } = useTheme()
+  const logo = resolvedTheme === 'dark' ? darkVisitinLogo : lightVisitinLogo
   return (
     <div className="brand-lockup">
-      <div className="brand-mark" aria-hidden="true"><MapPinned size={19} strokeWidth={2.2} /></div>
+      <div className="brand-mark" aria-hidden="true"><img className="brand-symbol-image" src={logo} alt="" /></div>
       <div className="brand-copy">
         <span className="brand-name">Visitin</span>
         <span className="brand-subtitle">Collection</span>

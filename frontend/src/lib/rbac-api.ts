@@ -24,6 +24,8 @@ export type RbacBootstrap = {
 export type RbacPermission = {
   feature_key: string
   can_view: boolean | number
+  can_delete?: boolean | number
+  can_export?: boolean | number
 }
 
 export type RbacMatrix = {
@@ -89,9 +91,9 @@ export function loadRbacMatrix(basePath: string, params: Record<string, string>,
 }
 
 export type SaveRbacPayload =
-  | { scope: 'role'; job_position: string; feature_keys: string[] }
-  | { scope: 'division'; unit_kerja: string; feature_keys: string[] }
-  | { scope: 'user'; employee_ids: string[]; feature_keys: string[] }
+  | { scope: 'role'; job_position: string; feature_keys: string[]; action_permissions: Record<string, { can_delete: boolean; can_export: boolean }> }
+  | { scope: 'division'; unit_kerja: string; feature_keys: string[]; action_permissions: Record<string, { can_delete: boolean; can_export: boolean }> }
+  | { scope: 'user'; employee_ids: string[]; feature_keys: string[]; action_permissions: Record<string, { can_delete: boolean; can_export: boolean }> }
 
 export function saveRbacMatrix(basePath: string, payload: SaveRbacPayload) {
   return request<null>(basePath, 'rbac_save', {

@@ -2,6 +2,8 @@
   "name": "visitin-ao",
   "private": true,
   "scripts": {
-    "build": "npm --prefix frontend ci && npm --prefix frontend run build"
+    "build": "node scripts/build.mjs",
+    "build:frontend": "node scripts/build.mjs --frontend-only",
+    "db:migrate": "node scripts/build.mjs --migrate-only"
   }
 }

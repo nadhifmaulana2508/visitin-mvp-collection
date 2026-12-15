@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CalendarClock, ChevronLeft, ChevronRight, MapPin, Search, UserRound } from 'lucide-react'
 import { CollectionSearchPopover } from '@/components/collection-toolbar-actions'
-import { CompactFilterPopover } from '@/components/collection-office-filter'
+import { CollectionFiltersPopover } from '@/components/collection-office-filter'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
 import { PageHeader } from '@/components/page-header'
 import { Badge } from '@/components/ui/badge'
@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { appContext } from '@/lib/app-context'
-import { CreditVisitApiError, loadCreditVisit, loadCreditVisits, type CreditVisit, type CreditVisitListResponse } from '@/lib/collection-credit-visit-api'
+import { CreditVisitApiError, loadCreditVisit, loadCreditVisits, loadCreditVisitActionCatalog, type CreditVisit, type CreditVisitAction, type CreditVisitListResponse } from '@/lib/collection-credit-visit-api'
 
 type RequestState = 'loading' | 'ready' | 'error' | 'forbidden' | 'unauthorized' | 'unavailable' | 'not-found'
 const countFormatter = new Intl.NumberFormat('id-ID')
@@ -75,8 +75,10 @@ export function CollectionCreditVisitRecapPage() {
   const today = localDate(new Date())
   const [closingDate, setClosingDate] = useState(defaultClosingDate)
   const [actualDate, setActualDate] = useState(today)
-  const [office, setOffice] = useState('')
+  const [korwil, setKorwil] = useState('all')
+  const [office, setOffice] = useState('all')
   const [actionType, setActionType] = useState('')
+  const [actionCode, setActionCode] = useState('')
   const [segmentFilter, setSegmentFilter] = useState('')
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
@@ -85,6 +87,7 @@ export function CollectionCreditVisitRecapPage() {
   const [data, setData] = useState<CreditVisitListResponse | null>(null)
   const [state, setState] = useState<RequestState>('loading')
   const [errorMessage, setErrorMessage] = useState('')
+  const [actionCatalog, setActionCatalog] = useState<CreditVisitAction[]>([])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 250)
@@ -93,12 +96,14 @@ export function CollectionCreditVisitRecapPage() {
 
   const paramsKey = useMemo(() => {
     const params = new URLSearchParams({ closing_date: closingDate, actual_date: actualDate, page: String(page), per_page: String(perPage) })
-    if (office.trim()) params.set('kode_kantor', office.trim())
+    if (office !== 'all') params.set('kode_kantor', office)
+    if (korwil !== 'all') params.set('korwil', korwil)
     if (actionType) params.set('jenis_tindakan', actionType)
+    if (actionCode) params.set('kode_tindakan', actionCode)
     if (segmentFilter) params.set('segment', segmentFilter)
     if (debouncedSearch) params.set('q', debouncedSearch)
     return params.toString()
-  }, [closingDate, actualDate, page, perPage, office, actionType, segmentFilter, debouncedSearch])
+  }, [closingDate, actualDate, page, perPage, office, korwil, actionType, actionCode, segmentFilter, debouncedSearch])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -115,12 +120,31 @@ export function CollectionCreditVisitRecapPage() {
     return () => controller.abort()
   }, [basePath, paramsKey])
 
+  const allowedCatalogSegments = (data?.allowed_segments || []).join(',')
+  useEffect(() => {
+    const segments = allowedCatalogSegments.split(',').filter((value): value is 'BE' | 'FE' | 'SC' => ['BE', 'FE', 'SC'].includes(value))
+    if (!segments.length) {
+      setActionCatalog([])
+      return
+    }
+    const controller = new AbortController()
+    loadCreditVisitActionCatalog(basePath, segments[0], controller.signal)
+      .then((actions) => setActionCatalog([...actions].sort((a, b) => a.urutan - b.urutan || a.kode_tindakan.localeCompare(b.kode_tindakan))))
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        setActionCatalog([])
+      })
+    return () => controller.abort()
+  }, [allowedCatalogSegments, basePath])
+
   function resetFilters() {
     const now = localDate(new Date())
     setClosingDate(defaultClosingDate())
     setActualDate(now)
-    setOffice('')
+    setKorwil('all')
+    setOffice('all')
     setActionType('')
+    setActionCode('')
     setSegmentFilter('')
     setPerPage(25)
     setPage(1)
@@ -128,14 +152,6 @@ export function CollectionCreditVisitRecapPage() {
 
   const pagination = data?.pagination
   return <div className="page-stack ph-visit-recap-page credit-visit-recap-page">
-    <PageHeader
-      className="history-intro"
-      eyebrow={<div className="overline"><MapPin size={13} /> Aktivitas collection kredit</div>}
-      title="Rekap Kunjungan Kredit"
-      description="Catatan kunjungan kredit sesuai cakupan akses akun."
-      actions={data?.scope?.label && <Badge variant="outline" className="ph-recap-scope">{data.scope.label}</Badge>}
-    />
-
     <div className="ph-visit-recap-summary">
       <SummaryMetric label="Kunjungan" value={data ? countFormatter.format(data.summary.visit_count) : '—'} icon={<MapPin size={15} />} />
       <SummaryMetric label="Debitur dikunjungi" value={data ? countFormatter.format(data.summary.debtor_count) : '—'} icon={<UserRound size={15} />} />
@@ -145,19 +161,29 @@ export function CollectionCreditVisitRecapPage() {
     <Card className="panel-card ph-visit-recap-card">
       <CardContent className="ph-visit-recap-content" aria-busy={state === 'loading'}>
         <div className="ph-visit-recap-toolbar">
-          <Badge variant="outline" className="ph-recap-scope">Closing {formatDate(data?.filters.closing_date || closingDate)} · Harian {formatDate(data?.filters.actual_date || actualDate)}</Badge>
+          <Badge variant="outline" className="ph-recap-scope">{data?.scope.label || 'Cakupan mengikuti akses akun'}</Badge>
           <div className="collection-toolbar-actions">
             <CollectionSearchPopover value={search} onChange={(value) => { setSearch(value); setPage(1) }} label="Cari kunjungan kredit" placeholder="Rekening, kantor, AO, atau hasil" />
-            <CompactFilterPopover activeCount={Number(closingDate !== defaultClosingDate()) + Number(actualDate !== today) + Number(office !== '') + Number(actionType !== '') + Number(segmentFilter !== '') + Number(perPage !== 25)} onReset={resetFilters}>
+            <CollectionFiltersPopover
+              korwils={data?.korwils || []}
+              offices={data?.offices || []}
+              korwilValue={korwil}
+              officeValue={office}
+              panelClassName="ph-visit-filter-panel"
+              additionalActiveCount={Number(closingDate !== defaultClosingDate()) + Number(actualDate !== today) + Number(actionType !== '') + Number(actionCode !== '') + Number(segmentFilter !== '') + Number(perPage !== 25)}
+              onKorwilChange={(value) => { setKorwil(value); setPage(1) }}
+              onOfficeChange={(value) => { setOffice(value); setPage(1) }}
+              onResetAdditional={resetFilters}
+            >
               <div className="collection-filter-extra-grid">
                 <label className="ph-created-filter"><span>Closing</span><Input type="month" value={closingDate.slice(0, 7)} max={previousMonth(actualDate)} aria-label="Bulan closing" onChange={(event) => { setClosingDate(monthEndDate(`${event.target.value}-01`)); setPage(1) }} /></label>
                 <label className="ph-created-filter"><span>Harian / actual</span><Input type="date" value={actualDate} min={closingDate} max={today} aria-label="Tanggal harian" onChange={(event) => { setActualDate(event.target.value); setPage(1) }} /></label>
-                <label className="ph-created-filter"><span>Kode kantor</span><Input value={office} maxLength={10} inputMode="numeric" aria-label="Filter kode kantor" placeholder="Semua kantor" onChange={(event) => { setOffice(event.target.value.replace(/\D/g, '')); setPage(1) }} /></label>
                 <div className="collection-office-filter-field"><Label htmlFor="credit-visit-segment">Status kredit</Label><FilterMenuSelect id="credit-visit-segment" ariaLabel="Filter status kredit" value={segmentFilter || 'all'} onValueChange={(value) => { setSegmentFilter(value === 'all' ? '' : value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, ...((data?.allowed_segments?.length ? data.allowed_segments : ['SC', 'FE', 'BE']) as Array<'SC' | 'FE' | 'BE'>).map((line) => ({ value: line, label: line === 'SC' ? 'SC · 0–30 hari' : line === 'FE' ? 'FE · >30 hari' : 'BE · 180+ hari' }))]} /></div>
                 <div className="collection-office-filter-field"><Label htmlFor="credit-visit-action">Jenis tindakan</Label><FilterMenuSelect id="credit-visit-action" ariaLabel="Filter jenis tindakan" value={actionType || 'all'} onValueChange={(value) => { setActionType(value === 'all' ? '' : value); setPage(1) }} options={[{ value: 'all', label: 'Semua jenis' }, { value: 'KUNJUNGAN', label: 'Kunjungan' }, { value: 'TELEPON', label: 'Telepon' }]} /></div>
+                <div className="collection-office-filter-field"><Label htmlFor="credit-visit-action-code">Hasil kunjungan</Label><FilterMenuSelect id="credit-visit-action-code" ariaLabel="Filter hasil kunjungan" value={actionCode || 'all'} onValueChange={(value) => { setActionCode(value === 'all' ? '' : value); setPage(1) }} options={[{ value: 'all', label: 'Semua hasil' }, ...actionCatalog.map((action) => ({ value: action.kode_tindakan, label: `${action.kode_tindakan} · ${action.nama_tindakan}` }))]} /></div>
                 <div className="collection-office-filter-field"><Label htmlFor="credit-visit-page-size">Jumlah baris</Label><FilterMenuSelect id="credit-visit-page-size" ariaLabel="Jumlah baris per halaman" value={String(perPage)} onValueChange={(value) => { setPerPage(Number(value)); setPage(1) }} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /></div>
               </div>
-            </CompactFilterPopover>
+            </CollectionFiltersPopover>
           </div>
         </div>
 

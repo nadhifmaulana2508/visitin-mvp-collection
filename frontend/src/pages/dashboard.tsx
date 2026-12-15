@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Check, CircleDot, Clock3, RefreshCw, ShieldAlert, WalletCards } from 'lucide-react'
+import { ArrowRight, Check, CircleDot, Clock3, ShieldAlert, WalletCards } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { PageHeader } from '@/components/page-header'
 import { appContext } from '@/lib/app-context'
 import { lineInfo, lineOrder, type CollectionLine } from '@/lib/demo-data'
 import { loadCollectionSegment, type CollectionSegment, type CollectionSegmentListResponse } from '@/lib/collection-segment-api'
@@ -181,7 +180,16 @@ function createPriorityDebtors(snapshot: DashboardSnapshot | null, closingDate: 
     }
   }
 
-  return debtors.sort((a, b) => b.score - a.score).slice(0, 4)
+  const uniqueDebtors = new Map<string, DashboardDebtor>()
+  for (const debtor of debtors) {
+    const identity = debtor.line === 'hapus-buku'
+      ? debtor.id
+      : `credit:${debtor.id.split(':').slice(1).join(':')}`
+    const current = uniqueDebtors.get(identity)
+    if (!current || debtor.score > current.score) uniqueDebtors.set(identity, debtor)
+  }
+
+  return [...uniqueDebtors.values()].sort((a, b) => b.score - a.score).slice(0, 4)
 }
 
 function createRecentActivities(snapshot: DashboardSnapshot | null, closingDate: string, actualDate: string): DashboardActivity[] {
@@ -233,8 +241,7 @@ export function DashboardPage() {
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
-  const [reloadKey, setReloadKey] = useState(0)
-  const { closingDate, actualDate } = useMemo(snapshotDates, [reloadKey])
+  const { closingDate, actualDate } = useMemo(snapshotDates, [])
   const accessibleLines = useMemo(
     () => lineOrder.filter((line) => appContext?.menuAccess?.collection?.[line] !== false),
     [],
@@ -312,24 +319,21 @@ export function DashboardPage() {
 
     void loadDashboard()
     return () => controller.abort()
-  }, [actualDate, accessibleSegments, basePath, canLoadCreditVisits, canLoadPh, canLoadPhVisits, closingDate, reloadKey])
+  }, [actualDate, accessibleSegments, basePath, canLoadCreditVisits, canLoadPh, canLoadPhVisits, closingDate])
 
   const job = `${appContext?.user?.jobPosition || ''} ${appContext?.user?.group || ''}`.toLocaleLowerCase('id-ID')
   const isLeader = /pimpinan|kepala|korwil|direktur|pusat|pemimpin/.test(job)
   const isCreditOfficer = /kredit/.test(job) && !/remedial/.test(job)
   const preferredLines: CollectionLine[] = isCreditOfficer ? ['sc'] : isLeader ? lineOrder : ['be', 'fe']
   const dashboardLine = preferredLines.find((line) => accessibleLines.includes(line)) || accessibleLines[0] || 'hapus-buku'
-  const greetingName = (appContext?.user?.name || 'Pengguna').trim().split(/\s+/)[0]
   const title = isLeader ? 'Pantau portofolio penagihan' : 'Agenda tindak lanjut'
-  const description = isLeader
-    ? 'Ringkasan rekening dan aktivitas berdasarkan cakupan akses tim.'
-    : 'Rekening dan aktivitas yang tersedia sesuai mapping akses Anda.'
 
-  const portfolioCounts = accessibleLines.map((line) => lineCount(snapshot, line))
+  const portfolioLinesForUniqueCount = accessibleLines.filter((line) => line !== 'be' || !accessibleLines.includes('fe'))
+  const portfolioCounts = portfolioLinesForUniqueCount.map((line) => lineCount(snapshot, line))
   const totalAccounts = snapshot && portfolioCounts.length > 0 && portfolioCounts.every((value) => value !== null)
     ? portfolioCounts.reduce<number>((total, value) => total + (value || 0), 0)
     : null
-  const accountsPending = accessibleLines.some((line) => {
+  const accountsPending = portfolioLinesForUniqueCount.some((line) => {
     const source = sourceForLine(snapshot, line)
     return !source?.data && !source?.error
   })
@@ -367,21 +371,6 @@ export function DashboardPage() {
 
   return (
     <div className="page-stack">
-      <PageHeader
-        className="dashboard-intro"
-        eyebrow={<div className="overline">Penagihan</div>}
-        title={`Selamat datang, ${greetingName}`}
-        description={description}
-        actions={<div className="dashboard-actions">
-          <Button variant="outline" size="sm" onClick={() => setReloadKey((value) => value + 1)} disabled={loading}>
-            <RefreshCw size={14} /> Muat ulang
-          </Button>
-          <Button asChild className="primary-action"><Link to={`/collection/${dashboardLine}`}>
-            Buka antrean <ArrowRight size={16} />
-          </Link></Button>
-        </div>}
-      />
-
       <div className="dashboard-stats">
         <StatCard label="Rekening dalam cakupan" value={accountsPending ? '…' : countText(totalAccounts)} detail={accountsPending ? 'Memuat daftar rekening' : `${accessibleLines.length} lini sesuai hak akses`} icon={<WalletCards size={18} />} tone="blue" />
         <StatCard label="Saldo PH" value={phBalancePending ? '…' : moneyText(phBalance)} detail={!canLoadPh ? 'Tidak ada akses Hapus Buku' : phBalancePending ? 'Memuat saldo PH' : snapshot?.ph.data?.amount_call.available ? 'Saldo setelah pembayaran aktual' : snapshot?.ph.error || 'Amount Call belum tersedia'} icon={<Clock3 size={18} />} tone="violet" />

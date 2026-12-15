@@ -200,6 +200,74 @@ class CollectionPhController
         $this->list($query, $scope, $employeeId);
     }
 
+    public function deletePicMappings(array $input, array $scope, array $actor): void
+    {
+        $employeeId = $this->inputString($input, 'employee_id');
+        $created = $this->inputString($input, 'created');
+        if ($employeeId === '' || strlen($employeeId) > 40 || preg_match('/[\x00-\x1F\x7F]/', $employeeId)) {
+            sendResponse(422, 'Pegawai yang dipilih tidak valid.', null);
+        }
+        if (!$this->isValidDate($created)) {
+            sendResponse(422, 'Tanggal Closing tidak valid.', null);
+        }
+
+        $officeFilters = $this->resolveOfficeFilters($input, $scope, 'p');
+        $conditions = [
+            ...$officeFilters['conditions'],
+            'p.is_current = 1',
+            'p.created = :pic_delete_created',
+            'pic.employee_id = :pic_delete_employee',
+        ];
+        $bindings = $officeFilters['bindings'] + [
+            ':pic_delete_created' => $created,
+            ':pic_delete_employee' => $employeeId,
+        ];
+
+        try {
+            $this->db->beginTransaction();
+            $statement = $this->db->prepare(
+                'DELETE pic
+                 FROM collection_ph_debtor_pic pic
+                 INNER JOIN collection_ph_unhandled p
+                   ON p.kode_kantor = pic.kode_kantor
+                  AND p.nomor_rekening = pic.nomor_rekening
+                 WHERE ' . implode(' AND ', $conditions)
+            );
+            $statement->execute($bindings);
+            $deletedCount = $statement->rowCount();
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('Collection PH mapping delete failed: ' . $error->getMessage());
+            sendResponse(500, 'Mapping PH pegawai gagal dihapus.', null);
+        }
+
+        $metadata = [
+            'scope' => (string) ($scope['type'] ?? 'unknown'),
+            'target' => $employeeId,
+            'target_count' => $deletedCount,
+            'closing_date' => $created,
+        ];
+        if ($officeFilters['selected_office'] !== '') {
+            $metadata['office_code'] = $officeFilters['selected_office'];
+        }
+        visitinAuditLogWrite(
+            $actor,
+            'collection.ph_pic_deleted',
+            'collection_ph_debtor_pic',
+            $employeeId,
+            'Mapping PH pegawai dihapus',
+            $metadata
+        );
+
+        sendResponse(200, 'Mapping PH pegawai berhasil dihapus.', [
+            'employee_id' => $employeeId,
+            'deleted_count' => $deletedCount,
+        ]);
+    }
+
     public function picEmployees(array $query, array $scope): void
     {
         $officeCode = $this->queryString($query, 'kode_kantor', 10);
@@ -235,6 +303,149 @@ class CollectionPhController
             error_log('Collection PH active employees lookup failed: ' . $error->getMessage());
             sendResponse(502, 'Daftar pegawai aktif kantor gagal dimuat dari DevSSO.', null);
         }
+    }
+
+    public function exportPicMappings(array $query, array $scope): void
+    {
+        $created = $this->queryString($query, 'created', 10);
+        $officeFilter = $this->queryString($query, 'kode_kantor', 10);
+        if (!$this->isValidDate($created)) {
+            sendResponse(422, 'Tanggal Closing tidak valid.', null);
+        }
+        if ($officeFilter !== '') {
+            $officeIsAccessible = false;
+            foreach ($this->accessibleOffices($scope) as $office) {
+                if ((string) $office['kode_kantor'] === $officeFilter) {
+                    $officeIsAccessible = true;
+                    break;
+                }
+            }
+            if (!$officeIsAccessible) {
+                sendResponse(403, 'Kantor yang dipilih berada di luar cakupan akses akun.', null);
+            }
+        }
+
+        try {
+            [$scopeConditions, $bindings] = $this->scopeConditions($scope, 'p');
+            $conditions = [
+                'p.is_current = 1',
+                'p.created = :pic_export_created',
+                'p.kode_kantor IS NOT NULL',
+                "p.kode_kantor <> ''",
+            ];
+            $bindings[':pic_export_created'] = $created;
+            if ($officeFilter !== '') {
+                $conditions[] = 'p.kode_kantor = :pic_export_office';
+                $bindings[':pic_export_office'] = $officeFilter;
+            }
+            $conditions = [...$conditions, ...$scopeConditions];
+            $statement = $this->db->prepare(
+                'SELECT p.kode_kantor, p.nomor_rekening, COALESCE(pic.employee_id, "") AS id_peg
+                 FROM collection_ph_unhandled p
+                 LEFT JOIN collection_ph_debtor_pic pic
+                   ON pic.kode_kantor = p.kode_kantor
+                  AND pic.nomor_rekening = p.nomor_rekening
+                 WHERE ' . implode(' AND ', $conditions) . '
+                 ORDER BY p.kode_kantor ASC, p.nomor_rekening ASC'
+            );
+            $statement->execute($bindings);
+
+            $rowNumber = 1;
+            $worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                . '<sheetViews><sheetView showGridLines="0" workbookViewId="0">'
+                . '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+                . '<cols><col min="1" max="1" width="16" customWidth="1"/><col min="2" max="2" width="24" customWidth="1"/><col min="3" max="3" width="20" customWidth="1"/></cols>'
+                . '<sheetData>' . $this->mappingXlsxRow(1, ['kode_kantor', 'no_rekening', 'id_peg']);
+            while ($row = $statement->fetch(PDO::FETCH_ASSOC)) {
+                $rowNumber++;
+                $worksheet .= $this->mappingXlsxRow($rowNumber, [
+                    (string) $row['kode_kantor'],
+                    (string) $row['nomor_rekening'],
+                    (string) $row['id_peg'],
+                ]);
+            }
+            $worksheet .= '</sheetData><autoFilter ref="A1:C' . $rowNumber . '"/></worksheet>';
+            $xlsx = $this->buildMappingXlsx([
+                '[Content_Types].xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                    . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                    . '<Default Extension="xml" ContentType="application/xml"/>'
+                    . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                    . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                    . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+                    . '</Types>',
+                '_rels/.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                    . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+                    . '</Relationships>',
+                'xl/workbook.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                    . '<sheets><sheet name="Mapping Hapus Buku" sheetId="1" r:id="rId1"/></sheets></workbook>',
+                'xl/_rels/workbook.xml.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                    . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+                    . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+                    . '</Relationships>',
+                'xl/styles.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                    . '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>'
+                    . '<fills count="1"><fill><patternFill patternType="none"/></fill></fills>'
+                    . '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+                    . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+                    . '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+                    . '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
+                    . '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+                'xl/worksheets/sheet1.xml' => $worksheet,
+            ]);
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="mapping-hapus-buku-' . $created . '.xlsx"');
+            header('Cache-Control: no-store, no-cache, must-revalidate');
+            echo $xlsx;
+            exit;
+        } catch (Throwable $error) {
+            error_log('Collection PH PIC mapping export failed: ' . $error->getMessage());
+            sendResponse(500, 'Ekspor mapping PH gagal dibuat.', null);
+        }
+    }
+
+    private function mappingXlsxRow(int $rowNumber, array $values): string
+    {
+        $columns = ['A', 'B', 'C'];
+        $xml = '<row r="' . $rowNumber . '">';
+        foreach ($columns as $index => $column) {
+            $value = htmlspecialchars((string) ($values[$index] ?? ''), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            $xml .= '<c r="' . $column . $rowNumber . '" s="1" t="inlineStr"><is><t xml:space="preserve">' . $value . '</t></is></c>';
+        }
+        return $xml . '</row>';
+    }
+
+    private function buildMappingXlsx(array $files): string
+    {
+        $localFiles = '';
+        $centralDirectory = '';
+        $offset = 0;
+        $dosDate = 33;
+        foreach ($files as $name => $contents) {
+            $name = (string) $name;
+            $contents = (string) $contents;
+            $compressed = gzdeflate($contents, 6, ZLIB_ENCODING_RAW);
+            if ($compressed === false) {
+                throw new RuntimeException('Data Excel gagal dikompres.');
+            }
+            $crc = (int) hexdec(hash('crc32b', $contents));
+            $compressedSize = strlen($compressed);
+            $size = strlen($contents);
+            $nameLength = strlen($name);
+            $localHeader = pack('VvvvvvVVVvv', 0x04034b50, 20, 0, 8, 0, $dosDate, $crc, $compressedSize, $size, $nameLength, 0);
+            $localFiles .= $localHeader . $name . $compressed;
+            $centralDirectory .= pack('VvvvvvvVVVvvvvvVV', 0x02014b50, 20, 20, 0, 8, 0, $dosDate, $crc, $compressedSize, $size, $nameLength, 0, 0, 0, 0, 0, $offset)
+                . $name;
+            $offset += strlen($localHeader) + $nameLength + $compressedSize;
+        }
+        $entryCount = count($files);
+        $endRecord = pack('VvvvvVVv', 0x06054b50, 0, 0, $entryCount, $entryCount, strlen($centralDirectory), strlen($localFiles), 0);
+        return $localFiles . $centralDirectory . $endRecord;
     }
 
     public function myAccounts(array $query, array $scope, array $actor): void
@@ -411,6 +622,182 @@ class CollectionPhController
             }
             error_log('Collection PH PIC assignment failed: ' . $error->getMessage());
             sendResponse(500, 'Mapping PIC gagal disimpan. Coba lagi.', null);
+        }
+    }
+
+    public function importPicMappings(array $input, array $scope, array $actor): void
+    {
+        $created = $this->inputString($input, 'created');
+        $officeFilter = $this->inputString($input, 'kode_kantor');
+        $rawMappings = $input['mappings'] ?? null;
+        if (!$this->isValidDate($created)) {
+            sendResponse(422, 'Tanggal Closing tidak valid.', null);
+        }
+        if ($officeFilter !== '' && strlen($officeFilter) > 10) {
+            sendResponse(422, 'Kode kantor tidak valid.', null);
+        }
+        if (!is_array($rawMappings) || count($rawMappings) < 1 || count($rawMappings) > 5000) {
+            sendResponse(422, 'Setiap batch harus berisi 1 sampai 5.000 baris mapping.', null);
+        }
+
+        $mappings = [];
+        $accounts = [];
+        $seenMappings = [];
+        foreach ($rawMappings as $index => $mapping) {
+            if (!is_array($mapping)
+                || !is_string($mapping['no_rekening'] ?? null)
+                || !is_string($mapping['id_peg'] ?? null)
+                || (isset($mapping['kode_kantor']) && !is_string($mapping['kode_kantor']))) {
+                sendResponse(422, 'Kolom no_rekening dan id_peg harus berupa teks.', null);
+            }
+            $account = trim($mapping['no_rekening']);
+            $employeeId = trim($mapping['id_peg']);
+            $rowOffice = trim((string) ($mapping['kode_kantor'] ?? ''));
+            if ($account === '' || strlen($account) > 50 || $employeeId === '' || strlen($employeeId) > 40 || strlen($rowOffice) > 10) {
+                sendResponse(422, 'Nomor rekening atau id_peg pada baris ' . ((int) $index + 2) . ' tidak valid.', null);
+            }
+            $mappingKey = $rowOffice !== '' ? $rowOffice . "\0" . $account : $account;
+            if (isset($seenMappings[$mappingKey])) {
+                sendResponse(422, 'Nomor rekening duplikat pada file: ' . $account . '.', null);
+            }
+            $seenMappings[$mappingKey] = true;
+            $accounts[$account] = true;
+            $mappings[] = ['no_rekening' => $account, 'id_peg' => $employeeId, 'kode_kantor' => $rowOffice];
+        }
+        $accounts = array_keys($accounts);
+
+        if ($officeFilter !== '') {
+            $officeIsAccessible = false;
+            foreach ($this->accessibleOffices($scope) as $office) {
+                if ((string) $office['kode_kantor'] === $officeFilter) {
+                    $officeIsAccessible = true;
+                    break;
+                }
+            }
+            if (!$officeIsAccessible) {
+                sendResponse(403, 'Kantor yang dipilih berada di luar cakupan akses akun.', null);
+            }
+        }
+
+        try {
+            [$scopeConditions, $scopeBindings] = $this->scopeConditions($scope, 'p');
+            $accountPlaceholders = [];
+            $bindings = $scopeBindings + [':pic_import_created' => $created];
+            if ($officeFilter !== '') {
+                $scopeConditions[] = 'p.kode_kantor = :pic_import_office';
+                $bindings[':pic_import_office'] = $officeFilter;
+            }
+            foreach ($accounts as $index => $account) {
+                $parameter = ':pic_import_account_' . $index;
+                $accountPlaceholders[] = $parameter;
+                $bindings[$parameter] = $account;
+            }
+            $accountQuery = $this->db->prepare(
+                'SELECT DISTINCT p.kode_kantor, p.nomor_rekening
+                 FROM collection_ph_unhandled p
+                 WHERE p.is_current = 1
+                   AND p.created = :pic_import_created
+                   AND p.nomor_rekening IN (' . implode(', ', $accountPlaceholders) . ')'
+                   . ($scopeConditions ? ' AND ' . implode(' AND ', $scopeConditions) : '')
+            );
+            $accountQuery->execute($bindings);
+
+            $officeByAccount = [];
+            foreach ($accountQuery->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $account = (string) $row['nomor_rekening'];
+                $officeByAccount[$account][(string) $row['kode_kantor']] = true;
+            }
+            foreach ($mappings as $index => $mapping) {
+                $offices = array_keys($officeByAccount[$mapping['no_rekening']] ?? []);
+                $requestedOffice = $mapping['kode_kantor'] !== '' ? $mapping['kode_kantor'] : $officeFilter;
+                if ($requestedOffice !== '' && !isset($officeByAccount[$mapping['no_rekening']][$requestedOffice])) {
+                    sendResponse(422, 'Rekening pada baris ' . ($index + 2) . ' tidak ditemukan di kantor yang tercantum pada file.', null);
+                }
+                if (count($offices) === 0) {
+                    sendResponse(422, 'Rekening pada baris ' . ($index + 2) . ' tidak ditemukan pada snapshot Closing atau di luar cakupan akses.', null);
+                }
+                if ($requestedOffice === '' && count($offices) > 1) {
+                    sendResponse(422, 'Nomor rekening ' . $mapping['no_rekening'] . ' ada di beberapa kantor. Filter kantor terlebih dahulu, lalu unduh ulang file.', null);
+                }
+                $mappings[$index]['kode_kantor'] = $requestedOffice !== '' ? $requestedOffice : $offices[0];
+            }
+
+            $employeesByOffice = [];
+            foreach ($mappings as $index => $mapping) {
+                $officeCode = $mapping['kode_kantor'];
+                if (!isset($employeesByOffice[$officeCode])) {
+                    $employeesByOffice[$officeCode] = [];
+                    foreach ($this->loadActiveEmployeesForOffice($officeCode) as $employee) {
+                        $employeesByOffice[$officeCode][$employee['employee_id']] = $employee;
+                    }
+                }
+                if (!isset($employeesByOffice[$officeCode][$mapping['id_peg']])) {
+                    sendResponse(422, 'id_peg pada baris ' . ($index + 2) . ' bukan pegawai aktif di kantor rekening tersebut.', null);
+                }
+                $mappings[$index]['employee'] = $employeesByOffice[$officeCode][$mapping['id_peg']];
+            }
+
+            $actorId = trim((string) ($actor['employee_id'] ?? $actor['id_peg'] ?? ''));
+            if ($actorId === '') {
+                sendResponse(401, 'Sesi pengguna tidak memiliki identitas pegawai.', null);
+            }
+            $actorName = trim((string) ($actor['full_name'] ?? $actor['nama'] ?? $actorId));
+            $nowWib = new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta'));
+            $timestamp = $nowWib->format('Y-m-d H:i:s');
+
+            $this->db->beginTransaction();
+            $save = $this->db->prepare(
+                'INSERT INTO collection_ph_debtor_pic
+                    (kode_kantor, nomor_rekening, employee_id, employee_name, employee_job_position,
+                     assigned_by_employee_id, assigned_by_name, created_at, updated_at)
+                 VALUES
+                    (:kode_kantor, :nomor_rekening, :employee_id, :employee_name, :employee_job_position,
+                     :assigned_by_employee_id, :assigned_by_name, :created_at, :updated_at)
+                 ON DUPLICATE KEY UPDATE
+                    employee_id = VALUES(employee_id),
+                    employee_name = VALUES(employee_name),
+                    employee_job_position = VALUES(employee_job_position),
+                    assigned_by_employee_id = VALUES(assigned_by_employee_id),
+                    assigned_by_name = VALUES(assigned_by_name),
+                    updated_at = VALUES(updated_at)'
+            );
+            foreach ($mappings as $mapping) {
+                $employee = $mapping['employee'];
+                $save->execute([
+                    ':kode_kantor' => $mapping['kode_kantor'],
+                    ':nomor_rekening' => $mapping['no_rekening'],
+                    ':employee_id' => $employee['employee_id'],
+                    ':employee_name' => $employee['full_name'],
+                    ':employee_job_position' => $employee['job_position'] !== '' ? $employee['job_position'] : null,
+                    ':assigned_by_employee_id' => $actorId,
+                    ':assigned_by_name' => $actorName,
+                    ':created_at' => $timestamp,
+                    ':updated_at' => $timestamp,
+                ]);
+            }
+            $this->db->commit();
+
+            $offices = array_values(array_unique(array_column($mappings, 'kode_kantor')));
+            visitinAuditLogWrite(
+                $actor,
+                'collection.ph_pic_assigned',
+                'collection_ph_debtor_pic',
+                count($offices) === 1 ? $offices[0] : 'multiple',
+                'Mapping PIC PH diimpor dari file.',
+                ['target_count' => count($mappings), 'office_code' => count($offices) === 1 ? $offices[0] : 'multiple']
+            );
+
+            $employeeIds = array_values(array_unique(array_column($mappings, 'id_peg')));
+            sendResponse(200, 'Mapping PIC berhasil diimpor.', [
+                'mapped_count' => count($mappings),
+                'employee_count' => count($employeeIds),
+            ]);
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('Collection PH PIC mapping import failed: ' . $error->getMessage());
+            sendResponse(500, 'Mapping dari file gagal disimpan. Periksa koneksi DevSSO lalu coba lagi.', null);
         }
     }
 

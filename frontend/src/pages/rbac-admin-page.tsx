@@ -41,6 +41,8 @@ const sourceLabels: Record<string, string> = {
   override: 'Override pegawai aktif',
 }
 
+const phMappingFeature = 'visitin:page:ph_mapping_progress'
+
 function sourceLabel(source: string) {
   return sourceLabels[source] || 'Akses tersimpan'
 }
@@ -81,6 +83,8 @@ export function RbacAdminPage() {
   const [source, setSource] = useState('default')
   const [permissions, setPermissions] = useState<Record<string, boolean>>({})
   const [persistedPermissions, setPersistedPermissions] = useState<Record<string, boolean>>({})
+  const [mappingActions, setMappingActions] = useState({ can_delete: false, can_export: false })
+  const [persistedMappingActions, setPersistedMappingActions] = useState({ can_delete: false, can_export: false })
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState<RequestAction>(null)
   const [matrixRevision, setMatrixRevision] = useState(0)
@@ -138,6 +142,8 @@ export function RbacAdminPage() {
     if (!selectedScope) {
       setPermissions({})
       setPersistedPermissions({})
+      setMappingActions({ can_delete: false, can_export: false })
+      setPersistedMappingActions({ can_delete: false, can_export: false })
       setDirty(false)
       setMatrixStatus('idle')
       setStatusText(mode === 'user' ? 'Pilih pegawai terlebih dahulu' : mode === 'division' ? 'Pilih divisi terlebih dahulu' : 'Pilih jabatan terlebih dahulu')
@@ -158,8 +164,15 @@ export function RbacAdminPage() {
     loadRbacMatrix(basePath, params, controller.signal)
       .then((result) => {
         const next = Object.fromEntries(result.permissions.map((item) => [item.feature_key, normalizeAccess(item.can_view)]))
+        const mappingPermission = result.permissions.find((item) => item.feature_key === phMappingFeature)
+        const nextActions = {
+          can_delete: normalizeAccess(mappingPermission?.can_delete),
+          can_export: normalizeAccess(mappingPermission?.can_export),
+        }
         setPermissions(next)
         setPersistedPermissions(next)
+        setMappingActions(nextActions)
+        setPersistedMappingActions(nextActions)
         setSource(result.source || 'default')
         setDirty(false)
         setMatrixStatus('ready')
@@ -210,6 +223,12 @@ export function RbacAdminPage() {
     setStatusText('Ada perubahan belum disimpan')
   }
 
+  function updateMappingAction(key: 'can_delete' | 'can_export', checked: boolean) {
+    setMappingActions((current) => ({ ...current, [key]: checked }))
+    setDirty(true)
+    setStatusText('Ada perubahan belum disimpan')
+  }
+
   function updateGroup(groupMenusList: RbacMenu[], checked: boolean) {
     setPermissions((current) => {
       const next = { ...current }
@@ -222,15 +241,17 @@ export function RbacAdminPage() {
 
   function discardChanges() {
     setPermissions(persistedPermissions)
+    setMappingActions(persistedMappingActions)
     setDirty(false)
     setStatusText(sourceLabel(source))
   }
 
   function buildSavePayload(): SaveRbacPayload | null {
     const featureKeys = Object.entries(permissions).filter(([, allowed]) => allowed).map(([key]) => key)
-    if (mode === 'role' && jobPosition) return { scope: 'role', job_position: jobPosition, feature_keys: featureKeys }
-    if (mode === 'division' && division) return { scope: 'division', unit_kerja: division, feature_keys: featureKeys }
-    if (mode === 'user' && selectedUsers.length) return { scope: 'user', employee_ids: selectedUsers, feature_keys: featureKeys }
+    const action_permissions = { [phMappingFeature]: mappingActions }
+    if (mode === 'role' && jobPosition) return { scope: 'role', job_position: jobPosition, feature_keys: featureKeys, action_permissions }
+    if (mode === 'division' && division) return { scope: 'division', unit_kerja: division, feature_keys: featureKeys, action_permissions }
+    if (mode === 'user' && selectedUsers.length) return { scope: 'user', employee_ids: selectedUsers, feature_keys: featureKeys, action_permissions }
     return null
   }
 
@@ -365,18 +386,20 @@ export function RbacAdminPage() {
                 <Badge variant="outline">{matrixStatus === 'ready' ? sourceLabel(source) : matrixStatus === 'error' ? 'Gagal dimuat' : ' '}</Badge>
               </div>
               <div className="max-h-[min(58vh,540px)] overflow-auto" aria-busy={matrixStatus === 'loading'}>
-                <Table className="min-w-[620px]">
+                <Table className="min-w-[760px]">
                   <TableHeader className="sticky top-0 z-10 bg-muted/95 backdrop-blur">
                     <TableRow>
                       <TableHead className="w-[48%]">Fitur / halaman</TableHead>
                       <TableHead className="w-[32%]">Kelompok</TableHead>
                       <TableHead className="w-[20%] text-center">Akses</TableHead>
+                      <TableHead className="text-center">Hapus mapping</TableHead>
+                      <TableHead className="text-center">Ekspor mapping</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {matrixStatus === 'loading' && <TableRow><TableCell colSpan={3} className="h-28 text-center text-muted-foreground"><LoaderCircle size={16} className="mr-2 inline animate-spin" /> Memuat matrix akses...</TableCell></TableRow>}
-                    {matrixStatus === 'error' && <TableRow><TableCell colSpan={3} className="h-28 text-center"><div className="grid justify-items-center gap-2 text-sm text-muted-foreground"><span>{matrixError}</span><Button size="sm" variant="outline" onClick={retry}><RotateCcw size={13} /> Coba lagi</Button></div></TableCell></TableRow>}
-                    {matrixStatus === 'idle' && <TableRow><TableCell colSpan={3} className="h-28 text-center text-sm text-muted-foreground">{statusText}</TableCell></TableRow>}
+                    {matrixStatus === 'loading' && <TableRow><TableCell colSpan={5} className="h-28 text-center text-muted-foreground"><LoaderCircle size={16} className="mr-2 inline animate-spin" /> Memuat matrix akses...</TableCell></TableRow>}
+                    {matrixStatus === 'error' && <TableRow><TableCell colSpan={5} className="h-28 text-center"><div className="grid justify-items-center gap-2 text-sm text-muted-foreground"><span>{matrixError}</span><Button size="sm" variant="outline" onClick={retry}><RotateCcw size={13} /> Coba lagi</Button></div></TableCell></TableRow>}
+                    {matrixStatus === 'idle' && <TableRow><TableCell colSpan={5} className="h-28 text-center text-sm text-muted-foreground">{statusText}</TableCell></TableRow>}
                     {matrixStatus === 'ready' && groupedMenus.map(([group, groupItems]) => {
                       const enabledInGroup = groupItems.filter((menu) => permissions[menu.feature_key]).length
                       const groupChecked: boolean | 'indeterminate' = enabledInGroup === groupItems.length ? true : enabledInGroup > 0 ? 'indeterminate' : false
@@ -385,15 +408,19 @@ export function RbacAdminPage() {
                           <TableCell><div className="flex items-center gap-2"><Checkbox checked={groupChecked} onCheckedChange={(checked) => updateGroup(groupItems, checked === true)} aria-label={`Pilih semua menu ${group}`} /><span className="grid"><strong className="text-xs">{group}</strong><small className="text-[10px] text-muted-foreground">{groupItems.length} halaman</small></span></div></TableCell>
                           <TableCell />
                           <TableCell className="text-center text-xs font-semibold text-muted-foreground">{enabledInGroup}/{groupItems.length}</TableCell>
+                          <TableCell />
+                          <TableCell />
                         </TableRow>
                         {groupItems.map((menu) => <TableRow key={menu.feature_key}>
                           <TableCell className="font-medium">{menu.feature_label}</TableCell>
                           <TableCell className="text-muted-foreground">{menu.module_name}</TableCell>
                           <TableCell className="text-center"><Checkbox checked={Boolean(permissions[menu.feature_key])} onCheckedChange={(checked) => updateFeature(menu.feature_key, checked === true)} aria-label={`Akses ${menu.feature_label}`} /></TableCell>
+                          <TableCell className="text-center">{menu.feature_key === phMappingFeature && <Checkbox checked={mappingActions.can_delete} onCheckedChange={(checked) => updateMappingAction('can_delete', checked === true)} aria-label="Hak hapus mapping PH" />}</TableCell>
+                          <TableCell className="text-center">{menu.feature_key === phMappingFeature && <Checkbox checked={mappingActions.can_export} onCheckedChange={(checked) => updateMappingAction('can_export', checked === true)} aria-label="Hak ekspor mapping PH" />}</TableCell>
                         </TableRow>)}
                       </Fragment>
                     })}
-                    {matrixStatus === 'ready' && !menus.length && <TableRow><TableCell colSpan={3} className="h-28 text-center text-sm text-muted-foreground">Belum ada menu yang dapat diatur.</TableCell></TableRow>}
+                    {matrixStatus === 'ready' && !menus.length && <TableRow><TableCell colSpan={5} className="h-28 text-center text-sm text-muted-foreground">Belum ada menu yang dapat diatur.</TableCell></TableRow>}
                   </TableBody>
                 </Table>
               </div>

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/../helpers/collection_office_filter.php';
 
 class CollectionCreditVisitController
 {
@@ -32,6 +33,7 @@ class CollectionCreditVisitController
         $where = [];
         $bindings = [];
         $this->applyScope($where, $bindings, $actor, $scope);
+        $officeFilters = $this->availableOfficeFilters($scope);
 
         $defaultActualDate = $this->todayWib();
         $defaultClosingDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->modify('last day of previous month')->format('Y-m-d');
@@ -74,7 +76,17 @@ class CollectionCreditVisitController
             $bindings[':visit_action_type'] = $actionType;
         }
 
+        $actionCode = strtoupper(trim((string) ($query['kode_tindakan'] ?? '')));
+        if ($actionCode !== '' && (!preg_match('/^[A-Z0-9_-]{1,10}$/', $actionCode))) {
+            sendResponse(400, 'Kode hasil kunjungan tidak valid.', null);
+        }
+        if ($actionCode !== '') {
+            $where[] = 'a.kode_tindakan = :visit_filter_action_code';
+            $bindings[':visit_filter_action_code'] = $actionCode;
+        }
+
         $office = trim((string) ($query['kode_kantor'] ?? ''));
+        if (strtolower($office) === 'all') $office = '';
         if ($office !== '') {
             if (!preg_match('/^[0-9]{1,10}$/', $office)) sendResponse(400, 'Kode kantor tidak valid.', null);
             $allowed = $this->scopeOfficeCodes($scope);
@@ -83,6 +95,31 @@ class CollectionCreditVisitController
             }
             $where[] = 'a.kode_kantor = :visit_filter_office';
             $bindings[':visit_filter_office'] = $office;
+        }
+
+        $requestedKorwil = trim((string) ($query['korwil'] ?? ''));
+        $selectedKorwil = '';
+        if ($requestedKorwil !== '' && strtolower($requestedKorwil) !== 'all') {
+            $selectedKorwil = collectionOfficeResolveKorwilKey($requestedKorwil) ?? '';
+            if ($selectedKorwil === '') sendResponse(400, 'Filter Korwil tidak valid.', null);
+        }
+        if ($selectedKorwil !== '') {
+            $group = collectionOfficeKorwilGroup($selectedKorwil);
+            if ($group === null) sendResponse(400, 'Filter Korwil tidak valid.', null);
+            $allowed = $this->scopeOfficeCodes($scope);
+            if ($allowed !== null && !array_intersect($group['codes'], $allowed)) {
+                sendResponse(403, 'Korwil yang dipilih berada di luar cakupan akses akun.', null);
+            }
+            if ($office !== '' && !in_array(str_pad($office, 3, '0', STR_PAD_LEFT), $group['codes'], true)) {
+                sendResponse(403, 'Kantor yang dipilih tidak termasuk Korwil tersebut.', null);
+            }
+            $placeholders = [];
+            foreach ($group['codes'] as $index => $code) {
+                $placeholder = ':visit_filter_korwil_' . $index;
+                $placeholders[] = $placeholder;
+                $bindings[$placeholder] = $code;
+            }
+            $where[] = 'LPAD(a.kode_kantor, 3, \'0\') IN (' . implode(', ', $placeholders) . ')';
         }
 
         $page = $this->positiveInteger($query['page'] ?? 1, 'Halaman', 2147483647);
@@ -180,10 +217,14 @@ class CollectionCreditVisitController
                 'label' => (string) ($scope['label'] ?? 'Cakupan akun'),
                 'office_codes' => $scope['type'] === 'cabang' ? [(string) $scope['kode_kantor']] : ($scope['codes'] ?? []),
             ],
+            'offices' => $officeFilters['offices'],
+            'korwils' => $officeFilters['korwils'],
             'allowed_segments' => $allowedSegments,
             'filters' => [
                 'kode_kantor' => $office,
+                'korwil' => $selectedKorwil ?? '',
                 'jenis_tindakan' => $actionType,
+                'kode_tindakan' => $actionCode,
                 'segment' => $segmentFilter,
                 'closing_date' => $closingDate,
                 'actual_date' => $actualDate,
@@ -486,6 +527,69 @@ class CollectionCreditVisitController
             return array_values(array_unique(array_filter(array_map('strval', $scope['codes'] ?? []))));
         }
         return [];
+    }
+
+    private function availableOfficeFilters(array $scope): array
+    {
+        $codes = $this->scopeOfficeCodes($scope);
+        $conditions = [];
+        $bindings = [];
+
+        if ($codes !== null) {
+            $codes = array_values(array_unique(array_map(
+                static fn($code): string => preg_match('/^[0-9]{1,3}$/', (string) $code)
+                    ? str_pad((string) $code, 3, '0', STR_PAD_LEFT)
+                    : (string) $code,
+                $codes
+            )));
+            if (!$codes) return ['offices' => [], 'korwils' => []];
+            $placeholders = [];
+            foreach ($codes as $index => $code) {
+                $placeholder = ':credit_office_scope_' . $index;
+                $placeholders[] = $placeholder;
+                $bindings[$placeholder] = $code;
+            }
+            $conditions[] = "LPAD(TRIM(CAST(k.kode_kantor AS CHAR)), 3, '0') IN (" . implode(', ', $placeholders) . ')';
+        }
+
+        try {
+            $sql = "SELECT LPAD(TRIM(CAST(k.kode_kantor AS CHAR)), 3, '0') AS kode_kantor,
+                           COALESCE(MIN(NULLIF(k.nama_kantor, '')), CONCAT('Kantor ', LPAD(TRIM(CAST(k.kode_kantor AS CHAR)), 3, '0'))) AS nama_kantor
+                    FROM kode_kantor k";
+            if ($conditions) $sql .= ' WHERE ' . implode(' AND ', $conditions);
+            $sql .= " GROUP BY LPAD(TRIM(CAST(k.kode_kantor AS CHAR)), 3, '0') ORDER BY kode_kantor ASC";
+            $statement = $this->db->prepare($sql);
+            $statement->execute($bindings);
+            $offices = array_map(static function (array $row): array {
+                $code = (string) ($row['kode_kantor'] ?? '');
+                $group = collectionOfficeKorwilByOfficeCode($code);
+                return [
+                    'kode_kantor' => $code,
+                    'nama_kantor' => (string) ($row['nama_kantor'] ?? ('Kantor ' . $code)),
+                    'korwil' => $group['key'] ?? null,
+                    'korwil_label' => $group['label'] ?? null,
+                ];
+            }, $statement->fetchAll(PDO::FETCH_ASSOC));
+
+            $availableOfficeGroups = array_unique(array_filter(array_column($offices, 'korwil')));
+            $korwils = array_values(array_map(
+                static fn(array $group): array => [
+                    'key' => $group['key'],
+                    'label' => $group['label'],
+                    'start' => $group['start'],
+                    'end' => $group['end'],
+                ],
+                array_filter(
+                    collectionOfficeKorwilGroups(),
+                    static fn(array $group): bool => in_array($group['key'], $availableOfficeGroups, true)
+                )
+            ));
+
+            return ['offices' => $offices, 'korwils' => $korwils];
+        } catch (PDOException $error) {
+            error_log('Credit visit office filter options failed: ' . $error->getMessage());
+            return ['offices' => [], 'korwils' => []];
+        }
     }
 
     private function segmentValue($value): string

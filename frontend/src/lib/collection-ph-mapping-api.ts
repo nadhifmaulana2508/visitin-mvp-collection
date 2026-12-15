@@ -60,6 +60,34 @@ async function load<T>(basePath: string, params: URLSearchParams, signal?: Abort
   }
 }
 
+export async function deletePhPicMappings(
+  basePath: string,
+  input: { employee_id: string; created: string; kode_kantor?: string; korwil?: string },
+): Promise<{ employee_id: string; deleted_count: number }> {
+  let response: Response
+  try {
+    response = await fetch(`${basePath}/api/?action=collection_ph_pic_delete`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+  } catch {
+    throw new PhApiError('Tidak dapat terhubung ke server. Coba lagi.')
+  }
+
+  let payload: ApiEnvelope<{ employee_id: string; deleted_count: number }>
+  try {
+    payload = await response.json() as ApiEnvelope<{ employee_id: string; deleted_count: number }>
+  } catch {
+    throw new PhApiError('Respons server penghapusan mapping tidak dapat dibaca.', response.status)
+  }
+  if (!response.ok || payload.status !== 200 || !payload.data) {
+    throw new PhApiError(payload.message || 'Mapping PH gagal dihapus.', response.status)
+  }
+  return payload.data
+}
+
 export function loadPhMappingProgress(basePath: string, params: URLSearchParams, signal?: AbortSignal) {
   params.set('action', 'collection_ph_mapping_progress')
   return load<PhMappingProgressResponse>(basePath, params, signal)

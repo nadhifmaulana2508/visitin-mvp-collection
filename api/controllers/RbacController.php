@@ -51,10 +51,37 @@ class RbacController
     {
         $permissions = [];
         foreach (visitinRbacCatalog() as $menu) {
-            $permissions[] = [
+            $permission = [
                 'feature_key' => $menu['feature_key'],
                 'can_view' => !empty($access[$menu['access_key']]),
             ];
+            if ($menu['feature_key'] === 'visitin:page:ph_mapping_progress') {
+                $permission['can_delete'] = !empty($access['can_delete_ph_mapping']);
+                $permission['can_export'] = !empty($access['can_export_ph_mapping']);
+            }
+            $permissions[] = $permission;
+        }
+        return $permissions;
+    }
+
+    private function mappingActionPermissions(array $input): array
+    {
+        $all = $input['action_permissions'] ?? [];
+        if (!is_array($all)) {
+            sendResponse(422, 'Hak akses aksi tidak valid.');
+        }
+        $selected = $all['visitin:page:ph_mapping_progress'] ?? [];
+        if (!is_array($selected)) {
+            sendResponse(422, 'Hak aksi Progres Mapping PH tidak valid.');
+        }
+
+        $permissions = [];
+        foreach (['can_delete', 'can_export'] as $key) {
+            $value = $selected[$key] ?? false;
+            if (!in_array($value, [true, false, 1, 0, '1', '0'], true)) {
+                sendResponse(422, 'Hak aksi Progres Mapping PH tidak valid.');
+            }
+            $permissions[$key] = in_array($value, [true, 1, '1'], true) ? 1 : 0;
         }
         return $permissions;
     }
@@ -244,7 +271,7 @@ class RbacController
         ]);
     }
 
-    private function saveScopedMatrix(string $unit, string $job, array $selected): void
+    private function saveScopedMatrix(string $unit, string $job, array $selected, array $mappingActions): void
     {
         if ($unit !== '') {
             $delete = $this->pdo->prepare("DELETE FROM rbac_jabatan_permission
@@ -263,7 +290,7 @@ class RbacController
         $insert = $this->pdo->prepare("INSERT INTO rbac_jabatan_permission
             (unit_kerja, job_position, group_jabatan, kode_kantor, menu_id, can_view,
              can_create, can_update, can_delete, can_export, is_active, updated_by)
-            VALUES (:unit_kerja, :job_position, '', '*', :menu_id, :can_view, 0, 0, 0, 0, 1, :updated_by)");
+            VALUES (:unit_kerja, :job_position, '', '*', :menu_id, :can_view, 0, 0, :can_delete, :can_export, 1, :updated_by)");
         $menuId = $this->pdo->prepare('SELECT id FROM rbac_menu WHERE feature_key = :feature_key AND is_active = 1 LIMIT 1');
         $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
         foreach (visitinRbacCatalog() as $menu) {
@@ -277,6 +304,8 @@ class RbacController
                 'job_position' => $job,
                 'menu_id' => (int)$id,
                 'can_view' => isset($selected[$menu['feature_key']]) ? 1 : 0,
+                'can_delete' => $menu['feature_key'] === 'visitin:page:ph_mapping_progress' ? $mappingActions['can_delete'] : 0,
+                'can_export' => $menu['feature_key'] === 'visitin:page:ph_mapping_progress' ? $mappingActions['can_export'] : 0,
                 'updated_by' => $actorId,
             ]);
         }
@@ -304,6 +333,7 @@ class RbacController
     {
         $this->requireAdmin();
         $selected = $this->featureKeys($input);
+        $mappingActions = $this->mappingActionPermissions($input);
         $scope = strtolower(trim((string)($input['scope'] ?? 'role')));
 
         if ($scope === 'user' || $scope === 'pegawai') {
@@ -316,7 +346,7 @@ class RbacController
                       AND menu_id IN (SELECT id FROM rbac_menu WHERE feature_key LIKE 'visitin:%')");
                 $insert = $this->pdo->prepare("INSERT INTO rbac_user_permission
                     (employee_id, menu_id, can_view, can_create, can_update, can_delete, can_export, is_active, updated_by)
-                    VALUES (:employee_id, :menu_id, :can_view, 0, 0, 0, 0, 1, :updated_by)");
+                    VALUES (:employee_id, :menu_id, :can_view, 0, 0, :can_delete, :can_export, 1, :updated_by)");
                 $menuId = $this->pdo->prepare('SELECT id FROM rbac_menu WHERE feature_key = :feature_key AND is_active = 1 LIMIT 1');
                 foreach ($ids as $employeeId) {
                     $delete->execute(['employee_id' => $employeeId]);
@@ -330,6 +360,8 @@ class RbacController
                             'employee_id' => $employeeId,
                             'menu_id' => (int)$id,
                             'can_view' => isset($selected[$menu['feature_key']]) ? 1 : 0,
+                            'can_delete' => $menu['feature_key'] === 'visitin:page:ph_mapping_progress' ? $mappingActions['can_delete'] : 0,
+                            'can_export' => $menu['feature_key'] === 'visitin:page:ph_mapping_progress' ? $mappingActions['can_export'] : 0,
                             'updated_by' => $actorId,
                         ]);
                     }
@@ -361,7 +393,7 @@ class RbacController
 
         $this->pdo->beginTransaction();
         try {
-            $this->saveScopedMatrix($unit, $job, $selected);
+            $this->saveScopedMatrix($unit, $job, $selected, $mappingActions);
             $this->pdo->commit();
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {

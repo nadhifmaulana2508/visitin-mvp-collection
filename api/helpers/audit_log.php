@@ -75,13 +75,13 @@ function visitinAuditLogWrite(
         return;
     }
 
-    $safeEventKeys = ['auth.login', 'auth.logout', 'rbac.permissions_saved', 'rbac.user_permissions_reset', 'collection.ph_visit_created', 'collection.ph_pic_assigned'];
+    $safeEventKeys = ['auth.login', 'auth.logout', 'rbac.permissions_saved', 'rbac.user_permissions_reset', 'collection.ph_visit_created', 'collection.ph_pic_assigned', 'collection.ph_pic_deleted'];
     if (!in_array($eventKey, $safeEventKeys, true)) {
         return;
     }
 
     $safeMetadata = [];
-    foreach (['scope', 'target', 'target_count', 'feature_keys', 'visit_action', 'visit_type', 'visit_location', 'office_code'] as $key) {
+    foreach (['scope', 'target', 'target_count', 'feature_keys', 'visit_action', 'visit_type', 'visit_location', 'office_code', 'closing_date'] as $key) {
         if (!array_key_exists($key, $metadata)) {
             continue;
         }

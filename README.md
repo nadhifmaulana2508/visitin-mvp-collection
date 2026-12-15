@@ -42,17 +42,30 @@ cd visitin-mvp-collection
 # Buat api/.env.local untuk kredensial lokal; api/.env.local diabaikan Git
 # DB_NAME=visitin_ao_native_local, SIMPEG_DB_NAME tetap menunjuk database SIMPEG lokal
 
-# 3. Buat database
+# 3. Buat database Visitin satu kali
 php database/run_migration_dpk.php
-php database/run_migration_visitin_audit_log.php
 
-# 4. Jalankan
+# 4. Terapkan migrasi tabel/kolom/index, lalu build React
 npm run build
+
+# 5. Jalankan lokal
 php -S localhost:8080
 # Akses: http://localhost:8080/
 ```
 
 > Migration membuat database lokal Visitin beserta tabel prospek. Data dari Monbis tidak disalin; integrasi Monbis dapat ditambahkan lewat API yang disediakan.
+
+### Build dan migrasi skema
+
+`npm run build` dari root repository menjalankan migrasi skema Visitin terlebih dahulu, lalu membuat `frontend/dist`. Dependency frontend dipasang saat pertama kali build atau saat `frontend/package-lock.json` berubah. Migrasi menyiapkan tabel dan menambah kolom/index yang belum ada; pada data PH lama, `created` yang kosong diberi tanggal snapshot `2026-11-30` satu kali agar rekening tetap bisa ditampilkan. Migrasi menolak koneksi jika nama database tidak sama dengan `DB_NAME`, tidak mengandung `visitin`, atau terdeteksi sebagai Monbis. Atur `PHP_CLI` jika PHP CLI tidak tersedia di `PATH` (contoh Windows: `C:\xampp\php\php.exe`; aaPanel biasanya mendeteksinya otomatis).
+
+```bash
+npm run build           # Migrasi DB Visitin, lalu build FE
+npm run db:migrate      # Migrasi DB saja
+npm run build:frontend  # Build FE saja, tanpa koneksi database
+```
+
+Build menghasilkan file statis React di `frontend/dist`; prosesnya tidak membuka browser dan tidak mengubah route/halaman yang sedang dibuka. Di aaPanel jalankan `npm run build` dari direktori repository setelah `api/.env` berisi konfigurasi database Visitin server. Pastikan server menyalin/menyajikan `frontend/dist` setelah build.
 
 ---
 

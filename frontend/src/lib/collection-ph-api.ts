@@ -237,3 +237,24 @@ export async function assignPhPics(
     throw new PhApiError('Mapping PIC gagal disimpan. Periksa koneksi lalu coba lagi.')
   }
 }
+
+export type PhPicMappingInput = { no_rekening: string; id_peg: string; kode_kantor?: string }
+
+export async function importPhPicMappings(
+  basePath: string,
+  input: { created: string; kode_kantor?: string; mappings: PhPicMappingInput[] },
+): Promise<{ mapped_count: number; employee_count: number }> {
+  const params = new URLSearchParams({ action: 'collection_ph_pic_import' })
+  try {
+    const response = await fetch(`${basePath}/api/?${params.toString()}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    return await readPhResponse<{ mapped_count: number; employee_count: number }>(response)
+  } catch (error) {
+    if (error instanceof PhApiError) throw error
+    throw new PhApiError('Mapping dari file gagal disimpan. Periksa koneksi lalu coba lagi.')
+  }
+}

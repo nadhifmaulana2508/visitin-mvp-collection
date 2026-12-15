@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Save, Search, ShieldCheck, ShieldX, TriangleAlert, UserRoundCog, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Save, Search, ShieldCheck, ShieldX, TriangleAlert, Upload, UserRoundCog, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
 import { CollectionReportToggle, CollectionSearchPopover } from '@/components/collection-toolbar-actions'
@@ -19,6 +19,7 @@ import {
   assignPhPics,
   formatPhCurrency as formatCurrency,
   formatPhDate as formatSourceDate,
+  importPhPicMappings,
   loadPhPicEmployees,
   type PhDebtor,
   type PhListResponse,
@@ -29,6 +30,146 @@ type ApiEnvelope = { status: number; message?: string; data?: PhListResponse | n
 type LoadState = 'loading' | 'ready' | 'error' | 'forbidden' | 'unauthorized' | 'unavailable'
 
 const countFormatter = new Intl.NumberFormat('id-ID')
+
+type PhPicImportRow = { no_rekening: string; id_peg: string; kode_kantor?: string }
+
+function parseMappingRecords(records: string[][]): PhPicImportRow[] {
+  if (records.length < 2) throw new Error('File belum berisi baris mapping.')
+
+  const headers = records[0].map((value) => value.trim().toLowerCase().replace(/\s+/g, '_'))
+  const accountIndex = headers.findIndex((value) => ['no_rekening', 'nomor_rekening'].includes(value))
+  const employeeIndex = headers.findIndex((value) => ['id_peg', 'id_pegawai', 'employee_id'].includes(value))
+  const officeIndex = headers.indexOf('kode_kantor')
+  if (accountIndex < 0 || employeeIndex < 0) {
+    throw new Error('Header file harus memuat kolom no_rekening dan id_peg.')
+  }
+
+  const imported: PhPicImportRow[] = []
+  const seenAccounts = new Set<string>()
+  for (let index = 1; index < records.length; index += 1) {
+    const account = (records[index][accountIndex] || '').trim().replace(/^'/, '')
+    const employeeId = (records[index][employeeIndex] || '').trim().replace(/^'/, '')
+    const office = officeIndex >= 0 ? (records[index][officeIndex] || '').trim().replace(/^'/, '') : ''
+    if (!account && !employeeId) continue
+    if (!employeeId) continue
+    if (!account) throw new Error(`Baris ${index + 1}: id_peg terisi tetapi no_rekening kosong.`)
+    const mappingKey = office ? `${office}\u0000${account}` : account
+    if (seenAccounts.has(mappingKey)) throw new Error(`Nomor rekening ${account} muncul lebih dari sekali di file.`)
+    seenAccounts.add(mappingKey)
+    imported.push({ no_rekening: account, id_peg: employeeId, ...(office ? { kode_kantor: office } : {}) })
+    if (imported.length > 100000) throw new Error('Maksimal 100.000 mapping dalam satu file.')
+  }
+  if (imported.length === 0) throw new Error('Belum ada baris mapping yang bisa diimpor.')
+  return imported.sort((left, right) => (left.kode_kantor || '').localeCompare(right.kode_kantor || '', 'id') || left.no_rekening.localeCompare(right.no_rekening, 'id'))
+}
+
+function parseMappingCsv(content: string): PhPicImportRow[] {
+  const source = content.replace(/^\uFEFF/, '')
+  const firstLine = source.split(/\r?\n/, 1)[0] || ''
+  const delimiters = [',', ';', '\t']
+  const delimiter = delimiters.reduce((best, candidate) => {
+    const count = firstLine.split(candidate).length - 1
+    return count > best.count ? { delimiter: candidate, count } : best
+  }, { delimiter: ',', count: -1 }).delimiter
+  const records: string[][] = []
+  let row: string[] = []
+  let field = ''
+  let quoted = false
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index]
+    if (character === '"') {
+      if (quoted && source[index + 1] === '"') {
+        field += '"'
+        index += 1
+      } else {
+        quoted = !quoted
+      }
+    } else if (!quoted && character === delimiter) {
+      row.push(field)
+      field = ''
+    } else if (!quoted && (character === '\n' || character === '\r')) {
+      if (character === '\r' && source[index + 1] === '\n') index += 1
+      row.push(field)
+      if (row.some((value) => value.trim() !== '')) records.push(row)
+      row = []
+      field = ''
+    } else {
+      field += character
+    }
+  }
+  if (field !== '' || row.length > 0) {
+    row.push(field)
+    if (row.some((value) => value.trim() !== '')) records.push(row)
+  }
+  if (quoted) throw new Error('Format CSV tidak lengkap: tanda kutip belum ditutup.')
+  return parseMappingRecords(records)
+}
+
+async function readXlsxEntry(buffer: ArrayBuffer, targetName: string): Promise<string> {
+  const view = new DataView(buffer)
+  let endRecord = -1
+  for (let offset = buffer.byteLength - 22; offset >= Math.max(0, buffer.byteLength - 65557); offset -= 1) {
+    if (view.getUint32(offset, true) === 0x06054b50) {
+      endRecord = offset
+      break
+    }
+  }
+  if (endRecord < 0) throw new Error('File XLSX tidak memiliki indeks ZIP yang valid.')
+  const entryCount = view.getUint16(endRecord + 10, true)
+  let directoryOffset = view.getUint32(endRecord + 16, true)
+  const decoder = new TextDecoder()
+  for (let index = 0; index < entryCount; index += 1) {
+    if (view.getUint32(directoryOffset, true) !== 0x02014b50) throw new Error('Struktur workbook XLSX tidak valid.')
+    const method = view.getUint16(directoryOffset + 10, true)
+    const compressedSize = view.getUint32(directoryOffset + 20, true)
+    const nameLength = view.getUint16(directoryOffset + 28, true)
+    const extraLength = view.getUint16(directoryOffset + 30, true)
+    const commentLength = view.getUint16(directoryOffset + 32, true)
+    const localOffset = view.getUint32(directoryOffset + 42, true)
+    const name = decoder.decode(new Uint8Array(buffer, directoryOffset + 46, nameLength))
+    if (name === targetName) {
+      const localNameLength = view.getUint16(localOffset + 26, true)
+      const localExtraLength = view.getUint16(localOffset + 28, true)
+      const start = localOffset + 30 + localNameLength + localExtraLength
+      const compressed = new Uint8Array(buffer, start, compressedSize).slice()
+      if (method === 0) return decoder.decode(compressed)
+      if (method !== 8) throw new Error('Metode kompresi workbook XLSX belum didukung.')
+      if (!globalThis.DecompressionStream) throw new Error('Browser ini belum mendukung pembacaan file XLSX. Simpan file sebagai CSV UTF-8 lalu unggah kembali.')
+      const Decompressor = globalThis.DecompressionStream as unknown as new (format: string) => TransformStream<Uint8Array, Uint8Array>
+      const stream = new Blob([compressed]).stream().pipeThrough(new Decompressor('deflate-raw'))
+      return await new Response(stream).text()
+    }
+    directoryOffset += 46 + nameLength + extraLength + commentLength
+  }
+  throw new Error(`Bagian ${targetName} tidak ditemukan dalam workbook.`)
+}
+
+async function parseMappingXlsx(file: File): Promise<PhPicImportRow[]> {
+  const buffer = await file.arrayBuffer()
+  const sharedStrings = await readXlsxEntry(buffer, 'xl/sharedStrings.xml').catch(() => '')
+  const sharedDocument = sharedStrings ? new DOMParser().parseFromString(sharedStrings, 'application/xml') : null
+  const sharedValues = sharedDocument
+    ? Array.from(sharedDocument.getElementsByTagName('si')).map((item) => Array.from(item.getElementsByTagName('t')).map((node) => node.textContent || '').join(''))
+    : []
+  const sheetXml = await readXlsxEntry(buffer, 'xl/worksheets/sheet1.xml')
+  const documentXml = new DOMParser().parseFromString(sheetXml, 'application/xml')
+  if (documentXml.getElementsByTagName('parsererror').length > 0) throw new Error('Isi worksheet XLSX tidak valid.')
+  const records = Array.from(documentXml.getElementsByTagName('row')).map((row) => {
+    const values: string[] = []
+    Array.from(row.getElementsByTagName('c')).forEach((cell) => {
+      const reference = cell.getAttribute('r') || ''
+      const letters = reference.match(/^[A-Z]+/)?.[0] || ''
+      const columnIndex = Array.from(letters).reduce((result, character) => result * 26 + character.charCodeAt(0) - 64, 0) - 1
+      const type = cell.getAttribute('t')
+      const rawValue = cell.getElementsByTagName('v')[0]?.textContent || ''
+      const inlineValue = Array.from(cell.getElementsByTagName('t')).map((node) => node.textContent || '').join('')
+      const value = type === 's' ? sharedValues[Number(rawValue)] || '' : type === 'inlineStr' ? inlineValue : rawValue
+      if (columnIndex >= 0) values[columnIndex] = value
+    })
+    return values
+  })
+  return parseMappingRecords(records)
+}
 
 function todayJakarta() {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
@@ -96,9 +237,17 @@ export function CollectionPhListPage() {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('')
   const [assignmentSaving, setAssignmentSaving] = useState(false)
   const [employeeReload, setEmployeeReload] = useState(0)
+  const [mappingImportOpen, setMappingImportOpen] = useState(false)
+  const [mappingImportRows, setMappingImportRows] = useState<PhPicImportRow[]>([])
+  const [mappingImportFile, setMappingImportFile] = useState('')
+  const [mappingImportError, setMappingImportError] = useState('')
+  const [mappingImportSaving, setMappingImportSaving] = useState(false)
+  const [mappingExporting, setMappingExporting] = useState(false)
+  const [mappingImportProgress, setMappingImportProgress] = useState(0)
 
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
   const canManagePhMapping = appContext?.canManagePhMapping === true
+  const canExportPhMapping = appContext?.phMappingActions?.canExport === true
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 250)
@@ -319,6 +468,87 @@ export function CollectionPhListPage() {
     }
   }
 
+  async function downloadMappingExcel() {
+    setMappingExporting(true)
+    try {
+      const params = new URLSearchParams({ action: 'collection_ph_pic_export', created: createdFilter })
+      if (officeFilter !== 'all') params.set('kode_kantor', officeFilter)
+      const response = await fetch(`${basePath}/api/?${params.toString()}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'text/csv' },
+      })
+      if (!response.ok) {
+        let message = 'Ekspor seluruh data PH gagal dibuat.'
+        try {
+          const payload = await response.json() as { message?: string }
+          message = payload.message || message
+        } catch { /* Respons error bukan JSON. */ }
+        throw new Error(message)
+      }
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `mapping-hapus-buku-${createdFilter}${officeFilter !== 'all' ? `-kantor-${officeFilter}` : ''}.xlsx`
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Ekspor mapping gagal dibuat.')
+    } finally {
+      setMappingExporting(false)
+    }
+  }
+
+  async function readMappingCsv(file?: File) {
+    setMappingImportRows([])
+    setMappingImportFile(file?.name || '')
+    setMappingImportError('')
+    if (!file) return
+    try {
+      const rows = file.name.toLowerCase().endsWith('.xlsx')
+        ? await parseMappingXlsx(file)
+        : parseMappingCsv(await file.text())
+      setMappingImportRows(rows)
+    } catch (error) {
+      setMappingImportError(error instanceof Error ? error.message : 'File mapping tidak dapat dibaca.')
+    }
+  }
+
+  async function saveImportedMappings() {
+    if (!mappingImportRows.length) return
+    setMappingImportSaving(true)
+    setMappingImportProgress(0)
+    let processed = 0
+    try {
+      for (let start = 0; start < mappingImportRows.length; start += 5000) {
+        const result = await importPhPicMappings(basePath, {
+          created: createdFilter,
+          ...(officeFilter !== 'all' ? { kode_kantor: officeFilter } : {}),
+          mappings: mappingImportRows.slice(start, start + 5000),
+        })
+        processed += result.mapped_count
+        setMappingImportProgress(processed)
+      }
+      const employeeCount = new Set(mappingImportRows.map((row) => row.id_peg)).size
+      toast.success(`${countFormatter.format(processed)} rekening berhasil dipetakan ke ${countFormatter.format(employeeCount)} pegawai.`)
+      setMappingImportOpen(false)
+      setMappingImportRows([])
+      setMappingImportFile('')
+      setMappingImportError('')
+      setMappingImportProgress(0)
+      setReload((current) => current + 1)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Mapping dari file gagal disimpan.'
+      const message = processed > 0 ? `${countFormatter.format(processed)} rekening sudah tersimpan sebelum proses berhenti. ${reason}` : reason
+      setMappingImportError(message)
+      toast.error(message)
+      if (processed > 0) setReload((current) => current + 1)
+    } finally {
+      setMappingImportSaving(false)
+    }
+  }
+
   return (
     <div className="page-stack ph-list-page">
       <Card className="collection-list-card ph-list-card">
@@ -356,6 +586,9 @@ export function CollectionPhListPage() {
                   </Button>
                 </>
               ))}
+              {(canManagePhMapping || canExportPhMapping) && <Button type="button" variant="outline" className="ph-mapping-trigger" onClick={() => { setMappingImportOpen(true); setMappingImportRows([]); setMappingImportFile(''); setMappingImportError('') }} disabled={state !== 'ready'}>
+                <FileSpreadsheet size={15} /><span>Excel mapping</span>
+              </Button>}
               <CollectionFiltersPopover
                 korwils={korwilOptions}
                 offices={officeOptions}
@@ -669,6 +902,35 @@ export function CollectionPhListPage() {
             <Button type="button" onClick={saveMapping} disabled={employeesLoading || Boolean(employeesError) || !selectedEmployeeId || assignmentSaving || employees.length === 0}>
               <Save size={15} />{assignmentSaving ? 'Menyimpan…' : 'Simpan mapping'}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={mappingImportOpen} onOpenChange={(open) => { if (!mappingImportSaving) setMappingImportOpen(open) }}>
+        <DialogContent className="ph-pic-dialog ph-pic-import-dialog">
+          <DialogHeader>
+            <DialogTitle>Mapping lewat Excel</DialogTitle>
+            <DialogDescription>{canExportPhMapping ? 'Unduh workbook Excel seluruh rekening pada snapshot Closing sesuai cakupan akses.' : 'Unggah workbook mapping untuk memperbarui penanggung jawab rekening pada cakupan akses Anda.'}{canManagePhMapping && canExportPhMapping ? ' Isi kolom id_peg, lalu unggah workbook kembali.' : ''}</DialogDescription>
+          </DialogHeader>
+          <div className="ph-pic-dialog-summary">
+            <span>Snapshot Closing<strong>{formatSourceDate(createdFilter)}</strong></span>
+            <span>Data ekspor<strong>Semua rekening dalam cakupan</strong></span>
+          </div>
+          {canExportPhMapping && <Button type="button" variant="outline" onClick={() => void downloadMappingExcel()} disabled={mappingExporting || state !== 'ready'}>
+            <Download size={15} /> {mappingExporting ? 'Menyiapkan file…' : 'Unduh semua data PH (.xlsx)'}
+          </Button>}
+          {canManagePhMapping && <div className="collection-office-filter-field">
+            <Label htmlFor="ph-pic-mapping-file">Unggah file mapping</Label>
+            <Input id="ph-pic-mapping-file" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; void readMappingCsv(file) }} disabled={mappingImportSaving} />
+            <span className="field-hint">Format Excel (.xlsx) atau CSV UTF-8. Baris dengan id_peg kosong dilewati. Isi kolom no_rekening dan id_peg; kode_kantor terisi otomatis. Maksimal 100.000 rekening.</span>
+          </div>}
+          {canManagePhMapping && mappingImportFile && <div className="ph-pic-state" role="status">{mappingImportFile}{mappingImportRows.length > 0 ? ` · ${countFormatter.format(mappingImportRows.length)} mapping siap diproses` : ''}{mappingImportSaving ? ` · tersimpan ${countFormatter.format(mappingImportProgress)}` : ''}</div>}
+          {canManagePhMapping && mappingImportError && <div className="ph-pic-error" role="alert">{mappingImportError}</div>}
+          {canManagePhMapping && mappingImportRows.length > 0 && <div className="ph-amount-call-notice" role="status">Mapping lama akan diperbarui mengikuti file. Sistem memvalidasi pegawai aktif dan memproses maksimal 5.000 baris per batch; batch yang berhasil tetap tersimpan jika ada batch berikutnya yang gagal.</div>}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setMappingImportOpen(false)} disabled={mappingImportSaving}>Batal</Button>
+            {canManagePhMapping && <Button type="button" onClick={() => void saveImportedMappings()} disabled={mappingImportRows.length === 0 || mappingImportSaving}>
+              <Upload size={15} /> {mappingImportSaving ? 'Menyimpan…' : `Terapkan${mappingImportRows.length ? ` · ${countFormatter.format(mappingImportRows.length)}` : ''}`}
+            </Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>

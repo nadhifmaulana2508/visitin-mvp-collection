@@ -1,3 +1,5 @@
+import type { PhKorwilOption, PhOfficeOption } from '@/lib/collection-ph-api'
+
 export type CreditVisit = {
   id: string
   account: string
@@ -35,10 +37,14 @@ export type CreditVisitListResponse = {
   items: CreditVisit[]
   summary: { visit_count: number; debtor_count: number; employee_count: number }
   scope: { type: string; label: string; office_codes: string[] }
+  offices: PhOfficeOption[]
+  korwils: PhKorwilOption[]
   allowed_segments: Array<'BE' | 'FE' | 'SC'>
   filters: {
     kode_kantor: string
+    korwil: string
     jenis_tindakan: string
+    kode_tindakan: string
     segment: string
     closing_date: string
     actual_date: string

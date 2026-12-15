@@ -200,6 +200,10 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
         'authenticated' => !empty($_SESSION['user_data']),
         'canManageRbac' => !$isAuditLogRoute && visitinRbacIsAdmin($sessionUser),
         'canManagePhMapping' => !$isAuditLogRoute && visitinRbacCanManagePhMapping($sessionUser),
+        'phMappingActions' => [
+            'canDelete' => !$isAuditLogRoute && (visitinRbacIsAdmin($sessionUser) || !empty($menuAccess['can_delete_ph_mapping'])),
+            'canExport' => !$isAuditLogRoute && (visitinRbacIsAdmin($sessionUser) || !empty($menuAccess['can_export_ph_mapping'])),
+        ],
         'canViewAuditLog' => $canViewAuditLog,
         'auditLogOnly' => $isAuditLogRoute && $canViewAuditLog,
         'menuAccess' => [
