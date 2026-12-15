@@ -237,7 +237,12 @@ class RbacController
                 (string)($employee['unit_kerja'] ?? ''),
                 $employeeId
             );
-            $source = visitinRbacReadUserAccess($this->pdo, $employeeId) === null ? 'effective' : 'override';
+            $userOverride = visitinRbacReadUserAccess($this->pdo, $employeeId);
+            $source = $userOverride === null ? 'effective' : 'override';
+            $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
+            if ($source === 'effective' && $employeeId === $actorId && visitinRbacIsAdmin($this->actor)) {
+                $access = visitinRbacGrantAllMenuAccess($access);
+            }
             sendResponse(200, 'Akses efektif pegawai berhasil dimuat.', [
                 'employee_id' => $employeeId,
                 'permissions' => $this->permissionList($access),

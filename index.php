@@ -157,14 +157,20 @@ if ($isAuditLogRoute && !$canViewAuditLog) {
 
 if ($useReactDevServer || is_file($reactIndexPath)) {
     $menuAccess = visitinRbacDefaultAccess((string)($sessionUser['job_position'] ?? ''), $sessionUser);
+    $userMenuOverride = null;
     if (!$isAuditLogRoute && !empty($sessionUser['employee_id'])) {
         try {
+            $menuPdo = Database::getVisitin();
             $menuAccess = visitinRbacMenuAccess(
-                Database::getVisitin(),
+                $menuPdo,
                 (string)($sessionUser['job_position'] ?? ''),
                 (string)($sessionUser['unit_kerja'] ?? ''),
                 (string)($sessionUser['employee_id'] ?? $sessionUser['id_peg'] ?? ''),
                 $sessionUser
+            );
+            $userMenuOverride = visitinRbacReadUserAccess(
+                $menuPdo,
+                (string)($sessionUser['employee_id'] ?? $sessionUser['id_peg'] ?? '')
             );
         } catch (Throwable $error) {
             error_log('Visitin React menu access lookup failed: ' . $error->getMessage());
@@ -178,7 +184,9 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
             ]);
         }
     }
-    if (visitinRbacIsAdmin($sessionUser)) {
+    // Admins start with every menu enabled, but a saved per-user matrix is
+    // authoritative so administrators can hide the menus they do not use.
+    if (visitinRbacIsAdmin($sessionUser) && $userMenuOverride === null) {
         $menuAccess = visitinRbacGrantAllMenuAccess($menuAccess);
     }
     $hasAssignedPhAccounts = false;
