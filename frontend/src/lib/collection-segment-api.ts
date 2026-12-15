@@ -90,7 +90,7 @@ export class CollectionSegmentApiError extends Error {
 async function getData<T>(basePath: string, params: URLSearchParams, signal?: AbortSignal): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'GET',
       credentials: 'include',
       headers: { Accept: 'application/json' },

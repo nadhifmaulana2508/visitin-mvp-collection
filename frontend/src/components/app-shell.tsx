@@ -252,7 +252,7 @@ export function AppShell() {
     const basePath = (appContext?.basePath || '').replace(/\/$/, '')
 
     try {
-    const response = await fetch(`${basePath}/api/index.php?action=logout`, {
+    const response = await fetch(`${basePath}/index.php?url=api/index&action=logout`, {
         method: 'POST',
         credentials: 'include',
         headers: { Accept: 'application/json' },

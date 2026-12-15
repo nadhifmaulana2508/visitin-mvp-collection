@@ -84,7 +84,7 @@ export class PhVisitApiError extends Error {
 export async function loadPhVisitActionCatalog(basePath: string, signal?: AbortSignal, assignedOnly = false): Promise<PhVisitAction[]> {
   const params = new URLSearchParams({ action: assignedOnly ? 'collection_ph_my_visit_action_catalog' : 'collection_visit_action_catalog' })
   try {
-    const response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'GET',
       credentials: 'include',
       headers: { Accept: 'application/json' },
@@ -119,7 +119,7 @@ export async function loadPhVisits(
 ): Promise<PhVisitListResponse> {
   params.set('action', 'collection_ph_visit_list')
   try {
-    const response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'GET',
       credentials: 'include',
       headers: { Accept: 'application/json' },
@@ -143,7 +143,7 @@ export async function loadPhVisitHistory(
 ): Promise<PhVisitHistoryResponse> {
   const params = new URLSearchParams({ action: assignedOnly ? 'collection_ph_my_visit_history' : 'collection_ph_visit_history', account, page: String(page), per_page: String(perPage) })
   try {
-    const response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'GET',
       credentials: 'include',
       headers: { Accept: 'application/json' },
@@ -165,7 +165,7 @@ export async function loadPhVisit(
 ): Promise<PhVisit> {
   const params = new URLSearchParams({ action: assignedOnly ? 'collection_ph_my_visit_detail' : 'collection_ph_visit_detail', id })
   try {
-    const response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'GET',
       credentials: 'include',
       headers: { Accept: 'application/json' },
@@ -204,7 +204,7 @@ export async function createPhVisit(
 ): Promise<PhVisit> {
   const params = new URLSearchParams({ action: assignedOnly ? 'collection_ph_my_visit_create' : 'collection_ph_visit_create' })
   try {
-    const response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'POST',
       credentials: 'include',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -219,5 +219,5 @@ export async function createPhVisit(
 
 export function phVisitPhotoUrl(basePath: string, id: string, assignedOnly = false): string {
   const params = new URLSearchParams({ action: assignedOnly ? 'collection_ph_my_visit_photo' : 'collection_ph_visit_photo', id })
-  return `${basePath}/api/index.php?${params.toString()}`
+  return `${basePath}/index.php?url=api/index&${params.toString()}`
 }

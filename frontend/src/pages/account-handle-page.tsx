@@ -70,7 +70,7 @@ export function AccountHandlePage() {
     setState('loading')
     setError('')
 
-    fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       credentials: 'include',
       headers: { Accept: 'application/json' },
       signal: controller.signal,

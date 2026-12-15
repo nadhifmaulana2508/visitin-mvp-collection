@@ -280,7 +280,7 @@ export function CollectionPhListPage() {
     setData(null)
     setErrorMessage('')
 
-    fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'GET',
       credentials: 'include',
       headers: { Accept: 'application/json' },
@@ -473,7 +473,7 @@ export function CollectionPhListPage() {
     try {
       const params = new URLSearchParams({ action: 'collection_ph_pic_export', created: createdFilter })
       if (officeFilter !== 'all') params.set('kode_kantor', officeFilter)
-      const response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+      const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
         method: 'GET',
         credentials: 'include',
         headers: { Accept: 'text/csv' },

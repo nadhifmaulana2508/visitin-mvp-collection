@@ -37,7 +37,7 @@ type ApiEnvelope<T> = { status: number; message?: string; data?: T | null }
 
 async function load<T>(basePath: string, params: URLSearchParams, signal?: AbortSignal): Promise<T> {
   try {
-    const response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'GET',
       credentials: 'include',
       headers: { Accept: 'application/json' },
@@ -66,7 +66,7 @@ export async function deletePhPicMappings(
 ): Promise<{ employee_id: string; deleted_count: number }> {
   let response: Response
   try {
-    response = await fetch(`${basePath}/api/index.php?action=collection_ph_pic_delete`, {
+    response = await fetch(`${basePath}/index.php?url=api/index&action=collection_ph_pic_delete`, {
       method: 'POST',
       credentials: 'include',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },

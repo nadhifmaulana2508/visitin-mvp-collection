@@ -56,6 +56,12 @@ if ($appBasePath !== '' && ($requestUri === $appBasePath || str_starts_with($req
 
 $url = trim($requestUri, '/');
 
+// API calls from hosts that only execute the root PHP front controller can
+// dispatch through /index.php?url=api/index&action=....
+if ($url === 'index.php' && ($_GET['url'] ?? '') === 'api/index') {
+    $url = 'api/index';
+}
+
 // =========================
 // STATIC UPLOAD FALLBACK (aaPanel/Nginx rewrite)
 // =========================

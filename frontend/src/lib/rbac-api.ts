@@ -54,7 +54,7 @@ async function request<T>(basePath: string, action: string, options: RequestInit
   const headers = new Headers(options.headers)
   if (!headers.has('Accept')) headers.set('Accept', 'application/json')
   try {
-    response = await fetch(`${basePath.replace(/\/$/, '')}/api/index.php?action=${action}`, {
+    response = await fetch(`${basePath.replace(/\/$/, '')}/index.php?url=api/index&action=${action}`, {
       ...options,
       credentials: 'include',
       headers,

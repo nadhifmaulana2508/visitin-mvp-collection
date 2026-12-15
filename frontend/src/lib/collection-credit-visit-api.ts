@@ -100,7 +100,7 @@ async function request<T>(basePath: string, params: URLSearchParams, signal?: Ab
   try {
     const headers = new Headers(init?.headers)
     headers.set('Accept', 'application/json')
-    response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       ...init,
       method: init?.method || 'GET',
       credentials: 'include',

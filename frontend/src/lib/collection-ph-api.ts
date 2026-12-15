@@ -112,7 +112,7 @@ export async function loadPhDebtor(
     if (options.actualDate) params.set('actual_date', options.actualDate)
     let response: Response
     try {
-      response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+      response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
         method: 'GET',
         credentials: 'include',
         headers: { Accept: 'application/json' },
@@ -183,7 +183,7 @@ export async function loadPhList(
 ): Promise<PhListResponse> {
   params.set('action', 'collection_ph_list')
   try {
-    const response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'GET',
       credentials: 'include',
       headers: { Accept: 'application/json' },
@@ -205,7 +205,7 @@ export async function loadPhPicEmployees(
 ): Promise<{ office_code: string; employees: PhPicEmployee[] }> {
   const params = new URLSearchParams({ action: 'collection_ph_pic_employees', kode_kantor: officeCode, created: closingDate })
   try {
-    const response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'GET',
       credentials: 'include',
       headers: { Accept: 'application/json' },
@@ -225,7 +225,7 @@ export async function assignPhPics(
 ): Promise<PhPicAssignmentResponse> {
   const params = new URLSearchParams({ action: 'collection_ph_pic_assign' })
   try {
-    const response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'POST',
       credentials: 'include',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -246,7 +246,7 @@ export async function importPhPicMappings(
 ): Promise<{ mapped_count: number; employee_count: number }> {
   const params = new URLSearchParams({ action: 'collection_ph_pic_import' })
   try {
-    const response = await fetch(`${basePath}/api/index.php?${params.toString()}`, {
+    const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'POST',
       credentials: 'include',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },

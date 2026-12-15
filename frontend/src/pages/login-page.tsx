@@ -32,7 +32,7 @@ export function LoginPage() {
     setError('')
     setLoading(true)
     try {
-    const response = await fetch(`${basePath}/api/index.php?action=login`, {
+    const response = await fetch(`${basePath}/index.php?url=api/index&action=login`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
