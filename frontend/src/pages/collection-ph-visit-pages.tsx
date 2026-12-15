@@ -312,27 +312,31 @@ function PhDebtorSummary({ debtor }: { debtor: PhDebtor }) {
     LNS: 'LNS · Pelunasan',
     RES: 'RES · Restruktur',
   }
-  const paymentStatus = debtor.payment_status === 'paid'
-    ? 'Sudah bayar'
-    : debtor.payment_status === 'unpaid'
-      ? 'Belum bayar'
-      : 'Belum tersedia'
-  const visitStatus = debtor.last_visit_status === 'contacted'
-    ? 'Contacted'
-    : debtor.last_visit_status === 'non_contacted'
-      ? 'Non-contacted'
-      : 'Belum ada kunjungan'
+  const paymentStatus = debtor.balance_pending
+    ? 'Memuat data pembayaran…'
+    : debtor.payment_status === 'paid'
+      ? 'Sudah bayar'
+      : debtor.payment_status === 'unpaid'
+        ? 'Belum bayar'
+        : 'Belum tersedia'
+  const visitStatus = debtor.balance_pending
+    ? 'Memuat aktivitas…'
+    : debtor.last_visit_status === 'contacted'
+      ? 'Contacted'
+      : debtor.last_visit_status === 'non_contacted'
+        ? 'Non-contacted'
+        : 'Belum ada kunjungan'
   return <div className="ph-account-summary-stack">
     <Card className="panel-card ph-account-balance-card">
       <CardContent className="ph-account-balance-content">
         <div className="ph-account-balance-primary">
           <span>Saldo PH saat ini</span>
-          <strong>{formatPhCurrency(debtor.saldo_ph)}</strong>
+          <strong>{debtor.balance_pending ? 'Memuat…' : formatPhCurrency(debtor.saldo_ph)}</strong>
           <small>Saldo closing dikurangi Amount Call</small>
         </div>
         <div className="ph-account-balance-breakdown">
           <div><span>Saldo closing</span><strong>{formatPhCurrency(debtor.saldo_hapus_buku)}</strong></div>
-          <div><span>Amount Call</span><strong>{formatPhCurrency(debtor.amount_call ?? null)}</strong></div>
+          <div><span>Amount Call</span><strong>{debtor.balance_pending ? 'Memuat…' : formatPhCurrency(debtor.amount_call ?? null)}</strong></div>
           <small>Periode {formatPhDate(debtor.created || null)} – {formatPhDate(debtor.actual_date || null)}</small>
         </div>
       </CardContent>
@@ -363,7 +367,7 @@ function PhDebtorSummary({ debtor }: { debtor: PhDebtor }) {
               label="Pembayaran terakhir"
               value={debtor.last_payment
                 ? `${formatPhCurrency(debtor.last_payment.amount)} · ${formatPhDate(debtor.last_payment.transaction_date)}`
-                : 'Belum ada'}
+                : debtor.balance_pending ? 'Memuat data pembayaran…' : 'Belum ada'}
             />
             <PhField label="Rekening tabungan" value={debtor.rekening_tabungan?.join(' · ') || '—'} wide />
           </CardContent>
@@ -372,9 +376,9 @@ function PhDebtorSummary({ debtor }: { debtor: PhDebtor }) {
         <Card className="panel-card ph-account-section">
           <CardHeader className="panel-heading"><div><CardTitle>Aktivitas penagihan</CardTitle><CardDescription>Kunjungan dan janji tindak lanjut terbaru.</CardDescription></div></CardHeader>
           <CardContent className="ph-account-summary-grid">
-            <PhField label="Kunjungan dalam rentang" value={`${countFormatter.format(debtor.visit_frequency || 0)} kali`} />
+            <PhField label="Kunjungan dalam rentang" value={debtor.balance_pending ? 'Memuat…' : `${countFormatter.format(debtor.visit_frequency || 0)} kali`} />
             <PhField label="Status kunjungan terakhir" value={`${visitStatus}${debtor.last_visit_code ? ` · ${debtor.last_visit_code}` : ''}${debtor.last_visit_at ? ` · ${formatPhDate(debtor.last_visit_at.slice(0, 10))}` : ''}`} />
-            <PhField label="Janji bayar terakhir" value={debtor.last_promise_code ? `${promiseLabels[debtor.last_promise_code] || debtor.last_promise_code} · ${formatPhDate(debtor.last_promise_at?.slice(0, 10) || null)}` : 'Belum ada'} wide />
+            <PhField label="Janji bayar terakhir" value={debtor.balance_pending ? 'Memuat…' : debtor.last_promise_code ? `${promiseLabels[debtor.last_promise_code] || debtor.last_promise_code} · ${formatPhDate(debtor.last_promise_at?.slice(0, 10) || null)}` : 'Belum ada'} wide />
           </CardContent>
         </Card>
       </div>

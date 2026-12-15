@@ -1207,7 +1207,10 @@ class CollectionPhController
 
         try {
             $accountQuery = $this->db->prepare(
-                'SELECT p.id, p.kode_kantor, p.nomor_rekening
+                'SELECT p.id, p.kode_kantor, p.nomor_rekening,
+                        p.nomor_rekening_lama, p.nama_nasabah, p.nama_kantor,
+                        p.alamat, p.desa, p.kecamatan, p.kabupaten_kota,
+                        p.created, p.plafond, p.saldo_hapus_buku
                  FROM collection_ph_unhandled p
                  WHERE ' . implode(' AND ', $accountConditions) . '
                  ORDER BY p.source_row ASC LIMIT 1'
@@ -1216,6 +1219,30 @@ class CollectionPhController
             $account = $accountQuery->fetch(PDO::FETCH_ASSOC);
             if (!$account) {
                 sendResponse(404, 'Rekening PH tidak ditemukan pada cakupan akun ini.', null);
+            }
+
+            if ($fastMode) {
+                $fastRow = array_merge($account, [
+                    'actual_date' => $actualDate,
+                    'pic_employee_id' => null,
+                    'pic_employee_name' => null,
+                    'pic_employee_job_position' => null,
+                    'amount_call' => null,
+                    'last_payment_date' => null,
+                    'last_payment_amount' => null,
+                    'saldo_ph' => null,
+                    'rekening_tabungan_csv' => '',
+                    'visit_frequency' => 0,
+                    'last_promise_code' => null,
+                    'last_promise_at' => null,
+                    'last_promise_amount' => null,
+                    'last_visit_status' => null,
+                    'last_visit_code' => null,
+                    'last_visit_at' => null,
+                ]);
+                $debtor = $this->mapPhDebtor($fastRow);
+                $debtor['balance_pending'] = true;
+                sendResponse(200, 'Identitas rekening PH berhasil dimuat.', $debtor);
             }
 
             $rangeClosingDate = (new DateTimeImmutable($rangeStart))->modify('-1 day')->format('Y-m-d');
