@@ -9,6 +9,8 @@ import type { CollectionLine } from '@/lib/demo-data'
 
 const appBasename = appContext?.basePath?.replace(/\/$/, '') || undefined
 const DashboardPage = lazy(() => import('@/pages/dashboard').then((module) => ({ default: module.DashboardPage })))
+const MappedPhDashboardPage = lazy(() => import('@/pages/mapped-ph-dashboard').then((module) => ({ default: module.MappedPhDashboardPage })))
+const HomeSummaryPage = appContext?.accountHandle?.mappedPh === true ? MappedPhDashboardPage : DashboardPage
 const AccountHandlePage = lazy(() => import('@/pages/account-handle-page').then((module) => ({ default: module.AccountHandlePage })))
 const CollectionPhListPage = lazy(() => import('@/pages/collection-ph-list-page').then((module) => ({ default: module.CollectionPhListPage })))
 const CollectionPhVisitRecapPage = lazy(() => import('@/pages/collection-ph-visit-pages').then((module) => ({ default: module.CollectionPhVisitRecapPage })))
@@ -101,7 +103,7 @@ function App() {
             <Routes>
               <Route element={<AppRouteShell />}>
               <Route path="audit-log" element={appContext?.canViewAuditLog ? <Suspense fallback={<RouteLoading />}><AuditLogPage /></Suspense> : <Navigate to="/" replace />} />
-              <Route index element={appContext?.authenticated === false ? <Navigate to="/login" replace /> : <GuardedMenu menu="dashboard"><Suspense fallback={<RouteLoading />}><DashboardPage /></Suspense></GuardedMenu>} />
+              <Route index element={appContext?.authenticated === false ? <Navigate to="/login" replace /> : <GuardedMenu menu="dashboard"><Suspense fallback={<RouteLoading />}><HomeSummaryPage /></Suspense></GuardedMenu>} />
               <Route path="no-menu" element={<NoMenuPage />} />
               <Route path="home" element={<Navigate to="/" replace />} />
               <Route path="setting_rbac" element={appContext?.canManageRbac ? <Suspense fallback={<RouteLoading />}><RbacAdminPage /></Suspense> : <Navigate to="/" replace />} />

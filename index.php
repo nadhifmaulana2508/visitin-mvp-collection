@@ -198,6 +198,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
             error_log('Visitin Account Handle menu lookup failed: ' . $error->getMessage());
         }
     }
+    $hasMappedPhAccounts = $hasAssignedPhAccounts;
     if (visitinRbacIsAdmin($sessionUser)) {
         $hasAssignedPhAccounts = true;
     }
@@ -225,6 +226,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
         ],
         'accountHandle' => [
             'ph' => !$isAuditLogRoute && $hasAssignedPhAccounts,
+            'mappedPh' => !$isAuditLogRoute && $hasMappedPhAccounts,
         ],
         'user' => [
             'name' => (string)($sessionUser['full_name'] ?? $sessionUser['nama'] ?? ''),

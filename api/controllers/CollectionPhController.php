@@ -471,7 +471,9 @@ class CollectionPhController
             }
         }
 
-        $this->list($query, $scope, $isAdmin ? null : $employeeId);
+        // Account Handle is always limited to the logged-in employee's assignments,
+        // including administrators who also have mapping-management access.
+        $this->list($query, $scope, $employeeId);
     }
 
     public function assignPics(array $input, array $scope, array $actor): void
@@ -1071,6 +1073,10 @@ class CollectionPhController
         if ($promiseAction !== 'all' && $promiseAction !== 'none' && !in_array($promiseAction, $promiseCodes, true)) {
             sendResponse(422, 'Filter janji bayar tidak valid.', null);
         }
+        $promiseTargetsOnly = $this->queryString($query, 'promise_targets', 1);
+        if (!in_array($promiseTargetsOnly, ['', '0', '1'], true)) {
+            sendResponse(422, 'Parameter target janji bayar tidak valid.', null);
+        }
 
         $amountCall = $this->ensureAmountCallCache(
             $created,
@@ -1130,8 +1136,14 @@ class CollectionPhController
 
         $promiseCodeFilter = "(SELECT vp.kode_tindakan FROM collection_ph_visits vp
             WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN ('PTP', 'PET', 'PPK', 'LNS', 'RES')
+                AND vp.tanggal_janji IS NOT NULL
                 AND vp.created_at >= :ph_promise_filter_start AND vp.created_at < :ph_promise_filter_end
             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1)";
+        if ($promiseTargetsOnly === '1') {
+            $summaryBindings[':ph_promise_filter_start'] = $visitStart;
+            $summaryBindings[':ph_promise_filter_end'] = $visitEnd;
+            $summaryConditions[] = $promiseCodeFilter . ' IS NOT NULL';
+        }
         if ($promiseAction !== 'all') {
             $summaryBindings[':ph_promise_filter_start'] = $visitStart;
             $summaryBindings[':ph_promise_filter_end'] = $visitEnd;
@@ -1218,7 +1230,18 @@ class CollectionPhController
             $summary = $this->db->prepare(
                 'SELECT COUNT(*) AS total_accounts, ' . ($amountCall['ready']
                     ? 'COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0)'
-                    : 'NULL') . ' AS total_saldo_ph
+                    : 'NULL') . ' AS total_saldo_ph, ' . ($amountCall['ready']
+                    ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
+                       COALESCE(SUM(CASE WHEN YEAR(p.tanggal_hapus_buku) <= 2019 THEN COALESCE(ac.amount_call, 0.00) * 0.15 ELSE 0 END), 0.00) AS reward_before_2020,
+                       COALESCE(SUM(CASE WHEN YEAR(p.tanggal_hapus_buku) BETWEEN 2020 AND 2023 THEN COALESCE(ac.amount_call, 0.00) * 0.125 ELSE 0 END), 0.00) AS reward_2020_2023,
+                       COALESCE(SUM(CASE WHEN YEAR(p.tanggal_hapus_buku) BETWEEN 2024 AND 2026 THEN COALESCE(ac.amount_call, 0.00) * 0.10 ELSE 0 END), 0.00) AS reward_2024_2026,
+                       COALESCE(SUM(COALESCE(ac.amount_call, 0.00) * CASE
+                           WHEN YEAR(p.tanggal_hapus_buku) <= 2019 THEN 0.15
+                           WHEN YEAR(p.tanggal_hapus_buku) BETWEEN 2020 AND 2023 THEN 0.125
+                           WHEN YEAR(p.tanggal_hapus_buku) BETWEEN 2024 AND 2026 THEN 0.10
+                           ELSE 0 END), 0.00) AS total_estimated_reward'
+                    : 'NULL AS total_amount_call, NULL AS reward_before_2020, NULL AS reward_2020_2023,
+                       NULL AS reward_2024_2026, NULL AS total_estimated_reward') . '
                  ' . $joinedFrom .
                 ($summaryConditions ? ' WHERE ' . implode(' AND ', $summaryConditions) : '')
             );
@@ -1265,12 +1288,19 @@ class CollectionPhController
                                 AND vc.created_at < :ph_visit_select_end) AS visit_frequency,
                         (SELECT vp.kode_tindakan FROM collection_ph_visits vp
                             WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
+                                AND vp.tanggal_janji IS NOT NULL
                                 AND vp.created_at >= :ph_promise_select_start AND vp.created_at < :ph_promise_select_end
                             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1) AS last_promise_code,
-                        (SELECT vp.created_at FROM collection_ph_visits vp
+                        (SELECT vp.tanggal_janji FROM collection_ph_visits vp
                             WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
+                                AND vp.tanggal_janji IS NOT NULL
                                 AND vp.created_at >= :ph_promise_date_start AND vp.created_at < :ph_promise_date_end
                             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1) AS last_promise_at,
+                        (SELECT vp.nominal_janji FROM collection_ph_visits vp
+                            WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
+                                AND vp.tanggal_janji IS NOT NULL
+                                AND vp.created_at >= :ph_promise_amount_start AND vp.created_at < :ph_promise_amount_end
+                            ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1) AS last_promise_amount,
                         (SELECT action.status_kunjungan FROM collection_ph_visits lv
                             LEFT JOIN collection_visit_action_catalog action ON action.kode_tindakan = lv.kode_tindakan
                             WHERE lv.ph_account_id = p.id
@@ -1282,7 +1312,7 @@ class CollectionPhController
                             WHERE lv.ph_account_id = p.id
                             ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_at
                  ' . $joinedFrom . $where . '
-                 ORDER BY p.source_row ASC
+                 ' . ($promiseTargetsOnly === '1' ? 'ORDER BY last_promise_at ASC, p.source_row ASC' : 'ORDER BY p.source_row ASC') . '
                  LIMIT :limit OFFSET :offset'
             );
             $rowBindings = $bindings + [
@@ -1293,6 +1323,8 @@ class CollectionPhController
                 ':ph_promise_select_end' => $visitEnd,
                 ':ph_promise_date_start' => $visitStart,
                 ':ph_promise_date_end' => $visitEnd,
+                ':ph_promise_amount_start' => $visitStart,
+                ':ph_promise_amount_end' => $visitEnd,
             ];
             if ($amountCall['ready']) {
                 $rowBindings[':ph_amount_call_cache_key'] = $amountCall['cache_key'];
@@ -1311,6 +1343,21 @@ class CollectionPhController
                     'total_saldo_ph' => $summary['total_saldo_ph'] === null
                         ? null
                         : (string) $summary['total_saldo_ph'],
+                    'total_amount_call' => $summary['total_amount_call'] === null
+                        ? null
+                        : (string) $summary['total_amount_call'],
+                    'total_estimated_reward' => $summary['total_estimated_reward'] === null
+                        ? null
+                        : (string) $summary['total_estimated_reward'],
+                    'reward_before_2020' => $summary['reward_before_2020'] === null
+                        ? null
+                        : (string) $summary['reward_before_2020'],
+                    'reward_2020_2023' => $summary['reward_2020_2023'] === null
+                        ? null
+                        : (string) $summary['reward_2020_2023'],
+                    'reward_2024_2026' => $summary['reward_2024_2026'] === null
+                        ? null
+                        : (string) $summary['reward_2024_2026'],
                 ],
                 'scope' => [
                     'type' => $scope['type'],
@@ -2302,6 +2349,9 @@ class CollectionPhController
             : null;
         $row['last_promise_at'] = isset($row['last_promise_at']) && $row['last_promise_at'] !== ''
             ? (string) $row['last_promise_at']
+            : null;
+        $row['last_promise_amount'] = isset($row['last_promise_amount']) && $row['last_promise_amount'] !== ''
+            ? (string) $row['last_promise_amount']
             : null;
         $row['amount_call'] = isset($row['amount_call']) && $row['amount_call'] !== ''
             ? (string) $row['amount_call']

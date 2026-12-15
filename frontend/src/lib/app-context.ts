@@ -17,6 +17,7 @@ export type VisitinAppContext = {
   }
   accountHandle?: {
     ph?: boolean
+    mappedPh?: boolean
   }
   loginError?: string
   user?: {

@@ -24,6 +24,7 @@ export type PhDebtor = {
   last_visit_at: string | null
   last_promise_code: string | null
   last_promise_at: string | null
+  last_promise_amount?: string | null
   actual_date: string
   /** Total pembayaran pada rentang closing-actual. */
   amount_call?: string | null
@@ -41,7 +42,15 @@ export type PhOfficeOption = { kode_kantor: string; nama_kantor: string; korwil:
 
 export type PhListResponse = {
   items: PhDebtor[]
-  summary: { total_accounts: number; total_saldo_ph: string | null }
+  summary: {
+    total_accounts: number
+    total_saldo_ph: string | null
+    total_amount_call?: string | null
+    total_estimated_reward?: string | null
+    reward_before_2020?: string | null
+    reward_2020_2023?: string | null
+    reward_2024_2026?: string | null
+  }
   scope: PhScope
   offices: PhOfficeOption[]
   korwils: PhKorwilOption[]
@@ -180,8 +189,9 @@ export async function loadPhList(
   basePath: string,
   params: URLSearchParams,
   signal?: AbortSignal,
+  assignedOnly = false,
 ): Promise<PhListResponse> {
-  params.set('action', 'collection_ph_list')
+  params.set('action', assignedOnly ? 'collection_ph_my_accounts' : 'collection_ph_list')
   try {
     const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'GET',
