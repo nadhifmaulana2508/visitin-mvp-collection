@@ -16,4 +16,19 @@ export default defineConfig(({ mode }) => ({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'lucide-icons',
+              test: /node_modules[\\/]lucide-react[\\/]/,
+              minSize: 0,
+            },
+          ],
+        },
+      },
+    },
+  },
 }))
