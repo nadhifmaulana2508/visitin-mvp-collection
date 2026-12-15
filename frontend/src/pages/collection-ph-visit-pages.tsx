@@ -37,7 +37,7 @@ import { Select, SelectContent as SelectContentBase, SelectGroup, SelectItem, Se
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { appContext } from '@/lib/app-context'
-import { formatPhCurrency, formatPhDate, loadPhDebtor, PhApiError, type PhDebtor } from '@/lib/collection-ph-api'
+import { formatPhCurrency, formatPhDate, isPhBalanceSettled, loadPhDebtor, phVisitBlockedReason, PhApiError, type PhDebtor } from '@/lib/collection-ph-api'
 import { createPhVisit, loadPhVisit, loadPhVisitActionCatalog, loadPhVisitHistory, loadPhVisits, phVisitPhotoUrl, PhVisitApiError, type PhVisit, type PhVisitAction, type PhVisitHistoryResponse, type PhVisitListResponse } from '@/lib/collection-ph-visit-api'
 import { compressPhotoToWebp, maxVisitSourcePhotoBytes } from '@/lib/visit-photo'
 
@@ -208,9 +208,11 @@ function usePhDebtor(account: string, assignedOnly = false) {
   const [searchParams] = useSearchParams()
   const created = searchParams.get('created') || ''
   const actualDate = searchParams.get('actual_date') || ''
+  const rangeStart = searchParams.get('range_start') || ''
   const rangeQueryParams = new URLSearchParams()
   if (created) rangeQueryParams.set('created', created)
   if (actualDate) rangeQueryParams.set('actual_date', actualDate)
+  if (rangeStart) rangeQueryParams.set('range_start', rangeStart)
   const rangeQuery = rangeQueryParams.toString()
   const [state, setState] = useState<DebtorLoadState>('loading')
   const [debtor, setDebtor] = useState<PhDebtor | null>(null)
@@ -221,7 +223,7 @@ function usePhDebtor(account: string, assignedOnly = false) {
     setState('loading')
     setDebtor(null)
     setErrorMessage('')
-    loadPhDebtor(account, basePath, controller.signal, { created: created || undefined, actualDate: actualDate || undefined, assignedOnly })
+    loadPhDebtor(account, basePath, controller.signal, { created: created || undefined, actualDate: actualDate || undefined, rangeStart: rangeStart || undefined, assignedOnly })
       .then((result) => {
         setDebtor(result)
         setState(result ? 'ready' : 'not-found')
@@ -237,7 +239,7 @@ function usePhDebtor(account: string, assignedOnly = false) {
         setState('error')
       })
     return () => controller.abort()
-  }, [account, actualDate, assignedOnly, basePath, created])
+  }, [account, actualDate, assignedOnly, basePath, created, rangeStart])
 
   return { state, debtor, errorMessage, basePath, rangeQuery }
 }
@@ -402,12 +404,16 @@ export function CollectionPhDebtorDetailPage({ assignedOnly = false }: { assigne
   if (!debtor) return <PhNotFound assignedOnly={assignedOnly} />
   const history = historyQuery.data?.items || []
   const historyCount = historyQuery.data?.pagination.total_rows || 0
+  const visitBlockedReason = phVisitBlockedReason(debtor.saldo_ph)
 
   return <div className="page-stack ph-account-detail-page">
     <div className="ph-debtor-heading">
       <div><h1>{debtor.nama_nasabah || 'Nama tidak tersedia'}</h1><p>{debtor.nomor_rekening} · Kantor {debtor.kode_kantor || '—'}</p></div>
-      <Button asChild size="sm" className="primary-action"><Link to={withRangeQuery(`${accountPath(account, assignedOnly)}/kunjungan/new`, rangeQuery)}><Plus size={14} /> Catat kunjungan</Link></Button>
+      {visitBlockedReason
+        ? <Button type="button" size="sm" className="primary-action" disabled title={visitBlockedReason}>{isPhBalanceSettled(debtor.saldo_ph) ? 'Saldo lunas' : 'Saldo belum tersedia'}</Button>
+        : <Button asChild size="sm" className="primary-action"><Link to={withRangeQuery(`${accountPath(account, assignedOnly)}/kunjungan/new`, rangeQuery)}><Plus size={14} /> Catat kunjungan</Link></Button>}
     </div>
+    {visitBlockedReason && <div className="ph-amount-call-notice" role="status">{visitBlockedReason}</div>}
     <PhDebtorSummary debtor={debtor} />
     <Card className="panel-card ph-visit-history-card">
       <CardHeader className="panel-heading"><div><CardTitle>Riwayat kunjungan</CardTitle><CardDescription>{historyCount ? `${countFormatter.format(historyCount)} catatan tersimpan untuk rekening ini.` : 'Belum ada catatan kunjungan pada rekening ini.'}</CardDescription></div></CardHeader>
@@ -585,6 +591,21 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
     && promiseAmountValue !== null
     && maxPromiseAmount !== null
     && promiseAmountValue > maxPromiseAmount
+  const visitBlockedReason = phVisitBlockedReason(activeDebtor.saldo_ph)
+
+  if (visitBlockedReason) {
+    return <div className="page-stack ph-visit-create-page">
+      <PageHeader
+        className="history-intro ph-detail-intro"
+        eyebrow={<div className="overline">Kunjungan PH</div>}
+        title="Kunjungan tidak tersedia"
+        description={visitBlockedReason}
+        actions={<Button asChild variant="outline"><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>Kembali ke rekening</Link></Button>}
+      />
+      <PhDebtorSummary debtor={activeDebtor} />
+    </div>
+  }
+
   function locateDevice() {
     if (!navigator.geolocation) {
       toast.error('Browser ini tidak menyediakan lokasi perangkat.')
@@ -760,6 +781,11 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!debtor || saving) return
+    const blockedReason = phVisitBlockedReason(debtor.saldo_ph)
+    if (blockedReason) {
+      toast.error('Kunjungan tidak dapat dicatat', { description: blockedReason })
+      return
+    }
     if (needsPromise && (promiseAmountValue === null || maxPromiseAmount === null || promiseAmountValue > maxPromiseAmount)) {
       toast.error(maxPromiseAmount === null ? 'Batas saldo PH belum tersedia' : 'Nominal janji bayar melewati batas', {
         description: maxPromiseAmount === null
@@ -820,7 +846,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
                 <div className="ph-visit-location-row"><div className="ph-visit-address-box"><MapPinned size={15} aria-hidden="true" /><span aria-live="polite" title={coordinates ? `Lintang ${coordinates.latitude.toFixed(6)}, bujur ${coordinates.longitude.toFixed(6)}` : undefined}>{coordinates ? `${coordinates.latitude.toFixed(6)}, ${coordinates.longitude.toFixed(6)}` : 'Lokasi belum diambil'}</span></div><Button type="button" size="sm" variant="outline" className="ph-visit-location-button" onClick={locateDevice} disabled={locating}><Navigation size={14} /> {locating ? 'Mengambil…' : coordinates ? 'Ulangi' : 'Ambil lokasi'}</Button></div>
                 <div className="form-field"><Label>Foto kunjungan</Label><div className="ph-visit-photo-actions"><Button type="button" variant="outline" onClick={() => void openCamera()} disabled={photoProcessing}><Camera size={15} /> Ambil foto</Button><Button type="button" variant="outline" onClick={() => photoInputRef.current?.click()} disabled={photoProcessing}><Upload size={15} /> Pilih foto</Button><Input ref={photoInputRef} id="ph-visit-photo-upload" className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Pilih foto dari perangkat" onChange={(event) => void handlePhotoChange(event.target.files?.[0])} /></div><span className="field-hint">{photoProcessing ? 'Mengompres foto ke WebP…' : 'Foto JPG/PNG/WebP maks. 3 MB; dikonversi otomatis ke WebP dan dikompres di bawah 1 MB.'}</span>{photoError && <span className="field-error" role="alert">{photoError}</span>}{photoData && <div className="ph-visit-photo-preview-wrap"><img className="ph-visit-photo-preview" src={photoData} alt={`Pratinjau foto kunjungan ${debtor.nama_nasabah || debtor.nomor_rekening}`} /><div className="ph-visit-photo-selected"><FileImage size={15} /><span>{photoName} · {Math.ceil(photoSize / 1024)} KB</span><Button type="button" variant="ghost" size="sm" onClick={() => void handlePhotoChange()}>Hapus foto</Button></div></div>}</div>
               </section>
-              <div className="ph-visit-form-actions"><span><UserRound size={14} /> Petugas: {appContext?.user?.name || 'Pengguna aktif'}</span><div><Button asChild variant="outline"><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>Batal</Link></Button><Button type="submit" className="primary-action" disabled={saving || photoProcessing || actionCatalogLoading || !!actionCatalogError || !actionCode || !location || !person || !note.trim() || (needsPromise && (!promiseAmountDigits || !promiseDate || maxPromiseAmount === null || promiseAmountExceedsBalance))}>{saving ? 'Menyimpan…' : 'Simpan kunjungan'} <Check size={15} /></Button></div></div>
+              <div className="ph-visit-form-actions"><span><UserRound size={14} /> Petugas: {appContext?.user?.name || 'Pengguna aktif'}</span><div><Button asChild variant="outline"><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>Batal</Link></Button><Button type="submit" className="primary-action" disabled={!!visitBlockedReason || saving || photoProcessing || actionCatalogLoading || !!actionCatalogError || !actionCode || !location || !person || !note.trim() || (needsPromise && (!promiseAmountDigits || !promiseDate || maxPromiseAmount === null || promiseAmountExceedsBalance))}>{saving ? 'Menyimpan…' : 'Simpan kunjungan'} <Check size={15} /></Button></div></div>
             </form></CardContent>
           </Card>
           <aside className="ph-visit-form-aside"><PhDebtorSummary debtor={debtor} /></aside>

@@ -200,6 +200,76 @@ class CollectionPhController
         $this->list($query, $scope, $employeeId);
     }
 
+    public function promiseNotifications(array $scope, ?string $assignedEmployeeId = null): void
+    {
+        $today = new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta'));
+        $fromDate = $today->format('Y-m-d');
+        $throughDate = $today->modify('+3 days')->format('Y-m-d');
+        [$conditions, $bindings] = $this->scopeConditions($scope, 'p');
+        $conditions = [
+            ...$conditions,
+            'p.is_current = 1',
+            'v.kode_tindakan = \'PTP\'',
+            'v.tanggal_janji BETWEEN :ptp_from_date AND :ptp_through_date',
+        ];
+        $bindings[':ptp_from_date'] = $fromDate;
+        $bindings[':ptp_through_date'] = $throughDate;
+        if ($assignedEmployeeId !== null) {
+            $conditions[] = 'EXISTS (
+                SELECT 1 FROM collection_ph_debtor_pic assigned_pic
+                WHERE assigned_pic.kode_kantor = p.kode_kantor
+                  AND assigned_pic.nomor_rekening = p.nomor_rekening
+                  AND assigned_pic.employee_id = :ptp_assigned_employee_id
+            )';
+            $bindings[':ptp_assigned_employee_id'] = $assignedEmployeeId;
+        }
+
+        try {
+            $statement = $this->db->prepare(
+                'SELECT v.id AS visit_id, p.id AS ph_account_id, p.nomor_rekening,
+                        p.nama_nasabah, p.kode_kantor, p.nama_kantor, p.created AS closing_date,
+                        v.tanggal_janji, v.nominal_janji, v.created_by_employee_id, v.created_by_name
+                 FROM collection_ph_unhandled p
+                 INNER JOIN collection_ph_visits v ON v.ph_account_id = p.id
+                 INNER JOIN (
+                    SELECT ph_account_id, MAX(id) AS latest_ptp_id
+                    FROM collection_ph_visits
+                    WHERE kode_tindakan = \'PTP\' AND tanggal_janji IS NOT NULL
+                    GROUP BY ph_account_id
+                 ) latest_ptp ON latest_ptp.latest_ptp_id = v.id
+                 WHERE ' . implode(' AND ', $conditions) . '
+                 ORDER BY v.tanggal_janji ASC, p.nama_nasabah ASC
+                 LIMIT 100'
+            );
+            $statement->execute($bindings);
+            $items = array_map(static function (array $row): array {
+                return [
+                    'visit_id' => (int) $row['visit_id'],
+                    'ph_account_id' => (int) $row['ph_account_id'],
+                    'nomor_rekening' => (string) $row['nomor_rekening'],
+                    'nama_nasabah' => (string) ($row['nama_nasabah'] ?? ''),
+                    'kode_kantor' => (string) ($row['kode_kantor'] ?? ''),
+                    'nama_kantor' => (string) ($row['nama_kantor'] ?? ''),
+                    'closing_date' => (string) $row['closing_date'],
+                    'tanggal_janji' => (string) $row['tanggal_janji'],
+                    'nominal_janji' => $row['nominal_janji'] === null ? null : (string) $row['nominal_janji'],
+                    'employee_id' => (string) $row['created_by_employee_id'],
+                    'employee_name' => (string) $row['created_by_name'],
+                ];
+            }, $statement->fetchAll(PDO::FETCH_ASSOC));
+
+            sendResponse(200, 'Pengingat janji PTP berhasil dimuat.', [
+                'items' => $items,
+                'today' => $fromDate,
+                'through_date' => $throughDate,
+                'assigned_only' => $assignedEmployeeId !== null,
+            ]);
+        } catch (Throwable $error) {
+            error_log('Collection PH PTP notifications failed: ' . $error->getMessage());
+            sendResponse(500, 'Pengingat janji PTP gagal dimuat.', null);
+        }
+    }
+
     public function deletePicMappings(array $input, array $scope, array $actor): void
     {
         $employeeId = $this->inputString($input, 'employee_id');
@@ -1061,10 +1131,25 @@ class CollectionPhController
         if (!$this->isValidDate($actualDate) || $actualDate <= $created) {
             sendResponse(422, 'Tanggal Actual harus sesudah tanggal Closing.', null);
         }
+        $rangeStartInput = $this->queryString($query, 'range_start', 10);
+        $rangeStart = $rangeStartInput !== ''
+            ? $rangeStartInput
+            : (new DateTimeImmutable($created))->modify('+1 day')->format('Y-m-d');
+        if (!$this->isValidDate($rangeStart) || $rangeStart <= $created || $rangeStart > $actualDate
+            || ($rangeStartInput !== '' && substr($rangeStart, 0, 7) !== substr($actualDate, 0, 7))) {
+            sendResponse(422, 'Rentang tanggal harus berada dalam bulan yang sama dan sesudah Closing.', null);
+        }
 
         $selectedKabupaten = $this->queryString($query, 'kabupaten_kota', 150);
         $selectedKecamatan = $this->queryString($query, 'kecamatan', 150);
         $selectedDesa = $this->queryString($query, 'desa', 150);
+        $selectedPicEmployeeId = $this->queryString($query, 'pic_employee_id', 40);
+        if ($assignedEmployeeId !== null) {
+            if ($selectedPicEmployeeId !== '' && $selectedPicEmployeeId !== $assignedEmployeeId) {
+                sendResponse(403, 'Akun ini hanya dapat melihat rekening yang dipetakan kepadanya.', null);
+            }
+            $selectedPicEmployeeId = $assignedEmployeeId;
+        }
 
         $currentYear = (int) (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->format('Y');
         $writeoffYear = $this->queryString($query, 'writeoff_year', 12);
@@ -1108,27 +1193,43 @@ class CollectionPhController
             sendResponse(422, 'Parameter target janji bayar tidak valid.', null);
         }
 
-        $amountCall = $this->ensureAmountCallCache(
-            $created,
-            $actualDate,
-            array_column($officeFilters['offices'], 'kode_kantor')
-        );
+        $amountOfficeCodes = array_column($officeFilters['offices'], 'kode_kantor');
+        if ($selectedOffice !== '') {
+            $amountOfficeCodes = [$selectedOffice];
+        } elseif ($selectedKorwil !== '') {
+            $amountOfficeCodes = array_values(array_filter(
+                $amountOfficeCodes,
+                static fn(string $code): bool => (collectionOfficeKorwilByOfficeCode($code)['key'] ?? '') === $selectedKorwil
+            ));
+        }
+        $rangeClosingDate = (new DateTimeImmutable($rangeStart))->modify('-1 day')->format('Y-m-d');
+        $amountCall = $this->ensureAmountCallCache($rangeClosingDate, $actualDate, $amountOfficeCodes);
+        $balanceActualDate = $rangeStartInput !== ''
+            ? (new DateTimeImmutable($actualDate))->modify('last day of this month')->format('Y-m-d')
+            : $actualDate;
+        $balanceAmountCall = $rangeStartInput === ''
+            ? $amountCall
+            : $this->ensureAmountCallCache($created, $balanceActualDate, $amountOfficeCodes);
         $paymentFilterWasReset = $paymentStatus !== 'all' && !$amountCall['ready'];
         if ($paymentFilterWasReset) $paymentStatus = 'all';
 
-        $visitStart = (new DateTimeImmutable($created))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+        $visitStart = $rangeStart . ' 00:00:00';
         $visitEnd = (new DateTimeImmutable($actualDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
         $promiseMonthValue = new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta'));
-        $promiseMonthStart = $promiseMonthValue->modify('first day of this month')->format('Y-m-d');
-        $promiseMonthEnd = $promiseMonthValue->modify('first day of next month')->format('Y-m-d');
+        $promiseMonthStart = $rangeStartInput !== ''
+            ? $rangeStart
+            : $promiseMonthValue->modify('first day of this month')->format('Y-m-d');
+        $promiseMonthEnd = $rangeStartInput !== ''
+            ? (new DateTimeImmutable($actualDate))->modify('+1 day')->format('Y-m-d')
+            : $promiseMonthValue->modify('first day of next month')->format('Y-m-d');
         $summaryConditions = $officeFilters['conditions'];
         $summaryBindings = $officeFilters['bindings'];
         $summaryConditions[] = 'p.is_current = 1';
         $summaryConditions[] = 'p.created = :ph_filter_created';
         $summaryBindings[':ph_filter_created'] = $created;
-        if ($assignedEmployeeId !== null) {
-            $summaryConditions[] = 'pic.employee_id = :ph_assigned_employee_id';
-            $summaryBindings[':ph_assigned_employee_id'] = $assignedEmployeeId;
+        if ($selectedPicEmployeeId !== '') {
+            $summaryConditions[] = 'pic.employee_id = :ph_filter_pic_employee_id';
+            $summaryBindings[':ph_filter_pic_employee_id'] = $selectedPicEmployeeId;
         }
         if ($writeoffYear === 'before_2020') {
             $summaryConditions[] = 'p.tanggal_hapus_buku < :ph_writeoff_year_end';
@@ -1254,31 +1355,70 @@ class CollectionPhController
         $promiseRangeEnd = $promiseTargetsOnly === '1' ? $promiseMonthEnd : $visitEnd;
 
         try {
+            $picEmployeeConditions = [
+                ...$officeFilters['conditions'],
+                'p.is_current = 1',
+                'p.created = :ph_pic_employees_created',
+                'pic.employee_id IS NOT NULL',
+            ];
+            $picEmployeeBindings = $officeFilters['bindings'] + [':ph_pic_employees_created' => $created];
+            if ($assignedEmployeeId !== null) {
+                $picEmployeeConditions[] = 'pic.employee_id = :ph_pic_employees_assigned_id';
+                $picEmployeeBindings[':ph_pic_employees_assigned_id'] = $assignedEmployeeId;
+            }
+            $picEmployeesQuery = $this->db->prepare(
+                'SELECT pic.employee_id, MAX(pic.employee_name) AS employee_name,
+                        MAX(pic.employee_job_position) AS job_position, COUNT(*) AS assigned_count
+                 FROM collection_ph_unhandled p
+                 INNER JOIN collection_ph_debtor_pic pic
+                   ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening
+                 WHERE ' . implode(' AND ', $picEmployeeConditions) . '
+                 GROUP BY pic.employee_id ORDER BY employee_name ASC'
+            );
+            $picEmployeesQuery->execute($picEmployeeBindings);
+            $picEmployees = array_map(static fn(array $employee): array => [
+                'employee_id' => (string) $employee['employee_id'],
+                'employee_name' => (string) ($employee['employee_name'] ?? ''),
+                'job_position' => (string) ($employee['job_position'] ?? ''),
+                'assigned_count' => (int) ($employee['assigned_count'] ?? 0),
+            ], $picEmployeesQuery->fetchAll(PDO::FETCH_ASSOC));
+
             $amountCallJoin = $amountCall['ready']
                 ? ' LEFT JOIN collection_ph_amount_call_cache_items ac
                       ON ac.cache_key = :ph_amount_call_cache_key
                      AND ac.kode_kantor COLLATE utf8mb4_unicode_ci = p.kode_kantor COLLATE utf8mb4_unicode_ci
                      AND ac.no_rekening COLLATE utf8mb4_unicode_ci = p.nomor_rekening COLLATE utf8mb4_unicode_ci'
                 : '';
+            $balanceAmountCallJoin = $balanceAmountCall['ready']
+                ? ' LEFT JOIN collection_ph_amount_call_cache_items ac_balance
+                      ON ac_balance.cache_key = :ph_balance_amount_call_cache_key
+                     AND ac_balance.kode_kantor COLLATE utf8mb4_unicode_ci = p.kode_kantor COLLATE utf8mb4_unicode_ci
+                     AND ac_balance.no_rekening COLLATE utf8mb4_unicode_ci = p.nomor_rekening COLLATE utf8mb4_unicode_ci'
+                : '';
             $amountCallSelect = $amountCall['ready']
                 ? 'COALESCE(ac.amount_call, 0.00) AS amount_call,
-                   CASE WHEN p.saldo_hapus_buku IS NULL THEN NULL
-                        ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END AS saldo_ph,
                    ac.last_payment_date AS last_payment_date,
                    ac.last_payment_amount AS last_payment_amount,'
-                : 'NULL AS amount_call, NULL AS saldo_ph, NULL AS last_payment_date, NULL AS last_payment_amount,';
+                : 'NULL AS amount_call, NULL AS last_payment_date, NULL AS last_payment_amount,';
+            $balanceAmountCallSelect = $balanceAmountCall['ready']
+                ? 'CASE WHEN p.saldo_hapus_buku IS NULL THEN NULL
+                        ELSE p.saldo_hapus_buku - COALESCE(ac_balance.amount_call, 0.00) END AS saldo_ph,'
+                : 'NULL AS saldo_ph,';
             $picJoin = ' LEFT JOIN collection_ph_debtor_pic pic
                            ON pic.kode_kantor = p.kode_kantor
                           AND pic.nomor_rekening = p.nomor_rekening';
-            $joinedFrom = ' FROM collection_ph_unhandled p' . $amountCallJoin . $picJoin;
+            $joinedFrom = ' FROM collection_ph_unhandled p' . $amountCallJoin . $balanceAmountCallJoin . $picJoin;
             $countBindings = $bindings;
             if ($amountCall['ready']) {
                 $countBindings[':ph_amount_call_cache_key'] = $amountCall['cache_key'];
             }
+            if ($balanceAmountCall['ready']) {
+                $countBindings[':ph_balance_amount_call_cache_key'] = $balanceAmountCall['cache_key'];
+            }
 
             $summary = $this->db->prepare(
-                'SELECT COUNT(*) AS total_accounts, ' . ($amountCall['ready']
-                    ? 'COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0)'
+                'SELECT COUNT(*) AS total_accounts, ' . ($balanceAmountCall['ready']
+                    ? 'COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac_balance.amount_call, 0.00) END), 0)'
                     : 'NULL') . ' AS total_saldo_ph, ' . ($amountCall['ready']
                     ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
                        COALESCE(SUM(CASE WHEN YEAR(p.tanggal_hapus_buku) <= 2019 THEN COALESCE(ac.amount_call, 0.00) * 0.15 ELSE 0 END), 0.00) AS reward_before_2020,
@@ -1297,6 +1437,9 @@ class CollectionPhController
             $summaryBindingsWithAmount = $summaryBindings;
             if ($amountCall['ready']) {
                 $summaryBindingsWithAmount[':ph_amount_call_cache_key'] = $amountCall['cache_key'];
+            }
+            if ($balanceAmountCall['ready']) {
+                $summaryBindingsWithAmount[':ph_balance_amount_call_cache_key'] = $balanceAmountCall['cache_key'];
             }
             $summary->execute($summaryBindingsWithAmount);
             $summary = $summary->fetch(PDO::FETCH_ASSOC);
@@ -1330,6 +1473,7 @@ class CollectionPhController
                         pic.employee_name AS pic_employee_name,
                         pic.employee_job_position AS pic_employee_job_position,
                         ' . $amountCallSelect . '
+                        ' . $balanceAmountCallSelect . '
                         COALESCE((SELECT GROUP_CONCAT(sa.nomor_rekening_tabungan ORDER BY sa.nomor_rekening_tabungan SEPARATOR \'|\')
                             FROM collection_ph_savings_accounts sa WHERE sa.ph_account_id = p.id), \'\') AS rekening_tabungan_csv,
                         (SELECT COUNT(*) FROM collection_ph_visits vc
@@ -1378,6 +1522,9 @@ class CollectionPhController
             if ($amountCall['ready']) {
                 $rowBindings[':ph_amount_call_cache_key'] = $amountCall['cache_key'];
             }
+            if ($balanceAmountCall['ready']) {
+                $rowBindings[':ph_balance_amount_call_cache_key'] = $balanceAmountCall['cache_key'];
+            }
             foreach ($rowBindings as $name => $value) {
                 $rows->bindValue($name, $value, PDO::PARAM_STR);
             }
@@ -1414,12 +1561,15 @@ class CollectionPhController
                 ],
                 'offices' => $officeFilters['offices'],
                 'korwils' => $officeFilters['korwils'],
+                'pic_employees' => $picEmployees,
                 'filters' => [
                     'created' => $created,
                     'actual_date' => $actualDate,
+                    'range_start' => $rangeStart,
                     'writeoff_year' => $writeoffYear,
                     'kode_kantor' => $selectedOffice,
                     'korwil' => $selectedKorwil,
+                    'pic_employee_id' => $selectedPicEmployeeId,
                     'promise_action' => $promiseAction,
                     'visit_frequency' => $visitFrequency,
                     'payment_status' => $paymentStatus,
@@ -1436,6 +1586,11 @@ class CollectionPhController
                     'message' => $paymentFilterWasReset
                         ? 'Data Amount Call belum tersedia. Filter status bayar dikembalikan ke Semua status; daftar PH tetap ditampilkan.'
                         : $amountCall['error'],
+                ],
+                'balance_amount_call' => [
+                    'available' => $balanceAmountCall['ready'],
+                    'stale' => $balanceAmountCall['stale'],
+                    'message' => $balanceAmountCall['error'],
                 ],
                 'pagination' => [
                     'page' => $page,
@@ -1474,10 +1629,19 @@ class CollectionPhController
         if (!$this->isValidDate($actualDate) || $actualDate <= $closingDate) {
             sendResponse(422, 'Tanggal Actual harus sesudah tanggal Closing.', null);
         }
+        $rangeStartInput = $this->queryString($query, 'range_start', 10);
+        $rangeStart = $rangeStartInput !== ''
+            ? $rangeStartInput
+            : (new DateTimeImmutable($closingDate))->modify('+1 day')->format('Y-m-d');
+        if (!$this->isValidDate($rangeStart) || $rangeStart <= $closingDate || $rangeStart > $actualDate
+            || ($rangeStartInput !== '' && substr($rangeStart, 0, 7) !== substr($actualDate, 0, 7))) {
+            sendResponse(422, 'Rentang tanggal harus berada dalam bulan yang sama dan sesudah Closing.', null);
+        }
 
         $selectedKabupaten = $this->queryString($query, 'kabupaten_kota', 150);
         $selectedKecamatan = $this->queryString($query, 'kecamatan', 150);
         $selectedDesa = $this->queryString($query, 'desa', 150);
+        $selectedPicEmployeeId = $this->queryString($query, 'pic_employee_id', 40);
         $currentYear = (int) (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->format('Y');
         $writeoffYear = $this->queryString($query, 'writeoff_year', 12);
         if ($writeoffYear === '') $writeoffYear = 'all';
@@ -1526,13 +1690,14 @@ class CollectionPhController
                 static fn(string $code): bool => (collectionOfficeKorwilByOfficeCode($code)['key'] ?? '') === $selectedKorwil
             ));
         }
+        $amountCallClosingDate = (new DateTimeImmutable($rangeStart))->modify('-1 day')->format('Y-m-d');
         $amountCall = $lightweight && $paymentStatus === 'all'
             ? ['cache_key' => '', 'ready' => false, 'stale' => false, 'error' => null]
-            : $this->ensureAmountCallCache($closingDate, $actualDate, $amountOfficeCodes);
+            : $this->ensureAmountCallCache($amountCallClosingDate, $actualDate, $amountOfficeCodes);
         $paymentFilterWasReset = $paymentStatus !== 'all' && !$amountCall['ready'];
         if ($paymentFilterWasReset) $paymentStatus = 'all';
 
-        $visitStart = (new DateTimeImmutable($closingDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+        $visitStart = $rangeStart . ' 00:00:00';
         $visitEnd = (new DateTimeImmutable($actualDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
 
         $conditions = $officeFilters['conditions'];
@@ -1540,6 +1705,15 @@ class CollectionPhController
         $conditions[] = 'p.is_current = 1';
         $conditions[] = 'p.created = :visit_closing_date';
         $bindings[':visit_closing_date'] = $closingDate;
+        if ($selectedPicEmployeeId !== '') {
+            $conditions[] = 'EXISTS (
+                SELECT 1 FROM collection_ph_debtor_pic mapped_pic
+                WHERE mapped_pic.kode_kantor = p.kode_kantor
+                  AND mapped_pic.nomor_rekening = p.nomor_rekening
+                  AND mapped_pic.employee_id = :visit_pic_employee_id
+            )';
+            $bindings[':visit_pic_employee_id'] = $selectedPicEmployeeId;
+        }
         if ($writeoffYear === 'before_2020') {
             $conditions[] = 'p.tanggal_hapus_buku < :visit_writeoff_year_end';
             $bindings[':visit_writeoff_year_end'] = '2020-01-01';
@@ -1714,8 +1888,10 @@ class CollectionPhController
                 'filters' => [
                     'kode_kantor' => $selectedOffice,
                     'korwil' => $selectedKorwil,
+                    'pic_employee_id' => $selectedPicEmployeeId,
                     'created' => $closingDate,
                     'actual_date' => $actualDate,
+                    'range_start' => $rangeStart,
                     'writeoff_year' => $writeoffYear,
                     'payment_status' => $paymentStatus,
                     'visit_status' => $visitStatus,
@@ -1970,43 +2146,49 @@ class CollectionPhController
                 sendResponse(422, 'Nomor rekening tidak cocok dengan data PH.', null);
             }
 
-            if ($promiseAmount !== null) {
-                if (!$this->isValidDate($closingDate)
-                    || $closingDate !== (string) $account['created']
-                    || !$this->isValidDate($actualDate)
-                    || $actualDate <= $closingDate) {
-                    sendResponse(422, 'Tanggal Closing dan Actual tidak cocok dengan data rekening PH.', null);
-                }
-                if ($account['saldo_hapus_buku'] === null) {
-                    sendResponse(422, 'Saldo PH setelah pembayaran belum tersedia untuk membatasi nominal janji.', null);
-                }
+            if (!$this->isValidDate($closingDate)
+                || $closingDate !== (string) $account['created']
+                || !$this->isValidDate($actualDate)
+                || $actualDate <= $closingDate) {
+                sendResponse(422, 'Tanggal Closing dan Actual tidak cocok dengan data rekening PH.', null);
+            }
+            if ($account['saldo_hapus_buku'] === null) {
+                sendResponse(503, 'Saldo PH setelah pembayaran belum tersedia untuk memverifikasi kelayakan kunjungan.', null);
+            }
 
-                $accessibleOfficeCodes = array_column($this->accessibleOffices($scope), 'kode_kantor');
-                $amountCallCache = $this->ensureAmountCallCache(
-                    $closingDate,
-                    $actualDate,
-                    $accessibleOfficeCodes
-                );
-                if (!$amountCallCache['ready']) {
-                    sendResponse(503, 'Saldo PH setelah pembayaran belum dapat diverifikasi.', null);
-                }
+            $amountCallCache = $this->ensureAmountCallCache(
+                $closingDate,
+                $actualDate,
+                [(string) $account['kode_kantor']]
+            );
+            if (!$amountCallCache['ready'] || !empty($amountCallCache['stale'])) {
+                sendResponse(503, 'Saldo PH setelah pembayaran belum dapat diverifikasi.', null);
+            }
 
-                $amountCallStatement = $this->db->prepare(
-                    'SELECT amount_call
-                     FROM collection_ph_amount_call_cache_items
-                     WHERE cache_key = :cache_key
-                       AND kode_kantor = :kode_kantor
-                       AND no_rekening = :no_rekening
-                     LIMIT 1'
-                );
-                $amountCallStatement->execute([
-                    ':cache_key' => $amountCallCache['cache_key'],
-                    ':kode_kantor' => (string) $account['kode_kantor'],
-                    ':no_rekening' => (string) $account['nomor_rekening'],
+            $amountCallStatement = $this->db->prepare(
+                'SELECT amount_call
+                 FROM collection_ph_amount_call_cache_items
+                 WHERE cache_key = :cache_key
+                   AND kode_kantor = :kode_kantor
+                   AND no_rekening = :no_rekening
+                 LIMIT 1'
+            );
+            $amountCallStatement->execute([
+                ':cache_key' => $amountCallCache['cache_key'],
+                ':kode_kantor' => (string) $account['kode_kantor'],
+                ':no_rekening' => (string) $account['nomor_rekening'],
+            ]);
+            $amountCallValue = $amountCallStatement->fetchColumn();
+            $amountCallTotal = $amountCallValue === false ? 0.0 : (float) $amountCallValue;
+            $endingBalance = (float) $account['saldo_hapus_buku'] - $amountCallTotal;
+            if ($endingBalance <= 0.0) {
+                sendResponse(422, 'Saldo PH rekening ini sudah lunas. Kunjungan tidak dapat dicatat.', [
+                    'saldo_ph' => (string) max(0.0, $endingBalance),
                 ]);
-                $amountCallValue = $amountCallStatement->fetchColumn();
-                $amountCallTotal = $amountCallValue === false ? 0.0 : (float) $amountCallValue;
-                $maxPromiseAmount = max(0.0, (float) $account['saldo_hapus_buku'] - $amountCallTotal);
+            }
+
+            if ($promiseAmount !== null) {
+                $maxPromiseAmount = $endingBalance;
                 if ((float) $promiseAmount > $maxPromiseAmount) {
                     sendResponse(
                         422,

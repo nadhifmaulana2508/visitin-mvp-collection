@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import { appContext } from '@/lib/app-context'
 import { formatPhCurrency, formatPhDate, loadPhList, type PhListResponse } from '@/lib/collection-ph-api'
+import { DashboardDateRangeControls, closingDateForRange, defaultDashboardDateRange, type DashboardDateRange } from '@/components/dashboard-date-range'
 
 type DashboardData = { accounts: PhListResponse; promiseTargets: PhListResponse }
 
@@ -15,18 +16,6 @@ function todayWib() {
     timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(new Date()).map(({ type, value }) => [type, value])) as Record<string, string>
   return `${parts.year}-${parts.month}-${parts.day}`
-}
-
-function previousDate(value: string) {
-  const [year, month, day] = value.split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10)
-}
-
-function snapshotDates() {
-  const actualDate = previousDate(todayWib())
-  const [year, month] = actualDate.split('-').map(Number)
-  const closingDate = new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10)
-  return { closingDate, actualDate }
 }
 
 function dateDistance(date: string, today: string) {
@@ -43,19 +32,22 @@ function promiseTiming(date: string, today: string) {
   return `Dalam ${new Intl.NumberFormat('id-ID').format(distance)} hari`
 }
 
-function accountPath(account: string, closingDate: string, actualDate: string) {
-  const params = new URLSearchParams({ created: closingDate, actual_date: actualDate })
+function accountPath(account: string, closingDate: string, actualDate: string, rangeStart: string) {
+  const params = new URLSearchParams({ created: closingDate, actual_date: actualDate, range_start: rangeStart })
   return `/account-handle/ph/${encodeURIComponent(account)}?${params.toString()}`
 }
 
-function visitPath(account: string, closingDate: string, actualDate: string) {
-  const params = new URLSearchParams({ created: closingDate, actual_date: actualDate })
+function visitPath(account: string, closingDate: string, actualDate: string, rangeStart: string) {
+  const params = new URLSearchParams({ created: closingDate, actual_date: actualDate, range_start: rangeStart })
   return `/account-handle/ph/${encodeURIComponent(account)}/kunjungan/new?${params.toString()}`
 }
 
 export function MappedPhDashboardPage() {
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
-  const { closingDate, actualDate } = useMemo(snapshotDates, [])
+  const [dateRange, setDateRange] = useState<DashboardDateRange>(defaultDashboardDateRange)
+  const rangeStart = dateRange.start
+  const actualDate = dateRange.end
+  const closingDate = useMemo(() => closingDateForRange(actualDate), [actualDate])
   const today = useMemo(todayWib, [])
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -67,12 +59,14 @@ export function MappedPhDashboardPage() {
     const accountParams = new URLSearchParams({
       created: closingDate,
       actual_date: actualDate,
+      range_start: rangeStart,
       page: '1',
       per_page: '25',
     })
     const promiseParams = new URLSearchParams({
       created: closingDate,
       actual_date: actualDate,
+      range_start: rangeStart,
       lightweight: '1',
       promise_targets: '1',
       page: '1',
@@ -95,18 +89,20 @@ export function MappedPhDashboardPage() {
     })
 
     return () => controller.abort()
-  }, [actualDate, basePath, closingDate, reload])
+  }, [actualDate, basePath, closingDate, rangeStart, reload])
 
   const summary = data?.accounts.summary
   const amountCallAvailable = data?.accounts.amount_call.available === true
+  const balanceAvailable = data?.accounts.balance_amount_call?.available ?? amountCallAvailable
   const targets = (data?.promiseTargets.items || []).filter((item) => item.last_promise_at && item.last_promise_code).slice(0, 8)
 
   return (
     <div className="page-stack mapped-ph-dashboard">
+      <DashboardDateRangeControls range={dateRange} closingDate={closingDate} onChange={setDateRange} />
       <div className="mapped-ph-stats">
         <MappedStat label="Rekening kelolaan" value={summary ? new Intl.NumberFormat('id-ID').format(summary.total_accounts) : '—'} detail={`PIC Anda · Closing ${formatPhDate(closingDate)}`} icon={<WalletCards size={17} />} tone="blue" />
-        <MappedStat label="Amount Collect" value={amountCallAvailable ? formatPhCurrency(summary?.total_amount_call ?? null) : loading ? '…' : '—'} detail={`Periode ${formatPhDate(closingDate)} – ${formatPhDate(actualDate)}`} icon={<HandCoins size={17} />} tone="green" />
-        <MappedStat label="Saldo PH kelolaan" value={amountCallAvailable ? formatPhCurrency(summary?.total_saldo_ph ?? null) : loading ? '…' : '—'} detail="Saldo closing dikurangi Amount Collect" icon={<BadgeDollarSign size={17} />} tone="blue" />
+        <MappedStat label="Amount Collect" value={amountCallAvailable ? formatPhCurrency(summary?.total_amount_call ?? null) : loading ? '…' : '—'} detail={`Periode ${formatPhDate(rangeStart)} – ${formatPhDate(actualDate)}`} icon={<HandCoins size={17} />} tone="green" />
+        <MappedStat label="Saldo PH kelolaan" value={balanceAvailable ? formatPhCurrency(summary?.total_saldo_ph ?? null) : loading ? '…' : '—'} detail="Closing dikurangi Amount Collect 1–akhir bulan" icon={<BadgeDollarSign size={17} />} tone="blue" />
       </div>
 
       {data?.accounts.amount_call.message && <p className="mapped-ph-data-note">{data.accounts.amount_call.message}</p>}
@@ -115,7 +111,7 @@ export function MappedPhDashboardPage() {
       <div className="mapped-ph-followup-grid">
         <Card className="panel-card mapped-ph-target-card">
           <CardHeader className="panel-heading">
-            <div><CardTitle>Target kunjungan dari janji bayar</CardTitle><CardDescription>PTP, PET, PPK, LNS, dan RES dengan tanggal janji bulan berjalan.</CardDescription></div>
+            <div><CardTitle>Target kunjungan dari janji bayar</CardTitle><CardDescription>PTP, PET, PPK, LNS, dan RES dengan tanggal janji dalam rentang terpilih.</CardDescription></div>
             <Button asChild variant="outline" size="sm"><Link to="/account-handle">Semua kelolaan <ArrowRight size={14} /></Link></Button>
           </CardHeader>
           <CardContent className="mapped-ph-target-list" aria-busy={loading}>
@@ -127,14 +123,14 @@ export function MappedPhDashboardPage() {
               return <div className="mapped-ph-target-row" key={`${item.kode_kantor}:${item.nomor_rekening}`}>
                 <div className={`mapped-ph-target-date ${timingClass}`}><strong>{formatPhDate(date)}</strong><span>{promiseTiming(date, today)}</span></div>
                 <div className="mapped-ph-target-copy">
-                  <div className="mapped-ph-target-title"><Link to={accountPath(item.nomor_rekening, closingDate, actualDate)}><strong>{item.nama_nasabah || 'Nama tidak tersedia'}</strong></Link><Badge variant="outline">{item.last_promise_code}</Badge></div>
+                  <div className="mapped-ph-target-title"><Link to={accountPath(item.nomor_rekening, closingDate, actualDate, rangeStart)}><strong>{item.nama_nasabah || 'Nama tidak tersedia'}</strong></Link><Badge variant="outline">{item.last_promise_code}</Badge></div>
                   <small>{item.nomor_rekening} · {item.nama_kantor || `Kantor ${item.kode_kantor || '—'}`}</small>
                   <small>Nominal janji {formatPhCurrency(item.last_promise_amount ?? null)}</small>
                 </div>
-                <Button asChild variant="outline" size="sm"><Link to={visitPath(item.nomor_rekening, closingDate, actualDate)}><CalendarClock size={14} /> Catat kunjungan</Link></Button>
+                <Button asChild variant="outline" size="sm"><Link to={visitPath(item.nomor_rekening, closingDate, actualDate, rangeStart)}><CalendarClock size={14} /> Catat kunjungan</Link></Button>
               </div>
             })}
-            {!loading && !error && targets.length === 0 && <div className="mapped-ph-empty"><CalendarClock size={18} /><strong>Belum ada janji bayar bulan ini</strong><span>Janji dengan tanggal pada bulan berjalan akan muncul sebagai target kunjungan.</span></div>}
+            {!loading && !error && targets.length === 0 && <div className="mapped-ph-empty"><CalendarClock size={18} /><strong>Belum ada janji bayar pada rentang ini</strong><span>Janji dengan tanggal dalam rentang yang dipilih akan muncul sebagai target kunjungan.</span></div>}
           </CardContent>
           {data && <div className="mapped-ph-target-footer"><span>Closing {formatPhDate(closingDate)} · Actual {formatPhDate(actualDate)} WIB</span><span>{targets.length} target ditampilkan</span></div>}
         </Card>
@@ -150,7 +146,7 @@ export function MappedPhDashboardPage() {
               <span>2020–2023 <strong>{amountCallAvailable ? formatPhCurrency(summary?.reward_2020_2023 ?? null) : '—'}</strong><small>12,5%</small></span>
               <span>2024–2026 <strong>{amountCallAvailable ? formatPhCurrency(summary?.reward_2024_2026 ?? null) : '—'}</strong><small>10%</small></span>
             </div>
-            <p>Periode {formatPhDate(closingDate)} – {formatPhDate(actualDate)}</p>
+            <p>Periode {formatPhDate(rangeStart)} – {formatPhDate(actualDate)}</p>
           </CardContent>
         </Card>
       </div>

@@ -36,9 +36,26 @@ export type PhDebtor = {
   created?: string
 }
 
+export function isPhBalanceSettled(balance: string | null | undefined): boolean {
+  const normalized = balance?.trim()
+  return Boolean(normalized) && Number.isFinite(Number(normalized)) && Number(normalized) <= 0
+}
+
+export function phVisitBlockedReason(balance: string | null | undefined): string | null {
+  const normalized = balance?.trim()
+  if (!normalized || !Number.isFinite(Number(normalized))) {
+    return 'Saldo akhir PH belum tersedia, jadi kunjungan belum dapat dicatat.'
+  }
+  if (isPhBalanceSettled(normalized)) {
+    return 'Saldo PH sudah lunas. Kunjungan tidak dapat dicatat.'
+  }
+  return null
+}
+
 export type PhScope = { type: 'pusat' | 'korwil' | 'cabang'; label: string }
 export type PhKorwilOption = { key: string; label: string; start: string; end: string }
 export type PhOfficeOption = { kode_kantor: string; nama_kantor: string; korwil: string | null; korwil_label: string | null }
+export type PhMappedEmployee = { employee_id: string; employee_name: string; job_position: string; assigned_count: number }
 
 export type PhListResponse = {
   items: PhDebtor[]
@@ -54,12 +71,16 @@ export type PhListResponse = {
   scope: PhScope
   offices: PhOfficeOption[]
   korwils: PhKorwilOption[]
+  pic_employees?: PhMappedEmployee[]
   filters: {
     created: string
     actual_date: string
+    range_start?: string
     writeoff_year: string
     kode_kantor: string
     promise_action: string
+    korwil?: string
+    pic_employee_id?: string
     visit_frequency: string
     payment_status: string
     pic_status: 'all' | 'mapped' | 'unmapped'
@@ -70,6 +91,7 @@ export type PhListResponse = {
   }
   regions: { kabupaten_kota: string[]; kecamatan: string[]; desa: string[] }
   amount_call: { available: boolean; stale: boolean; message: string | null }
+  balance_amount_call?: { available: boolean; stale: boolean; message: string | null }
   pagination: { page: number; per_page: number; total_rows: number; total_pages: number }
 }
 
@@ -99,7 +121,7 @@ export class PhApiError extends Error {
   }
 }
 
-export type PhDebtorLoadOptions = { created?: string; actualDate?: string; assignedOnly?: boolean }
+export type PhDebtorLoadOptions = { created?: string; actualDate?: string; rangeStart?: string; assignedOnly?: boolean }
 
 export async function loadPhDebtor(
   account: string,
@@ -119,6 +141,7 @@ export async function loadPhDebtor(
     })
     if (options.created) params.set('created', options.created)
     if (options.actualDate) params.set('actual_date', options.actualDate)
+    if (options.rangeStart) params.set('range_start', options.rangeStart)
     let response: Response
     try {
       response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {

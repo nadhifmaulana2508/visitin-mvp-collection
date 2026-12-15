@@ -20,6 +20,7 @@ $collectionPhActions = [
     'collection_ph_pic_import',
     'collection_ph_pic_export',
     'collection_ph_pic_delete',
+    'collection_ph_promise_notifications',
     'collection_ph_mapping_progress',
     'collection_ph_mapping_accounts',
 ];
@@ -40,7 +41,7 @@ $allowedMethods = match ($action) {
     'collection_ph_list', 'collection_ph_my_accounts', 'collection_ph_my_visit_action_catalog', 'collection_ph_my_visit_history',
     'collection_ph_my_visit_detail', 'collection_ph_my_visit_photo', 'collection_visit_action_catalog', 'collection_ph_visit_list', 'collection_ph_visit_history',
     'collection_ph_visit_detail', 'collection_ph_visit_photo', 'collection_ph_pic_employees',
-    'collection_ph_mapping_progress', 'collection_ph_mapping_accounts', 'collection_ph_pic_export' => ['GET'],
+    'collection_ph_mapping_progress', 'collection_ph_mapping_accounts', 'collection_ph_pic_export', 'collection_ph_promise_notifications' => ['GET'],
     'collection_ph_visit_create', 'collection_ph_my_visit_create', 'collection_ph_pic_assign', 'collection_ph_pic_import', 'collection_ph_pic_delete' => ['POST'],
     default => [],
 };
@@ -70,6 +71,9 @@ $accountHandleActions = [
 ];
 $isAccountHandleAction = in_array($action, $accountHandleActions, true);
 $actorEmployeeId = trim((string) ($actor['employee_id'] ?? $actor['id_peg'] ?? ''));
+$isAdmin = visitinRbacIsAdmin($actor);
+$isPtpNotificationAction = $action === 'collection_ph_promise_notifications';
+$notificationAssignedEmployeeId = null;
 if ($isAccountHandleAction && $actorEmployeeId === '') {
     sendResponse(401, 'Sesi pengguna tidak memiliki identitas pegawai.', null);
 }
@@ -78,7 +82,26 @@ $requiredAccess = match ($action) {
     'collection_ph_mapping_progress', 'collection_ph_mapping_accounts', 'collection_ph_pic_delete' => 'can_access_ph_mapping_progress',
     default => 'can_access_hapus_buku',
 };
-if (!$isAccountHandleAction && empty($access[$requiredAccess]) && !visitinRbacIsAdmin($actor)) {
+if ($isPtpNotificationAction && !$isAdmin
+    && empty($access['can_access_hapus_buku'])) {
+    if ($actorEmployeeId !== '') {
+        try {
+            $assigned = Database::getDpk()->prepare(
+                'SELECT 1 FROM collection_ph_debtor_pic WHERE employee_id = :employee_id LIMIT 1'
+            );
+            $assigned->execute([':employee_id' => $actorEmployeeId]);
+            if ($assigned->fetchColumn()) {
+                $notificationAssignedEmployeeId = $actorEmployeeId;
+            }
+        } catch (Throwable $error) {
+            error_log('Collection PH notification access lookup failed: ' . $error->getMessage());
+        }
+    }
+    if ($notificationAssignedEmployeeId === null) {
+        sendResponse(403, 'Akun ini belum memiliki akses ke pengingat janji PH.', null);
+    }
+}
+if (!$isAccountHandleAction && !$isPtpNotificationAction && empty($access[$requiredAccess]) && !$isAdmin) {
     $message = match ($requiredAccess) {
         'can_access_ph_visits' => 'Akun ini belum memiliki akses Rekap Kunjungan PH.',
         'can_access_ph_mapping_progress' => 'Akun ini belum memiliki akses Progres Mapping PH.',
@@ -87,7 +110,6 @@ if (!$isAccountHandleAction && empty($access[$requiredAccess]) && !visitinRbacIs
     sendResponse(403, $message, null);
 }
 
-$isAdmin = visitinRbacIsAdmin($actor);
 $isPhPicMappingAction = in_array($action, ['collection_ph_pic_employees', 'collection_ph_pic_assign', 'collection_ph_pic_import'], true);
 if ($isPhPicMappingAction && !visitinRbacCanManagePhMapping($actor)) {
     sendResponse(403, 'Mapping PIC PH hanya tersedia untuk Kepala Bidang Pemasaran atau Kepala Cabang.', null);
@@ -148,6 +170,9 @@ switch ($action) {
         break;
     case 'collection_ph_mapping_accounts':
         $controller->mappingAccounts($_GET, $scope);
+        break;
+    case 'collection_ph_promise_notifications':
+        $controller->promiseNotifications($scope, $notificationAssignedEmployeeId);
         break;
     case 'collection_visit_action_catalog':
         $controller->actionCatalog();

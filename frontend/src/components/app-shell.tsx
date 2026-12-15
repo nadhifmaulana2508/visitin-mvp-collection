@@ -1,11 +1,12 @@
-import { useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   Archive,
   Bell,
   BriefcaseBusiness,
   ClipboardList,
   ClipboardClock,
+  Download,
   HandCoins,
   Info,
   LayoutDashboard,
@@ -43,9 +44,28 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { appContext, demoIdentity } from '@/lib/app-context'
+import { formatPhCurrency, formatPhDate } from '@/lib/collection-ph-api'
+import { loadPhPtpNotifications, type PhPtpNotification } from '@/lib/collection-ph-notification-api'
 import { lineInfo, type CollectionLine } from '@/lib/demo-data'
 import lightVisitinLogo from '@/assets/visitin-logo-light.jpeg'
 import darkVisitinLogo from '@/assets/visitin-logo-dark.jpeg'
+
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
+}
+
+function isStandaloneApp() {
+  if (typeof window === 'undefined') return false
+  return window.matchMedia('(display-mode: standalone)').matches
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true
+}
+
+function isAppleMobileDevice() {
+  if (typeof navigator === 'undefined') return false
+  return /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+}
 
 const collectionLinks: { line: CollectionLine; icon: typeof Archive }[] = [
   { line: 'hapus-buku', icon: Archive },
@@ -66,6 +86,22 @@ function Brand() {
       </div>
     </div>
   )
+}
+
+function daysUntilDate(date: string, today: string) {
+  const parse = (value: string) => {
+    const [year, month, day] = value.split('-').map(Number)
+    return year && month && day ? Date.UTC(year, month - 1, day) : Number.NaN
+  }
+  const due = parse(date)
+  const current = parse(today)
+  return Number.isFinite(due) && Number.isFinite(current) ? Math.round((due - current) / 86_400_000) : null
+}
+
+function promiseDueLabel(days: number | null) {
+  if (days === 0) return 'Hari ini'
+  if (days === 1) return 'Besok'
+  return days === null ? 'Janji PTP' : `H-${days}`
 }
 
 type SidebarNavigationProps = {
@@ -232,6 +268,15 @@ export function AppShell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
+  const [installGuideOpen, setInstallGuideOpen] = useState(false)
+  const [isInstalled, setIsInstalled] = useState(isStandaloneApp)
+  const [notificationOpen, setNotificationOpen] = useState(false)
+  const [notificationLoading, setNotificationLoading] = useState(false)
+  const [notificationError, setNotificationError] = useState('')
+  const [ptpNotifications, setPtpNotifications] = useState<PhPtpNotification[]>([])
+  const [notificationToday, setNotificationToday] = useState('')
+  const [notificationAssignedOnly, setNotificationAssignedOnly] = useState(false)
   const { resolvedTheme, setTheme } = useTheme()
   const { pathname } = useLocation()
   const showDemoNotice = demoIdentity.isPreview
@@ -244,6 +289,80 @@ export function AppShell() {
   const displayName = appContext?.user?.name || demoIdentity.name
   const displayRole = appContext?.user?.jobPosition || demoIdentity.jobPosition
   const initials = displayName.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase()
+  const canReadPtpNotifications = appContext?.authenticated === true
+    && (appContext.menuAccess?.collection?.['hapus-buku'] === true || appContext.accountHandle?.ph === true)
+
+  async function refreshPtpNotifications() {
+    if (!canReadPtpNotifications) return
+    setNotificationLoading(true)
+    setNotificationError('')
+    try {
+      const result = await loadPhPtpNotifications((appContext?.basePath || '').replace(/\/$/, ''))
+      setPtpNotifications(result.items)
+      setNotificationToday(result.today)
+      setNotificationAssignedOnly(result.assigned_only)
+    } catch (error) {
+      setNotificationError(error instanceof Error ? error.message : 'Notifikasi janji PTP gagal dimuat.')
+    } finally {
+      setNotificationLoading(false)
+    }
+  }
+
+  function changeNotificationOpen(open: boolean) {
+    setNotificationOpen(open)
+    if (open) void refreshPtpNotifications()
+  }
+
+  useEffect(() => {
+    if (canReadPtpNotifications) void refreshPtpNotifications()
+  }, [canReadPtpNotifications, appContext?.basePath])
+
+  useEffect(() => {
+    const basePath = (appContext?.basePath || '').replace(/\/+$/, '')
+    if ('serviceWorker' in navigator) {
+      void navigator.serviceWorker.register(`${basePath}/sw.js`, { scope: `${basePath}/` }).catch(() => undefined)
+    }
+
+    const captureInstallPrompt = (event: Event) => {
+      event.preventDefault()
+      setInstallPrompt(event as InstallPromptEvent)
+    }
+    const markInstalled = () => {
+      setIsInstalled(true)
+      setInstallPrompt(null)
+    }
+
+    window.addEventListener('beforeinstallprompt', captureInstallPrompt)
+    window.addEventListener('appinstalled', markInstalled)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', captureInstallPrompt)
+      window.removeEventListener('appinstalled', markInstalled)
+    }
+  }, [])
+
+  async function installVisitin() {
+    if (isInstalled) {
+      toast.info('Visitin sudah terpasang di perangkat ini.')
+      return
+    }
+    if (!installPrompt) {
+      setInstallGuideOpen(true)
+      return
+    }
+
+    try {
+      await installPrompt.prompt()
+      const choice = await installPrompt.userChoice
+      if (choice.outcome === 'accepted') {
+        setIsInstalled(true)
+        toast.success('Visitin berhasil ditambahkan ke layar utama.')
+      }
+    } catch {
+      setInstallGuideOpen(true)
+    } finally {
+      setInstallPrompt(null)
+    }
+  }
 
   async function logout() {
     setLoggingOut(true)
@@ -318,11 +437,28 @@ export function AppShell() {
             </div>
           </div>
           <div className="topbar-actions">
-            <Popover>
-              <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="notification-button" aria-label="Buka notifikasi"><Bell size={17} /></Button></PopoverTrigger>
-              <PopoverContent align="end" className="notification-popover">
-                <strong>Notifikasi</strong>
-                <p>Belum ada notifikasi baru.</p>
+            <Button type="button" variant="ghost" size="sm" className="pwa-install-button" aria-label="Unduh PWA Visitin" title="Unduh PWA Visitin" onClick={() => void installVisitin()}>
+              <Download size={15} /><span className="pwa-install-label">Unduh PWA</span>
+            </Button>
+            <Popover open={notificationOpen} onOpenChange={changeNotificationOpen}>
+              <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="notification-button" aria-label={`Buka notifikasi${ptpNotifications.length ? `, ${ptpNotifications.length} janji PTP` : ''}`}><Bell size={17} />{ptpNotifications.length > 0 && <span className="notification-count">{ptpNotifications.length > 99 ? '99+' : ptpNotifications.length}</span>}</Button></PopoverTrigger>
+              <PopoverContent align="end" className="notification-popover ptp-notification-popover">
+                <div className="ptp-notification-heading"><div><strong>Janji PTP</strong><span>Pengingat H-3 sampai hari H</span></div><Button type="button" variant="ghost" size="icon-sm" aria-label="Muat ulang notifikasi" onClick={() => void refreshPtpNotifications()} disabled={notificationLoading}><RefreshCw size={14} className={notificationLoading ? 'animate-spin' : ''} /></Button></div>
+                {notificationLoading && <p role="status">Memuat pengingat…</p>}
+                {!notificationLoading && notificationError && <div className="ptp-notification-empty" role="alert"><p>{notificationError}</p><Button type="button" variant="outline" size="sm" onClick={() => void refreshPtpNotifications()}>Coba lagi</Button></div>}
+                {!notificationLoading && !notificationError && !canReadPtpNotifications && <p>Pengingat belum tersedia untuk cakupan akses akun ini.</p>}
+                {!notificationLoading && !notificationError && canReadPtpNotifications && ptpNotifications.length === 0 && <p>Tidak ada janji PTP dalam tiga hari ke depan.</p>}
+                {!notificationLoading && !notificationError && ptpNotifications.length > 0 && <div className="ptp-notification-list">{ptpNotifications.map((item) => {
+                  const days = daysUntilDate(item.tanggal_janji, notificationToday)
+                  const params = new URLSearchParams({ created: item.closing_date, actual_date: notificationToday })
+                  const href = notificationAssignedOnly
+                    ? `/account-handle/ph/${encodeURIComponent(item.nomor_rekening)}?${params.toString()}`
+                    : `/collection/hapus-buku/${encodeURIComponent(item.nomor_rekening)}?${params.toString()}`
+                  return <Link key={`${item.visit_id}-${item.nomor_rekening}`} to={href} className="ptp-notification-item" onClick={() => setNotificationOpen(false)}>
+                    <span className={`ptp-notification-due${days === 0 ? ' is-today' : ''}`}>{promiseDueLabel(days)}</span>
+                    <span className="ptp-notification-copy"><strong>{item.nama_nasabah || item.nomor_rekening}</strong><small>{item.nomor_rekening} · {item.kode_kantor}{item.nama_kantor ? ` ${item.nama_kantor}` : ''}</small><small>Janji {formatPhDate(item.tanggal_janji)} · {formatPhCurrency(item.nominal_janji)}</small><small>Petugas: {item.employee_name || item.employee_id}</small></span>
+                  </Link>
+                })}</div>}
               </PopoverContent>
             </Popover>
           </div>
@@ -354,6 +490,32 @@ export function AppShell() {
             ))}
           </dl>
           {demoIdentity.isPreview && <Badge variant="outline" className="profile-preview-badge">Pratinjau identitas lokal</Badge>}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={installGuideOpen} onOpenChange={setInstallGuideOpen}>
+        <DialogContent className="pwa-install-dialog">
+          <DialogHeader>
+            <DialogTitle>Tambahkan Visitin ke layar utama</DialogTitle>
+            <DialogDescription>Shortcut Visitin akan tampil seperti aplikasi di perangkat Anda.</DialogDescription>
+          </DialogHeader>
+          {isInstalled ? (
+            <p className="pwa-install-note">Visitin sudah terpasang. Buka ikon Visitin dari layar utama perangkat.</p>
+          ) : isAppleMobileDevice() ? (
+            <ol className="pwa-install-steps">
+              <li>Tekan tombol <strong>Bagikan</strong> di browser.</li>
+              <li>Pilih <strong>Tambahkan ke Layar Utama</strong>.</li>
+              <li>Tekan <strong>Tambah</strong> untuk menyimpan shortcut Visitin.</li>
+            </ol>
+          ) : /Android/i.test(navigator.userAgent) ? (
+            <ol className="pwa-install-steps">
+              <li>Buka menu <strong>⋮</strong> pada browser.</li>
+              <li>Pilih <strong>Install app</strong> atau <strong>Tambahkan ke layar utama</strong>.</li>
+              <li>Konfirmasi pemasangan Visitin.</li>
+            </ol>
+          ) : (
+            <p className="pwa-install-note">Buka Visitin dari browser di HP untuk menambahkan shortcut ke layar utama.</p>
+          )}
+          <Button type="button" variant="outline" className="pwa-install-close" onClick={() => setInstallGuideOpen(false)}>Mengerti</Button>
         </DialogContent>
       </Dialog>
     </div>

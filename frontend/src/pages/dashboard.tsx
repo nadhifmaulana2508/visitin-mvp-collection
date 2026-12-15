@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Check, CircleDot, Clock3, ShieldAlert, WalletCards } from 'lucide-react'
+import { ArrowRight, Check, CircleDot, Clock3, HandCoins, ShieldAlert, WalletCards } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,6 +10,7 @@ import { loadCollectionSegment, type CollectionSegment, type CollectionSegmentLi
 import { loadPhList, type PhListResponse } from '@/lib/collection-ph-api'
 import { loadPhVisits, type PhVisitListResponse } from '@/lib/collection-ph-visit-api'
 import { loadCreditVisits, type CreditVisitListResponse } from '@/lib/collection-credit-visit-api'
+import { DashboardDateRangeControls, closingDateForRange, defaultDashboardDateRange, type DashboardDateRange } from '@/components/dashboard-date-range'
 
 type SourceResult<T> = { data: T | null; error: string | null }
 type DashboardSnapshot = {
@@ -45,25 +46,6 @@ type DashboardActivity = {
 const countFormatter = new Intl.NumberFormat('id-ID')
 const moneyFormatter = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
 const emptySource = <T,>(): SourceResult<T> => ({ data: null, error: null })
-
-function todayWib() {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(new Date()).map(({ type, value }) => [type, value])) as Record<string, string>
-  return `${parts.year}-${parts.month}-${parts.day}`
-}
-
-function previousDate(value: string) {
-  const [year, month, day] = value.split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10)
-}
-
-function snapshotDates() {
-  const actualDate = previousDate(todayWib())
-  const [year, month] = actualDate.split('-').map(Number)
-  const closingDate = new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10)
-  return { closingDate, actualDate }
-}
 
 function formatDate(value: string) {
   const date = new Date(`${value}T00:00:00+07:00`)
@@ -123,7 +105,7 @@ function lineError(snapshot: DashboardSnapshot | null, line: CollectionLine) {
   return sourceForLine(snapshot, line)?.error || null
 }
 
-function createPriorityDebtors(snapshot: DashboardSnapshot | null, closingDate: string, actualDate: string): DashboardDebtor[] {
+function createPriorityDebtors(snapshot: DashboardSnapshot | null, closingDate: string, actualDate: string, rangeStart: string): DashboardDebtor[] {
   if (!snapshot) return []
   const debtors: DashboardDebtor[] = []
   const phRows = snapshot.ph.data?.items || []
@@ -138,7 +120,7 @@ function createPriorityDebtors(snapshot: DashboardSnapshot | null, closingDate: 
     const score = (debtor.visit_frequency === 0 ? 20_000 : 0)
       + (debtor.last_visit_status === 'non_contacted' ? 5_000 : 0)
       + (debtor.payment_status === 'unpaid' ? 1_000 : 0)
-    const params = new URLSearchParams({ created: closingDate, actual_date: actualDate })
+    const params = new URLSearchParams({ created: closingDate, actual_date: actualDate, range_start: rangeStart })
     debtors.push({
       id: `ph:${debtor.kode_kantor || ''}:${account}`,
       line: 'hapus-buku',
@@ -192,12 +174,12 @@ function createPriorityDebtors(snapshot: DashboardSnapshot | null, closingDate: 
   return [...uniqueDebtors.values()].sort((a, b) => b.score - a.score).slice(0, 4)
 }
 
-function createRecentActivities(snapshot: DashboardSnapshot | null, closingDate: string, actualDate: string): DashboardActivity[] {
+function createRecentActivities(snapshot: DashboardSnapshot | null, closingDate: string, actualDate: string, rangeStart: string): DashboardActivity[] {
   if (!snapshot) return []
   const activities: DashboardActivity[] = []
 
   for (const visit of snapshot.phVisits.data?.items || []) {
-    const params = new URLSearchParams({ created: closingDate, actual_date: actualDate })
+    const params = new URLSearchParams({ created: closingDate, actual_date: actualDate, range_start: rangeStart })
     activities.push({
       id: `ph-visit:${visit.id}`,
       href: `/collection/hapus-buku/${encodeURIComponent(visit.account)}/riwayat?${params.toString()}`,
@@ -241,7 +223,11 @@ export function DashboardPage() {
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
-  const { closingDate, actualDate } = useMemo(snapshotDates, [])
+  const [dateRange, setDateRange] = useState<DashboardDateRange>(defaultDashboardDateRange)
+  const [officeFilters, setOfficeFilters] = useState({ korwil: 'all', office: 'all', picEmployee: 'all' })
+  const rangeStart = dateRange.start
+  const actualDate = dateRange.end
+  const closingDate = useMemo(() => closingDateForRange(actualDate), [actualDate])
   const accessibleLines = useMemo<CollectionLine[]>(
     () => appContext?.menuAccess?.collection?.['hapus-buku'] === false ? [] : ['hapus-buku'],
     [],
@@ -269,14 +255,20 @@ export function DashboardPage() {
     setLoading(true)
 
     const phParams = new URLSearchParams({
-      page: '1', per_page: '25', created: closingDate, actual_date: actualDate, writeoff_year: 'all', lightweight: '1',
+      page: '1', per_page: '25', created: closingDate, actual_date: actualDate, range_start: rangeStart, writeoff_year: 'all', lightweight: '1',
     })
+    if (officeFilters.korwil !== 'all') phParams.set('korwil', officeFilters.korwil)
+    if (officeFilters.office !== 'all') phParams.set('kode_kantor', officeFilters.office)
+    if (officeFilters.picEmployee !== 'all') phParams.set('pic_employee_id', officeFilters.picEmployee)
     const creditVisitParams = new URLSearchParams({
       closing_date: closingDate, actual_date: actualDate, page: '1', per_page: '25',
     })
     const phVisitParams = new URLSearchParams({
-      created: closingDate, actual_date: actualDate, page: '1', per_page: '25', lightweight: '1',
+      created: closingDate, actual_date: actualDate, range_start: rangeStart, page: '1', per_page: '25', lightweight: '1',
     })
+    if (officeFilters.korwil !== 'all') phVisitParams.set('korwil', officeFilters.korwil)
+    if (officeFilters.office !== 'all') phVisitParams.set('kode_kantor', officeFilters.office)
+    if (officeFilters.picEmployee !== 'all') phVisitParams.set('pic_employee_id', officeFilters.picEmployee)
     creditVisitParams.set('lightweight', '1')
 
     async function loadDashboard() {
@@ -319,7 +311,7 @@ export function DashboardPage() {
 
     void loadDashboard()
     return () => controller.abort()
-  }, [actualDate, accessibleSegments, basePath, canLoadCreditVisits, canLoadPh, canLoadPhVisits, closingDate])
+  }, [actualDate, accessibleSegments, basePath, canLoadCreditVisits, canLoadPh, canLoadPhVisits, closingDate, officeFilters, rangeStart])
 
   const job = `${appContext?.user?.jobPosition || ''} ${appContext?.user?.group || ''}`.toLocaleLowerCase('id-ID')
   const isLeader = /pimpinan|kepala|korwil|direktur|pusat|pemimpin/.test(job)
@@ -340,6 +332,9 @@ export function DashboardPage() {
 
   const phBalance = numberValue(snapshot?.ph.data?.summary.total_saldo_ph)
   const phBalancePending = canLoadPh && !snapshot?.ph.data && !snapshot?.ph.error
+  const phAmountCallAvailable = snapshot?.ph.data?.amount_call.available === true
+  const phAmountCall = numberValue(snapshot?.ph.data?.summary.total_amount_call)
+  const phEstimatedReward = numberValue(snapshot?.ph.data?.summary.total_estimated_reward)
 
   const visitSources: Array<SourceResult<PhVisitListResponse> | SourceResult<CreditVisitListResponse>> = []
   if (canLoadPhVisits) visitSources.push(snapshot?.phVisits || emptySource<PhVisitListResponse>())
@@ -351,12 +346,12 @@ export function DashboardPage() {
     : null
 
   const priorityDebtors = useMemo(
-    () => createPriorityDebtors(snapshot, closingDate, actualDate),
-    [actualDate, closingDate, snapshot],
+    () => createPriorityDebtors(snapshot, closingDate, actualDate, rangeStart),
+    [actualDate, closingDate, rangeStart, snapshot],
   )
   const recentActivities = useMemo(
-    () => createRecentActivities(snapshot, closingDate, actualDate),
-    [actualDate, closingDate, snapshot],
+    () => createRecentActivities(snapshot, closingDate, actualDate, rangeStart),
+    [actualDate, closingDate, rangeStart, snapshot],
   )
   const portfolioErrors = accessibleLines.map((line) => lineError(snapshot, line)).filter((error): error is string => Boolean(error))
   const activityErrors = [
@@ -368,13 +363,36 @@ export function DashboardPage() {
     ...accessibleSegments.map((segment) => snapshot?.segments[segment]?.data?.scope?.label),
   ].filter((label): label is string => typeof label === 'string' && label.trim() !== '')
   const firstScopeLabel = scopeLabels[0] || 'Sesuai hak akses akun'
+  const dashboardOffices = snapshot?.ph.data?.offices || []
+  const dashboardKorwils = snapshot?.ph.data?.korwils || []
+  const dashboardEmployees = snapshot?.ph.data?.pic_employees || []
+  const visibleOffices = officeFilters.korwil === 'all'
+    ? dashboardOffices
+    : dashboardOffices.filter((office) => office.korwil === officeFilters.korwil)
 
   return (
     <div className="page-stack">
+      <div className="dashboard-filter-toolbar">
+        <DashboardDateRangeControls range={dateRange} closingDate={closingDate} onChange={setDateRange} />
+        <DashboardFilterSelect label="Korwil" value={officeFilters.korwil} onChange={(value) => setOfficeFilters({ korwil: value, office: 'all', picEmployee: 'all' })}>
+          <option value="all">Semua Korwil</option>
+          {dashboardKorwils.map((korwil) => <option value={korwil.key} key={korwil.key}>{korwil.label}</option>)}
+        </DashboardFilterSelect>
+        <DashboardFilterSelect label="Kantor cabang" value={officeFilters.office} onChange={(value) => setOfficeFilters((current) => ({ ...current, office: value, picEmployee: 'all' }))}>
+          <option value="all">Semua cabang</option>
+          {visibleOffices.map((office) => <option value={office.kode_kantor} key={office.kode_kantor}>{office.kode_kantor} · {office.nama_kantor}</option>)}
+        </DashboardFilterSelect>
+        <DashboardFilterSelect label="Petugas PIC" value={officeFilters.picEmployee} onChange={(value) => setOfficeFilters((current) => ({ ...current, picEmployee: value }))}>
+          <option value="all">Semua petugas</option>
+          {dashboardEmployees.map((employee) => <option value={employee.employee_id} key={employee.employee_id}>{employee.employee_name} · {employee.assigned_count}</option>)}
+        </DashboardFilterSelect>
+      </div>
       <div className="dashboard-stats">
         <StatCard label="Rekening PH dalam cakupan" value={accountsPending ? '…' : countText(totalAccounts)} detail={accountsPending ? 'Memuat daftar rekening' : 'Sesuai hak akses akun'} icon={<WalletCards size={18} />} tone="blue" />
-        <StatCard label="Saldo PH" value={phBalancePending ? '…' : moneyText(phBalance)} detail={!canLoadPh ? 'Tidak ada akses Hapus Buku' : phBalancePending ? 'Memuat saldo PH' : snapshot?.ph.data?.amount_call.available ? 'Saldo setelah pembayaran aktual' : snapshot?.ph.error || 'Amount Call belum tersedia'} icon={<Clock3 size={18} />} tone="violet" />
-        <StatCard label="Kunjungan PH periode ini" value={visitsPending ? '…' : countText(totalVisits)} detail={visitSources.length === 0 ? 'Tidak ada akses aktivitas' : `${formatDate(closingDate)}–${formatDate(actualDate)} WIB`} icon={<Check size={18} />} tone="green" />
+        <StatCard label="Saldo PH" value={phBalancePending ? '…' : moneyText(phBalance)} detail={!canLoadPh ? 'Tidak ada akses Hapus Buku' : phBalancePending ? 'Memuat saldo PH' : snapshot?.ph.data?.balance_amount_call?.available ? 'Closing dikurangi pembayaran 1–akhir bulan' : snapshot?.ph.error || snapshot?.ph.data?.balance_amount_call?.message || 'Amount Call belum tersedia'} icon={<Clock3 size={18} />} tone="violet" />
+        <StatCard label="Amount Collect" value={phAmountCallAvailable ? moneyText(phAmountCall) : loading ? '…' : '—'} detail={`${formatDate(rangeStart)}–${formatDate(actualDate)}`} icon={<HandCoins size={18} />} tone="green" />
+        <StatCard label="Kunjungan PH pada rentang" value={visitsPending ? '…' : countText(totalVisits)} detail={visitSources.length === 0 ? 'Tidak ada akses aktivitas' : `${formatDate(rangeStart)}–${formatDate(actualDate)} WIB`} icon={<Check size={18} />} tone="green" />
+        <StatCard label="Estimasi reward" value={phAmountCallAvailable ? moneyText(phEstimatedReward) : loading ? '…' : '—'} detail="Dihitung dari Amount Collect rentang" icon={<CircleDot size={18} />} tone="amber" />
       </div>
 
       <div className="dashboard-panels">
@@ -471,4 +489,13 @@ export function DashboardPage() {
 
 function StatCard({ label, value, detail, icon, tone }: { label: string; value: string; detail: string; icon: ReactNode; tone: string }) {
   return <Card className="stat-card"><CardContent className="stat-card-content"><div className={`stat-icon tone-${tone}`}>{icon}</div><span className="stat-label">{label}</span><strong className="stat-value">{value}</strong><span className="stat-detail">{detail}</span></CardContent></Card>
+}
+
+function DashboardFilterSelect({ label, value, onChange, children }: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  children: ReactNode
+}) {
+  return <label className="dashboard-filter-field"><span>{label}</span><select value={value} onChange={(event) => onChange(event.target.value)}>{children}</select></label>
 }

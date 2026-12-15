@@ -40,6 +40,8 @@ export type PhVisitListResponse = {
     korwil: string
     created: string
     actual_date: string
+    range_start?: string
+    pic_employee_id?: string
     writeoff_year: string
     payment_status: string
     visit_status: string

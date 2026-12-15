@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { appContext } from '@/lib/app-context'
-import { formatPhCurrency, formatPhDate, type PhListResponse } from '@/lib/collection-ph-api'
+import { formatPhCurrency, formatPhDate, isPhBalanceSettled, phVisitBlockedReason, type PhDebtor, type PhListResponse } from '@/lib/collection-ph-api'
 
 type ApiEnvelope = { status: number; message?: string; data?: PhListResponse | null }
 type LoadState = 'loading' | 'ready' | 'error' | 'forbidden' | 'unauthorized' | 'unavailable'
@@ -35,6 +35,25 @@ function accountDetailPath(account: string, closingDate: string, actualDate: str
 function newVisitPath(account: string, closingDate: string, actualDate: string) {
   const query = new URLSearchParams({ created: closingDate, actual_date: actualDate })
   return `/account-handle/ph/${encodeURIComponent(account)}/kunjungan/new?${query.toString()}`
+}
+
+function AccountVisitAction({ debtor, closingDate, actualDate, compact = false }: {
+  debtor: Pick<PhDebtor, 'nomor_rekening' | 'saldo_ph'>
+  closingDate: string
+  actualDate: string
+  compact?: boolean
+}) {
+  const reason = phVisitBlockedReason(debtor.saldo_ph)
+  if (reason) {
+    const label = isPhBalanceSettled(debtor.saldo_ph) ? 'Saldo lunas' : 'Saldo belum tersedia'
+    return compact
+      ? <Button type="button" size="sm" variant="outline" disabled title={reason}>{label}</Button>
+      : <span className="text-xs text-muted-foreground" title={reason}>{label}</span>
+  }
+
+  return compact
+    ? <Button asChild size="sm"><Link to={newVisitPath(debtor.nomor_rekening, closingDate, actualDate)}><Plus size={14} />Catat kunjungan</Link></Button>
+    : <Link className="text-primary hover:underline" to={newVisitPath(debtor.nomor_rekening, closingDate, actualDate)}>Catat kunjungan</Link>
 }
 
 export function AccountHandlePage() {
@@ -174,7 +193,7 @@ export function AccountHandlePage() {
                     <span className="block truncate text-xs text-muted-foreground">{item.nomor_rekening}</span>
                     <div className="mt-1 flex flex-wrap gap-x-3 text-xs">
                       <Link className="text-primary hover:underline" to={accountDetailPath(item.nomor_rekening, closingDate, actualDate)}>Detail</Link>
-                      <Link className="text-primary hover:underline" to={newVisitPath(item.nomor_rekening, closingDate, actualDate)}>Catat kunjungan</Link>
+                      <AccountVisitAction debtor={item} closingDate={closingDate} actualDate={actualDate} />
                     </div>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground"><span className="line-clamp-2" title={[item.alamat, item.desa, item.kecamatan, item.kabupaten_kota].filter(Boolean).join(', ')}>{[item.alamat, item.desa, item.kecamatan, item.kabupaten_kota].filter(Boolean).join(', ') || 'Alamat belum tersedia'}</span></TableCell>
@@ -201,7 +220,7 @@ export function AccountHandlePage() {
               </div>
               <div className="account-handle-mobile-actions">
                 <Button asChild size="sm" variant="outline"><Link to={accountDetailPath(item.nomor_rekening, closingDate, actualDate)}><FileText size={14} />Detail</Link></Button>
-                <Button asChild size="sm"><Link to={newVisitPath(item.nomor_rekening, closingDate, actualDate)}><Plus size={14} />Catat kunjungan</Link></Button>
+                <AccountVisitAction debtor={item} closingDate={closingDate} actualDate={actualDate} compact />
               </div>
             </article>)}</div>
           </>}
