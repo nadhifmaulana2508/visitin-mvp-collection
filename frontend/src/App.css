@@ -1247,6 +1247,8 @@
 .ph-page-state { flex-direction: row; min-height: 220px; color: var(--muted-foreground); font-size: 12px; }
 .ph-loading-pulse { width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: ph-loading 700ms linear infinite; }
 @keyframes ph-loading { to { transform: rotate(360deg); } }
+.route-loading { display: grid; min-height: 100dvh; place-content: center; justify-items: center; gap: 10px; color: var(--muted-foreground); font-size: 13px; }
+.route-loading::before { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 999px; content: ""; animation: ph-loading 700ms linear infinite; }
 .ph-preview-badge { color: var(--muted-foreground); }
 .ph-visit-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 12px; }
 .ph-visit-detail-meta > span { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; }

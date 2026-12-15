@@ -6,6 +6,7 @@ import { AppShell } from '@/components/app-shell'
 import { appContext } from '@/lib/app-context'
 import { CollectionStoreProvider } from '@/lib/collection-store'
 import type { CollectionLine } from '@/lib/demo-data'
+import { LoginPage } from '@/pages/login-page'
 
 const appBasename = appContext?.basePath?.replace(/\/$/, '') || undefined
 const DashboardPage = lazy(() => import('@/pages/dashboard').then((module) => ({ default: module.DashboardPage })))
@@ -32,7 +33,6 @@ const CollectionActivityPage = lazy(() => import('@/pages/collection-pages').the
 const VisitRecapPage = lazy(() => import('@/pages/visit-pages').then((module) => ({ default: module.VisitRecapPage })))
 const VisitDetailPage = lazy(() => import('@/pages/visit-pages').then((module) => ({ default: module.VisitDetailPage })))
 const VisitFormPage = lazy(() => import('@/pages/visit-pages').then((module) => ({ default: module.VisitFormPage })))
-const LoginPage = lazy(() => import('@/pages/login-page').then((module) => ({ default: module.LoginPage })))
 const RbacAdminPage = lazy(() => import('@/pages/rbac-admin-page').then((module) => ({ default: module.RbacAdminPage })))
 const AuditLogPage = lazy(() => import('@/pages/audit-log-page').then((module) => ({ default: module.AuditLogPage })))
 
@@ -135,7 +135,7 @@ function App() {
               <Route path="collection/:lineId/:debtorId/activity" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionActivityPage /></Suspense></CollectionLineGuard>} />
               <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
-              <Route path="login" element={appContext?.authenticated ? <Navigate to="/" replace /> : <Suspense fallback={<RouteLoading />}><LoginPage /></Suspense>} />
+              <Route path="login" element={appContext?.authenticated ? <Navigate to="/" replace /> : <LoginPage />} />
             </Routes>
           <Toaster position="top-right" richColors />
         </CollectionStoreProvider>
