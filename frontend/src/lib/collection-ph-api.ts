@@ -122,6 +122,49 @@ function rememberPhDebtor(cacheKey: string, debtor: PhDebtor | null) {
   phDebtorCache.set(cacheKey, { savedAt: Date.now(), debtor })
 }
 
+async function loadPhDebtorFromList(
+  account: string,
+  basePath: string,
+  signal: AbortSignal | undefined,
+  options: PhDebtorLoadOptions,
+): Promise<PhDebtor | null> {
+  let page = 1
+  let totalPages = 1
+  do {
+    const params = new URLSearchParams({
+      action: options.assignedOnly ? 'collection_ph_my_accounts' : 'collection_ph_list',
+      q: account,
+      page: String(page),
+      per_page: '100',
+      lightweight: '1',
+    })
+    if (options.created) params.set('created', options.created)
+    if (options.actualDate) params.set('actual_date', options.actualDate)
+    if (options.rangeStart) params.set('range_start', options.rangeStart)
+
+    let response: Response
+    try {
+      response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+        signal,
+      })
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error
+      throw new PhApiError('Data rekening PH gagal dimuat. Periksa koneksi lalu coba lagi.')
+    }
+
+    const payload = await readPhResponse<PhListResponse>(response)
+    const exactMatch = payload.items.find((item) => item.nomor_rekening === account)
+    if (exactMatch) return exactMatch
+    totalPages = payload.pagination.total_pages
+    page += 1
+  } while (page <= totalPages)
+
+  return null
+}
+
 export class PhApiError extends Error {
   readonly status?: number
 
@@ -170,6 +213,11 @@ export async function loadPhDebtor(
     payload = await response.json() as PhDebtorApiEnvelope
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
+    if (response.status === 404 && !response.headers.get('Content-Type')?.toLowerCase().includes('application/json')) {
+      const debtor = await loadPhDebtorFromList(account, basePath, signal, options)
+      if (!signal?.aborted) rememberPhDebtor(cacheKey, debtor)
+      return debtor
+    }
     throw new PhApiError('Respons server tidak dapat dibaca.', response.status)
   }
 
