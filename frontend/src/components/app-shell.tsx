@@ -4,7 +4,6 @@ import {
   Archive,
   Bell,
   BriefcaseBusiness,
-  CircleHelp,
   ClipboardList,
   ClipboardClock,
   HandCoins,
@@ -153,7 +152,6 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
     </nav>
     <div className="sidebar-bottom">
       <Separator />
-      <div className="sidebar-help"><CircleHelp size={17} /><span className="nav-label">Pusat bantuan</span></div>
       <div className="sidebar-utility-row" aria-label="Kontrol aplikasi">
         <Button type="button" variant="outline" size="icon-sm" className="sidebar-utility-button" onClick={onToggleTheme} aria-label={themeIsDark ? 'Gunakan tema terang' : 'Gunakan tema gelap'} title={themeIsDark ? 'Tema terang' : 'Tema gelap'}>
           {themeIsDark ? <Sun size={15} /> : <Moon size={15} />}
