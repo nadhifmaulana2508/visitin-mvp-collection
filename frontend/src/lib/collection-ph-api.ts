@@ -248,12 +248,14 @@ export async function assignPhPics(
   }
 }
 
-export type PhPicMappingInput = { no_rekening: string; id_peg: string; kode_kantor?: string }
+export type PhPicMappingInput = { no_rekening: string; id_peg: string; kode_kantor?: string; source_row?: number }
+
+export type PhPicImportSkippedEmployee = { row_number: number; id_peg: string; office_code: string }
 
 export async function importPhPicMappings(
   basePath: string,
   input: { created: string; kode_kantor?: string; mappings: PhPicMappingInput[] },
-): Promise<{ mapped_count: number; employee_count: number }> {
+): Promise<{ mapped_count: number; employee_count: number; skipped_count: number; skipped_invalid_employees: PhPicImportSkippedEmployee[] }> {
   const params = new URLSearchParams({ action: 'collection_ph_pic_import' })
   try {
     const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
@@ -262,7 +264,7 @@ export async function importPhPicMappings(
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     })
-    return await readPhResponse<{ mapped_count: number; employee_count: number }>(response)
+    return await readPhResponse<{ mapped_count: number; employee_count: number; skipped_count: number; skipped_invalid_employees: PhPicImportSkippedEmployee[] }>(response)
   } catch (error) {
     if (error instanceof PhApiError) throw error
     throw new PhApiError('Mapping dari file gagal disimpan. Periksa koneksi lalu coba lagi.')

@@ -24,6 +24,7 @@ import {
   type PhDebtor,
   type PhListResponse,
   type PhPicEmployee,
+  type PhPicImportSkippedEmployee,
 } from '@/lib/collection-ph-api'
 
 type ApiEnvelope = { status: number; message?: string; data?: PhListResponse | null }
@@ -31,9 +32,9 @@ type LoadState = 'loading' | 'ready' | 'error' | 'forbidden' | 'unauthorized' | 
 
 const countFormatter = new Intl.NumberFormat('id-ID')
 
-type PhPicImportRow = { no_rekening: string; id_peg: string; kode_kantor?: string }
+type PhPicImportRow = { no_rekening: string; id_peg: string; kode_kantor?: string; source_row: number }
 
-function parseMappingRecords(records: string[][]): PhPicImportRow[] {
+function parseMappingRecords(records: string[][], sourceRows = records.map((_, index) => index + 1)): PhPicImportRow[] {
   if (records.length < 2) throw new Error('File belum berisi baris mapping.')
 
   const headers = records[0].map((value) => value.trim().toLowerCase().replace(/\s+/g, '_'))
@@ -50,13 +51,14 @@ function parseMappingRecords(records: string[][]): PhPicImportRow[] {
     const account = (records[index][accountIndex] || '').trim().replace(/^'/, '')
     const employeeId = (records[index][employeeIndex] || '').trim().replace(/^'/, '')
     const office = officeIndex >= 0 ? (records[index][officeIndex] || '').trim().replace(/^'/, '') : ''
+    const sourceRow = sourceRows[index] || index + 1
     if (!account && !employeeId) continue
     if (!employeeId) continue
-    if (!account) throw new Error(`Baris ${index + 1}: id_peg terisi tetapi no_rekening kosong.`)
+    if (!account) throw new Error(`Baris ${sourceRow}: id_peg terisi tetapi no_rekening kosong.`)
     const mappingKey = office ? `${office}\u0000${account}` : account
     if (seenAccounts.has(mappingKey)) throw new Error(`Nomor rekening ${account} muncul lebih dari sekali di file.`)
     seenAccounts.add(mappingKey)
-    imported.push({ no_rekening: account, id_peg: employeeId, ...(office ? { kode_kantor: office } : {}) })
+    imported.push({ no_rekening: account, id_peg: employeeId, source_row: sourceRow, ...(office ? { kode_kantor: office } : {}) })
     if (imported.length > 100000) throw new Error('Maksimal 100.000 mapping dalam satu file.')
   }
   if (imported.length === 0) throw new Error('Belum ada baris mapping yang bisa diimpor.')
@@ -72,9 +74,12 @@ function parseMappingCsv(content: string): PhPicImportRow[] {
     return count > best.count ? { delimiter: candidate, count } : best
   }, { delimiter: ',', count: -1 }).delimiter
   const records: string[][] = []
+  const sourceRows: number[] = []
   let row: string[] = []
   let field = ''
   let quoted = false
+  let physicalRow = 1
+  let recordStartRow = 1
   for (let index = 0; index < source.length; index += 1) {
     const character = source[index]
     if (character === '"') {
@@ -87,22 +92,35 @@ function parseMappingCsv(content: string): PhPicImportRow[] {
     } else if (!quoted && character === delimiter) {
       row.push(field)
       field = ''
-    } else if (!quoted && (character === '\n' || character === '\r')) {
+    } else if (character === '\n' || character === '\r') {
       if (character === '\r' && source[index + 1] === '\n') index += 1
+      if (quoted) {
+        field += '\n'
+        physicalRow += 1
+        continue
+      }
       row.push(field)
-      if (row.some((value) => value.trim() !== '')) records.push(row)
+      if (row.some((value) => value.trim() !== '')) {
+        records.push(row)
+        sourceRows.push(recordStartRow)
+      }
       row = []
       field = ''
+      physicalRow += 1
+      recordStartRow = physicalRow
     } else {
       field += character
     }
   }
   if (field !== '' || row.length > 0) {
     row.push(field)
-    if (row.some((value) => value.trim() !== '')) records.push(row)
+    if (row.some((value) => value.trim() !== '')) {
+      records.push(row)
+      sourceRows.push(recordStartRow)
+    }
   }
   if (quoted) throw new Error('Format CSV tidak lengkap: tanda kutip belum ditutup.')
-  return parseMappingRecords(records)
+  return parseMappingRecords(records, sourceRows)
 }
 
 async function readXlsxEntry(buffer: ArrayBuffer, targetName: string): Promise<string> {
@@ -154,7 +172,8 @@ async function parseMappingXlsx(file: File): Promise<PhPicImportRow[]> {
   const sheetXml = await readXlsxEntry(buffer, 'xl/worksheets/sheet1.xml')
   const documentXml = new DOMParser().parseFromString(sheetXml, 'application/xml')
   if (documentXml.getElementsByTagName('parsererror').length > 0) throw new Error('Isi worksheet XLSX tidak valid.')
-  const records = Array.from(documentXml.getElementsByTagName('row')).map((row) => {
+  const rowNodes = Array.from(documentXml.getElementsByTagName('row'))
+  const records = rowNodes.map((row) => {
     const values: string[] = []
     Array.from(row.getElementsByTagName('c')).forEach((cell) => {
       const reference = cell.getAttribute('r') || ''
@@ -168,7 +187,22 @@ async function parseMappingXlsx(file: File): Promise<PhPicImportRow[]> {
     })
     return values
   })
-  return parseMappingRecords(records)
+  const sourceRows = rowNodes.map((row, index) => Number(row.getAttribute('r')) || index + 1)
+  return parseMappingRecords(records, sourceRows)
+}
+
+function downloadSkippedMappingReport(rows: PhPicImportSkippedEmployee[]) {
+  const escapeCsv = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`
+  const csv = [
+    ['baris_file', 'id_peg', 'kode_kantor'].map(escapeCsv).join(','),
+    ...rows.map((row) => [row.row_number, row.id_peg, row.office_code].map(escapeCsv).join(',')),
+  ].join('\r\n')
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'id-pegawai-dilewati.csv'
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 function todayJakarta() {
@@ -241,6 +275,7 @@ export function CollectionPhListPage() {
   const [mappingImportRows, setMappingImportRows] = useState<PhPicImportRow[]>([])
   const [mappingImportFile, setMappingImportFile] = useState('')
   const [mappingImportError, setMappingImportError] = useState('')
+  const [mappingImportSkipped, setMappingImportSkipped] = useState<PhPicImportSkippedEmployee[]>([])
   const [mappingImportSaving, setMappingImportSaving] = useState(false)
   const [mappingExporting, setMappingExporting] = useState(false)
   const [mappingImportProgress, setMappingImportProgress] = useState(0)
@@ -504,6 +539,8 @@ export function CollectionPhListPage() {
     setMappingImportRows([])
     setMappingImportFile(file?.name || '')
     setMappingImportError('')
+    setMappingImportSkipped([])
+    setMappingImportProgress(0)
     if (!file) return
     try {
       const rows = file.name.toLowerCase().endsWith('.xlsx')
@@ -520,6 +557,7 @@ export function CollectionPhListPage() {
     setMappingImportSaving(true)
     setMappingImportProgress(0)
     let processed = 0
+    let skipped: PhPicImportSkippedEmployee[] = []
     try {
       for (let start = 0; start < mappingImportRows.length; start += 5000) {
         const result = await importPhPicMappings(basePath, {
@@ -528,19 +566,27 @@ export function CollectionPhListPage() {
           mappings: mappingImportRows.slice(start, start + 5000),
         })
         processed += result.mapped_count
+        skipped = skipped.concat(result.skipped_invalid_employees)
         setMappingImportProgress(processed)
       }
-      const employeeCount = new Set(mappingImportRows.map((row) => row.id_peg)).size
-      toast.success(`${countFormatter.format(processed)} rekening berhasil dipetakan ke ${countFormatter.format(employeeCount)} pegawai.`)
-      setMappingImportOpen(false)
+      setMappingImportSkipped(skipped)
       setMappingImportRows([])
-      setMappingImportFile('')
       setMappingImportError('')
-      setMappingImportProgress(0)
+      if (skipped.length > 0) {
+        const message = `${countFormatter.format(processed)} rekening berhasil dipetakan. ${countFormatter.format(skipped.length)} baris dengan id_peg tidak aktif dilewati; lihat daftar pada jendela ini.`
+        toast.warning(message)
+      } else {
+        toast.success(`${countFormatter.format(processed)} rekening berhasil dipetakan.`)
+        setMappingImportOpen(false)
+        setMappingImportFile('')
+        setMappingImportProgress(0)
+      }
       setReload((current) => current + 1)
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Mapping dari file gagal disimpan.'
       const message = processed > 0 ? `${countFormatter.format(processed)} rekening sudah tersimpan sebelum proses berhenti. ${reason}` : reason
+      setMappingImportSkipped(skipped)
+      setMappingImportProgress(processed)
       setMappingImportError(message)
       toast.error(message)
       if (processed > 0) setReload((current) => current + 1)
@@ -586,7 +632,7 @@ export function CollectionPhListPage() {
                   </Button>
                 </>
               ))}
-              {(canManagePhMapping || canExportPhMapping) && <Button type="button" variant="outline" className="ph-mapping-trigger" onClick={() => { setMappingImportOpen(true); setMappingImportRows([]); setMappingImportFile(''); setMappingImportError('') }} disabled={state !== 'ready'}>
+              {(canManagePhMapping || canExportPhMapping) && <Button type="button" variant="outline" className="ph-mapping-trigger" onClick={() => { setMappingImportOpen(true); setMappingImportRows([]); setMappingImportFile(''); setMappingImportError(''); setMappingImportSkipped([]); setMappingImportProgress(0) }} disabled={state !== 'ready'}>
                 <FileSpreadsheet size={15} /><span>Excel mapping</span>
               </Button>}
               <CollectionFiltersPopover
@@ -923,9 +969,17 @@ export function CollectionPhListPage() {
             <Input id="ph-pic-mapping-file" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; void readMappingCsv(file) }} disabled={mappingImportSaving} />
             <span className="field-hint">Format Excel (.xlsx) atau CSV UTF-8. Baris dengan id_peg kosong dilewati. Isi kolom no_rekening dan id_peg; kode_kantor terisi otomatis. Maksimal 100.000 rekening.</span>
           </div>}
-          {canManagePhMapping && mappingImportFile && <div className="ph-pic-state" role="status">{mappingImportFile}{mappingImportRows.length > 0 ? ` · ${countFormatter.format(mappingImportRows.length)} mapping siap diproses` : ''}{mappingImportSaving ? ` · tersimpan ${countFormatter.format(mappingImportProgress)}` : ''}</div>}
+          {canManagePhMapping && mappingImportFile && <div className="ph-pic-state" role="status">{mappingImportFile}{mappingImportSaving ? ` · tersimpan ${countFormatter.format(mappingImportProgress)}` : mappingImportSkipped.length > 0 ? ` · ${countFormatter.format(mappingImportProgress)} mapping tersimpan, ${countFormatter.format(mappingImportSkipped.length)} baris dilewati` : mappingImportRows.length > 0 ? ` · ${countFormatter.format(mappingImportRows.length)} mapping siap diproses` : ''}</div>}
           {canManagePhMapping && mappingImportError && <div className="ph-pic-error" role="alert">{mappingImportError}</div>}
-          {canManagePhMapping && mappingImportRows.length > 0 && <div className="ph-amount-call-notice" role="status">Mapping lama akan diperbarui mengikuti file. Sistem memvalidasi pegawai aktif dan memproses maksimal 5.000 baris per batch; batch yang berhasil tetap tersimpan jika ada batch berikutnya yang gagal.</div>}
+          {canManagePhMapping && mappingImportSkipped.length > 0 && <div className="ph-pic-import-skipped" role="status">
+            <div className="ph-pic-import-skipped-heading">
+              <span>{countFormatter.format(mappingImportSkipped.length)} baris dilewati karena id_peg bukan pegawai aktif di kantor rekening.</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => downloadSkippedMappingReport(mappingImportSkipped)}><Download size={14} /> Unduh daftar</Button>
+            </div>
+            <ul>{mappingImportSkipped.slice(0, 100).map((item) => <li key={`${item.row_number}:${item.id_peg}`}><span>Baris {item.row_number}</span><code>{item.id_peg}</code><small>Kantor {item.office_code}</small></li>)}</ul>
+            {mappingImportSkipped.length > 100 && <small className="ph-pic-import-skipped-note">100 baris pertama ditampilkan. Unduh daftar untuk melihat semuanya.</small>}
+          </div>}
+          {canManagePhMapping && mappingImportRows.length > 0 && <div className="ph-amount-call-notice" role="status">Mapping lama akan diperbarui mengikuti file. Pegawai yang tidak aktif atau tidak sesuai kantor akan dilewati; baris valid tetap diproses. File diproses maksimal 5.000 baris per batch.</div>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setMappingImportOpen(false)} disabled={mappingImportSaving}>Batal</Button>
             {canManagePhMapping && <Button type="button" onClick={() => void saveImportedMappings()} disabled={mappingImportRows.length === 0 || mappingImportSaving}>

@@ -655,8 +655,12 @@ class CollectionPhController
             $account = trim($mapping['no_rekening']);
             $employeeId = trim($mapping['id_peg']);
             $rowOffice = trim((string) ($mapping['kode_kantor'] ?? ''));
+            $sourceRow = filter_var($mapping['source_row'] ?? ((int) $index + 2), FILTER_VALIDATE_INT);
+            if ($sourceRow === false || $sourceRow < 2 || $sourceRow > 10000000) {
+                sendResponse(422, 'Nomor baris file tidak valid.', null);
+            }
             if ($account === '' || strlen($account) > 50 || $employeeId === '' || strlen($employeeId) > 40 || strlen($rowOffice) > 10) {
-                sendResponse(422, 'Nomor rekening atau id_peg pada baris ' . ((int) $index + 2) . ' tidak valid.', null);
+                sendResponse(422, 'Nomor rekening atau id_peg pada baris ' . $sourceRow . ' tidak valid.', null);
             }
             $mappingKey = $rowOffice !== '' ? $rowOffice . "\0" . $account : $account;
             if (isset($seenMappings[$mappingKey])) {
@@ -664,7 +668,7 @@ class CollectionPhController
             }
             $seenMappings[$mappingKey] = true;
             $accounts[$account] = true;
-            $mappings[] = ['no_rekening' => $account, 'id_peg' => $employeeId, 'kode_kantor' => $rowOffice];
+            $mappings[] = ['no_rekening' => $account, 'id_peg' => $employeeId, 'kode_kantor' => $rowOffice, 'source_row' => $sourceRow];
         }
         $accounts = array_keys($accounts);
 
@@ -725,6 +729,8 @@ class CollectionPhController
             }
 
             $employeesByOffice = [];
+            $validMappings = [];
+            $skippedInvalidEmployees = [];
             foreach ($mappings as $index => $mapping) {
                 $officeCode = $mapping['kode_kantor'];
                 if (!isset($employeesByOffice[$officeCode])) {
@@ -734,9 +740,25 @@ class CollectionPhController
                     }
                 }
                 if (!isset($employeesByOffice[$officeCode][$mapping['id_peg']])) {
-                    sendResponse(422, 'id_peg pada baris ' . ($index + 2) . ' bukan pegawai aktif di kantor rekening tersebut.', null);
+                    $skippedInvalidEmployees[] = [
+                        'row_number' => (int) $mapping['source_row'],
+                        'id_peg' => $mapping['id_peg'],
+                        'office_code' => $officeCode,
+                    ];
+                    continue;
                 }
                 $mappings[$index]['employee'] = $employeesByOffice[$officeCode][$mapping['id_peg']];
+                $validMappings[] = $mappings[$index];
+            }
+            $mappings = $validMappings;
+
+            if (!$mappings) {
+                sendResponse(200, 'Tidak ada mapping yang disimpan karena semua id_peg tidak valid.', [
+                    'mapped_count' => 0,
+                    'employee_count' => 0,
+                    'skipped_count' => count($skippedInvalidEmployees),
+                    'skipped_invalid_employees' => $skippedInvalidEmployees,
+                ]);
             }
 
             $actorId = trim((string) ($actor['employee_id'] ?? $actor['id_peg'] ?? ''));
@@ -786,13 +808,21 @@ class CollectionPhController
                 'collection_ph_debtor_pic',
                 count($offices) === 1 ? $offices[0] : 'multiple',
                 'Mapping PIC PH diimpor dari file.',
-                ['target_count' => count($mappings), 'office_code' => count($offices) === 1 ? $offices[0] : 'multiple']
+                [
+                    'target_count' => count($mappings),
+                    'skipped_invalid_employee_count' => count($skippedInvalidEmployees),
+                    'office_code' => count($offices) === 1 ? $offices[0] : 'multiple',
+                ]
             );
 
             $employeeIds = array_values(array_unique(array_column($mappings, 'id_peg')));
-            sendResponse(200, 'Mapping PIC berhasil diimpor.', [
+            sendResponse(200, count($skippedInvalidEmployees) > 0
+                ? 'Mapping valid berhasil diimpor; baris dengan id_peg tidak valid dilewati.'
+                : 'Mapping PIC berhasil diimpor.', [
                 'mapped_count' => count($mappings),
                 'employee_count' => count($employeeIds),
+                'skipped_count' => count($skippedInvalidEmployees),
+                'skipped_invalid_employees' => $skippedInvalidEmployees,
             ]);
         } catch (Throwable $error) {
             if ($this->db->inTransaction()) {

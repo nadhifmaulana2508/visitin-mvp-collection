@@ -1203,6 +1203,13 @@
 .ph-pic-state .ph-loading-line { width: 52%; }
 .ph-pic-error { border-color: var(--destructive); }
 .ph-pic-error p { margin: 0; color: var(--foreground); font-size: 11px; line-height: 1.5; }
+.ph-pic-import-skipped { display: grid; gap: 9px; padding: 11px; border: 1px solid var(--status-yellow); border-radius: 7px; background: var(--status-yellow-soft); color: var(--foreground); font-size: 11px; }
+.ph-pic-import-skipped-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ph-pic-import-skipped-heading [data-slot="button"] { flex: 0 0 auto; gap: 5px; }
+.ph-pic-import-skipped ul { display: grid; max-height: 180px; gap: 5px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.ph-pic-import-skipped li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding-top: 5px; border-top: 1px solid color-mix(in srgb, var(--status-yellow) 45%, transparent); }
+.ph-pic-import-skipped code { overflow-wrap: anywhere; color: var(--foreground); font-size: 11px; }
+.ph-pic-import-skipped li small, .ph-pic-import-skipped-note { color: var(--muted-foreground); font-size: 10px; }
 .ph-detail-intro { align-items: flex-end; }
 .ph-detail-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
 .ph-detail-actions [data-slot="button"] { gap: 6px; }
