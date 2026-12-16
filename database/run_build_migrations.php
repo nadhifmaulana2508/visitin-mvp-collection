@@ -72,6 +72,7 @@ function buildMigrationEnsureIndex(PDO $db, string $table, string $index, string
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_collection_ph.sql');
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_collection_ph_visits.sql');
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_collection_visit_action_catalog.sql');
+buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_collection_visit_person_catalog.sql');
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_visitin_audit_log.sql');
 
 $phColumns = [
@@ -136,6 +137,7 @@ if ($missingCurrent > 0) {
 new AoCreditPortfolioController();
 visitinRbacEnsureSchema($db);
 require_once __DIR__ . '/run_migration_collection_visit_action_catalog.php';
+require_once __DIR__ . '/run_migration_collection_visit_person_catalog.php';
 
 $uniqueIndexes = [
     'uq_collection_ph_source_row' => [

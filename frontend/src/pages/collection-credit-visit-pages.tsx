@@ -129,7 +129,7 @@ export function CollectionCreditVisitRecapPage() {
     }
     const controller = new AbortController()
     loadCreditVisitActionCatalog(basePath, segments[0], controller.signal)
-      .then((actions) => setActionCatalog([...actions].sort((a, b) => a.urutan - b.urutan || a.kode_tindakan.localeCompare(b.kode_tindakan))))
+      .then((catalog) => setActionCatalog([...catalog.items].sort((a, b) => a.urutan - b.urutan || a.kode_tindakan.localeCompare(b.kode_tindakan))))
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'AbortError') return
         setActionCatalog([])

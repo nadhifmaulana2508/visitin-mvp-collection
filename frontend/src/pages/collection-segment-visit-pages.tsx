@@ -30,7 +30,7 @@ import { Select, SelectContent as SelectContentBase, SelectGroup, SelectItem, Se
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { appContext } from '@/lib/app-context'
-import { createCreditVisit, CreditVisitApiError, loadCreditVisitActionCatalog, loadCreditVisitHistory, type CreditVisit, type CreditVisitAction, type CreditVisitHistoryResponse, type CreateCreditVisitInput } from '@/lib/collection-credit-visit-api'
+import { createCreditVisit, CreditVisitApiError, loadCreditVisitActionCatalog, loadCreditVisitHistory, type CreditVisit, type CreditVisitAction, type CreditVisitHistoryResponse, type CreateCreditVisitInput, type CreditVisitPersonOption } from '@/lib/collection-credit-visit-api'
 import { CollectionSegmentApiError, loadCollectionSegmentDetail, type CollectionAccount, type CollectionSegment } from '@/lib/collection-segment-api'
 import { compressPhotoToWebp, maxVisitSourcePhotoBytes } from '@/lib/visit-photo'
 
@@ -45,7 +45,6 @@ const actionTypes: Array<{ value: CreateCreditVisitInput['jenis_tindakan']; labe
   { value: 'LAINNYA', label: 'Lainnya' },
 ]
 const locations = ['Rumah', 'Tempat Usaha', 'Kantor']
-const peopleMet = ['Debitur', 'Ibu', 'Bapak', 'Pasangan', 'Tetangga', 'Tidak Ada']
 const selectCollisionPadding = { top: 150, right: 12, bottom: 12, left: 12 }
 const SelectContent = (props: ComponentProps<typeof SelectContentBase>) => <SelectContentBase collisionPadding={selectCollisionPadding} {...props} />
 
@@ -221,6 +220,7 @@ export function CollectionSegmentVisitCreatePage() {
   const basis = 'baki_debet'
   const { basePath, item, state, message } = useSegmentAccount(segment, kodeKantor, noRekening, closingDate, actualDate, basis)
   const [catalog, setCatalog] = useState<CreditVisitAction[]>([])
+  const [peopleMet, setPeopleMet] = useState<CreditVisitPersonOption[]>([])
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [catalogError, setCatalogError] = useState('')
   const [actionCode, setActionCode] = useState('')
@@ -257,9 +257,10 @@ export function CollectionSegmentVisitCreatePage() {
     if (!segment) return
     const controller = new AbortController()
     loadCreditVisitActionCatalog(basePath, segment, controller.signal)
-      .then((items) => {
-        setCatalog(items)
-        setCatalogError(items.length ? '' : 'Katalog tindakan belum memiliki pilihan aktif.')
+      .then((response) => {
+        setCatalog(response.items)
+        setPeopleMet(response.people_met)
+        setCatalogError(response.items.length ? '' : 'Katalog tindakan belum memiliki pilihan aktif.')
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'AbortError') return
@@ -494,7 +495,7 @@ export function CollectionSegmentVisitCreatePage() {
               <div className="form-field"><Label htmlFor="credit-visit-type">Jenis tindakan <span className="required-star">*</span></Label><Select value={actionType} onValueChange={(value) => setActionType(value as CreateCreditVisitInput['jenis_tindakan'])}><SelectTrigger id="credit-visit-type"><SelectValue /></SelectTrigger><SelectContent>{actionTypes.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent></Select></div>
               <div className="form-field"><Label htmlFor="credit-visit-action">Kode tindakan <span className="required-star">*</span></Label><Select value={actionCode} onValueChange={setActionCode} disabled={catalogLoading || !!catalogError}><SelectTrigger id="credit-visit-action"><SelectValue placeholder={catalogLoading ? 'Memuat katalog tindakan…' : 'Pilih hasil kunjungan'} /></SelectTrigger><SelectContent><SelectGroup><SelectLabel>Debitur ditemui</SelectLabel>{catalog.filter((action) => action.status_kunjungan === 'contacted').map((action) => <SelectItem key={action.kode_tindakan} value={action.kode_tindakan}>{action.kode_tindakan} · {action.nama_tindakan}</SelectItem>)}</SelectGroup><SelectGroup><SelectLabel>Debitur tidak ditemui</SelectLabel>{catalog.filter((action) => action.status_kunjungan === 'non_contacted').map((action) => <SelectItem key={action.kode_tindakan} value={action.kode_tindakan}>{action.kode_tindakan} · {action.nama_tindakan}</SelectItem>)}</SelectGroup></SelectContent></Select>{catalogError && <span className="field-error" role="alert">{catalogError}</span>}</div>
               <div className="form-field"><Label htmlFor="credit-visit-location">Lokasi tindakan <span className="required-star">*</span></Label><Select value={location} onValueChange={setLocation}><SelectTrigger id="credit-visit-location"><SelectValue placeholder="Pilih lokasi" /></SelectTrigger><SelectContent>{locations.map((value) => <SelectItem key={value} value={value}>{value === 'Rumah' ? 'Rumah debitur' : value === 'Kantor' ? 'Kantor bank' : value}</SelectItem>)}</SelectContent></Select></div>
-              <div className="form-field"><Label htmlFor="credit-visit-person">Orang ditemui <span className="required-star">*</span></Label><Select value={person} onValueChange={setPerson} disabled={actionCode === 'RKS'}><SelectTrigger id="credit-visit-person"><SelectValue placeholder="Pilih orang yang ditemui" /></SelectTrigger><SelectContent>{peopleMet.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select>{actionCode === 'RKS' && <span className="field-hint">Rumah kosong mengisi orang ditemui sebagai “Tidak Ada”.</span>}</div>
+              <div className="form-field"><Label htmlFor="credit-visit-person">Orang ditemui <span className="required-star">*</span></Label><Select value={person} onValueChange={setPerson} disabled={actionCode === 'RKS' || catalogLoading || !!catalogError}><SelectTrigger id="credit-visit-person"><SelectValue placeholder="Pilih orang yang ditemui" /></SelectTrigger><SelectContent>{peopleMet.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent></Select>{actionCode === 'RKS' ? <span className="field-hint">Rumah kosong mengisi orang ditemui sebagai “Tidak Ada”.</span> : peopleMet.find((option) => option.value === person)?.hint && <span className="field-hint">{peopleMet.find((option) => option.value === person)?.hint}</span>}</div>
             </div>
           </section>
           {needsPromise && <section className="ph-visit-form-section"><div className="ph-visit-form-section-title"><span>02</span><div><strong>Janji bayar</strong><small>Lengkapi nominal dan tanggal janji bayar.</small></div></div><div className="ph-visit-form-grid"><div className="form-field"><Label htmlFor="credit-visit-promise-amount">Nominal janji bayar <span className="required-star">*</span></Label><div className="money-input-prefix"><span>Rp</span><Input id="credit-visit-promise-amount" type="text" inputMode="numeric" autoComplete="off" maxLength={24} value={promiseAmount} onChange={(event) => setPromiseAmount(formatAmountInput(event.target.value))} required /></div></div><div className="form-field"><Label htmlFor="credit-visit-promise-date">Tanggal janji bayar <span className="required-star">*</span></Label><Input id="credit-visit-promise-date" type="date" value={promiseDate} onChange={(event) => setPromiseDate(event.target.value)} required /></div></div></section>}

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../helpers/collection_office_filter.php';
 require_once __DIR__ . '/../helpers/audit_log.php';
+require_once __DIR__ . '/../helpers/collection_visit_person_catalog.php';
 
 class CollectionPhController
 {
@@ -1067,6 +1068,7 @@ class CollectionPhController
                  ORDER BY CASE status_kunjungan WHEN 'contacted' THEN 0 ELSE 1 END,
                     urutan ASC, kode_tindakan ASC"
             )->fetchAll(PDO::FETCH_ASSOC);
+            $peopleMet = collectionVisitPersonOptions($this->db);
             sendResponse(200, 'Katalog tindakan berhasil dimuat.', [
                 'items' => array_map(static function (array $action): array {
                     return [
@@ -1076,6 +1078,7 @@ class CollectionPhController
                         'urutan' => (int) $action['urutan'],
                     ];
                 }, $actions),
+                'people_met' => $peopleMet,
             ]);
         } catch (Throwable $error) {
             error_log('Collection PH action catalog failed: ' . $error->getMessage());
@@ -2335,7 +2338,6 @@ class CollectionPhController
 
         $validActionTypes = ['Kunjungan', 'Telepon', 'Lainnya'];
         $validLocations = ['Rumah', 'Tempat Usaha', 'Kantor'];
-        $validPeople = ['Debitur', 'Ibu', 'Bapak', 'Pasangan', 'Tetangga', 'Tidak Ada'];
         try {
             $actionStatement = $this->db->prepare(
                 'SELECT kode_tindakan FROM collection_visit_action_catalog
@@ -2358,8 +2360,14 @@ class CollectionPhController
         }
         if ($actionCode === 'RKS') {
             $personMet = 'Tidak Ada';
-        } elseif (!in_array($personMet, $validPeople, true)) {
-            sendResponse(422, 'Orang yang ditemui tidak valid.', null);
+        } else {
+            try {
+                $validPerson = collectionVisitPersonIsActive($this->db, $personMet);
+            } catch (Throwable $error) {
+                error_log('Collection PH person validation failed: ' . $error->getMessage());
+                sendResponse(500, 'Katalog orang ditemui tidak tersedia.', null);
+            }
+            if (!$validPerson) sendResponse(422, 'Orang yang ditemui tidak valid.', null);
         }
         if ($note === '' || strlen($note) > 65535) {
             sendResponse(422, 'Keterangan wajib diisi dan maksimal 65 KB.', null);

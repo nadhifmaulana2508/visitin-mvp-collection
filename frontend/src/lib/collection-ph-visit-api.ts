@@ -69,7 +69,8 @@ export type PhVisitAction = {
   urutan: number
 }
 
-type PhVisitActionCatalogResponse = { items: PhVisitAction[] }
+export type PhVisitPersonOption = { value: string; label: string; hint: string | null }
+type PhVisitCatalogResponse = { items: PhVisitAction[]; people_met: PhVisitPersonOption[] }
 
 type ApiEnvelope<T> = { status: number; message?: string; data?: T | null }
 
@@ -83,7 +84,7 @@ export class PhVisitApiError extends Error {
   }
 }
 
-export async function loadPhVisitActionCatalog(basePath: string, signal?: AbortSignal, assignedOnly = false): Promise<PhVisitAction[]> {
+export async function loadPhVisitActionCatalog(basePath: string, signal?: AbortSignal, assignedOnly = false): Promise<PhVisitCatalogResponse> {
   const params = new URLSearchParams({ action: assignedOnly ? 'collection_ph_my_visit_action_catalog' : 'collection_visit_action_catalog' })
   try {
     const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
@@ -92,8 +93,7 @@ export async function loadPhVisitActionCatalog(basePath: string, signal?: AbortS
       headers: { Accept: 'application/json' },
       signal,
     })
-    const result = await readResponse<PhVisitActionCatalogResponse>(response)
-    return result.items
+    return await readResponse<PhVisitCatalogResponse>(response)
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
     if (error instanceof PhVisitApiError) throw error

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../helpers/collection_office_filter.php';
+require_once __DIR__ . '/../helpers/collection_visit_person_catalog.php';
 
 class CollectionCreditVisitController
 {
@@ -275,11 +276,12 @@ class CollectionCreditVisitController
                  ORDER BY urutan ASC, kode_tindakan ASC'
             );
             $items = $statement->fetchAll(PDO::FETCH_ASSOC);
+            $peopleMet = collectionVisitPersonOptions($this->visitinDb);
         } catch (PDOException $error) {
             error_log('Credit visit action catalog failed: ' . $error->getMessage());
             sendResponse(503, 'Katalog tindakan kunjungan belum tersedia.', null);
         }
-        sendResponse(200, 'Katalog tindakan kunjungan berhasil dimuat.', ['items' => $items]);
+        sendResponse(200, 'Katalog tindakan kunjungan berhasil dimuat.', ['items' => $items, 'people_met' => $peopleMet]);
     }
 
     public function history(array $query, array $actor, array $scope, string $token): void
@@ -382,8 +384,14 @@ class CollectionCreditVisitController
         if (!in_array($location, ['Rumah', 'Tempat Usaha', 'Kantor'], true)) sendResponse(422, 'Lokasi tindakan tidak valid.', null);
         if ($actionCode === 'RKS') {
             $personMet = 'Tidak Ada';
-        } elseif (!in_array($personMet, ['Debitur', 'Ibu', 'Bapak', 'Pasangan', 'Tetangga', 'Tidak Ada'], true)) {
-            sendResponse(422, 'Orang yang ditemui tidak valid.', null);
+        } else {
+            try {
+                $validPerson = collectionVisitPersonIsActive($this->visitinDb, $personMet);
+            } catch (Throwable $error) {
+                error_log('Credit visit person validation failed: ' . $error->getMessage());
+                sendResponse(503, 'Katalog orang ditemui belum tersedia.', null);
+            }
+            if (!$validPerson) sendResponse(422, 'Orang yang ditemui tidak valid.', null);
         }
         if ($note === '' || strlen($note) > 65535) sendResponse(422, 'Keterangan wajib diisi dan maksimal 65 KB.', null);
         try {

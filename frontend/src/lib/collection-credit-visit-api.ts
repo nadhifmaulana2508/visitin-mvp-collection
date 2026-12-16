@@ -64,6 +64,8 @@ export type CreditVisitAction = {
   urutan: number
 }
 
+export type CreditVisitPersonOption = { value: string; label: string; hint: string | null }
+
 export type CreateCreditVisitInput = {
   segment: 'BE' | 'FE' | 'SC'
   kode_kantor: string
@@ -152,7 +154,7 @@ export function loadCreditVisitHistory(
 
 export function loadCreditVisitActionCatalog(basePath: string, segment: 'BE' | 'FE' | 'SC', signal?: AbortSignal) {
   const params = new URLSearchParams({ action: 'collection_credit_visit_action_catalog', segment })
-  return request<{ items: CreditVisitAction[] }>(basePath, params, signal).then((result) => result.items)
+  return request<{ items: CreditVisitAction[]; people_met: CreditVisitPersonOption[] }>(basePath, params, signal)
 }
 
 export function createCreditVisit(basePath: string, input: CreateCreditVisitInput) {
