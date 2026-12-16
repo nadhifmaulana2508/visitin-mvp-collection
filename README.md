@@ -33,15 +33,33 @@ Rancangan produk dan kontrak API dicatat pada `docs/product/`.
 
 ## Quick Start
 
+### Menjalankan lokal (macOS/Linux)
+
+Konfigurasi environment disimpan di `api/.env` dan diabaikan Git. Periksa host, user, dan password MySQL di file tersebut. Nilai bawaan memakai MySQL pada `127.0.0.1:3306` dengan user `root` tanpa password.
+
+```bash
+# Buat database Visitin beserta skema awal (MySQL harus sudah aktif)
+php database/run_migration_dpk.php
+
+# Terapkan migrasi aplikasi dan build React
+npm run build
+
+# Jalankan PHP dengan front controller agar route seperti /login berfungsi
+php -S 127.0.0.1:8080 index.php
+```
+
+Buka `http://127.0.0.1:8080`. Jika ingin hot reload, jalankan `npm --prefix frontend run dev` di terminal kedua; `api/.env` mengarahkan front controller ke Vite pada port 5173.
+
+Login tetap memerlukan `SSO_APP_TOKEN` yang valid untuk endpoint SSO dev. Jika token belum tersedia, halaman lokal tetap dapat dibuka, tetapi autentikasi tidak akan berhasil. Koneksi SIMPEG diperlukan oleh fitur yang membaca profil pegawai; sesuaikan `SIMPEG_DB_NAME` dengan database lokal yang tersedia.
+
+### Menjalankan dari clone baru
+
 ```bash
 # 1. Clone
 git clone https://github.com/nadhifmaulana2508/visitin-mvp-collection.git
 cd visitin-mvp-collection
 
-# 2. Setup environment
-# Salin api/.env.example menjadi api/.env, lalu isi semua konfigurasi dan kredensial lokal
-# api/.env diabaikan Git; jangan commit file ini
-# DB_NAME=visitin_ao_native_local, SIMPEG_DB_NAME tetap menunjuk database SIMPEG lokal
+# 2. Edit api/.env untuk konfigurasi MySQL dan kredensial SSO dev bila tersedia
 
 # 3. Buat database Visitin satu kali
 php database/run_migration_dpk.php
