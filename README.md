@@ -39,7 +39,8 @@ git clone https://github.com/nadhifmaulana2508/visitin-mvp-collection.git
 cd visitin-mvp-collection
 
 # 2. Setup environment
-# Buat api/.env.local untuk kredensial lokal; api/.env.local diabaikan Git
+# Salin api/.env.example menjadi api/.env, lalu isi semua konfigurasi dan kredensial lokal
+# api/.env diabaikan Git; jangan commit file ini
 # DB_NAME=visitin_ao_native_local, SIMPEG_DB_NAME tetap menunjuk database SIMPEG lokal
 
 # 3. Buat database Visitin satu kali
