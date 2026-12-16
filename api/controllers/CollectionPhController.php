@@ -1369,6 +1369,11 @@ class CollectionPhController
             sendResponse(422, 'Parameter lightweight tidak valid.', null);
         }
         $lightweight = $lightweightInput === '1';
+        $fastInput = $this->queryString($query, 'fast', 1);
+        if (!in_array($fastInput, ['', '0', '1'], true)) {
+            sendResponse(422, 'Parameter fast tidak valid.', null);
+        }
+        $fastMode = $fastInput === '1';
         $search = $query['q'] ?? '';
         if (!is_string($search)) {
             sendResponse(422, 'Parameter pencarian tidak valid.', null);
@@ -1473,13 +1478,13 @@ class CollectionPhController
             ));
         }
         $rangeClosingDate = (new DateTimeImmutable($rangeStart))->modify('-1 day')->format('Y-m-d');
-        $amountCall = $this->ensureAmountCallCache($rangeClosingDate, $actualDate, $amountOfficeCodes);
+        $amountCall = $this->ensureAmountCallCache($rangeClosingDate, $actualDate, $amountOfficeCodes, true, $fastMode);
         $balanceActualDate = $rangeStartInput !== ''
             ? (new DateTimeImmutable($actualDate))->modify('last day of this month')->format('Y-m-d')
             : $actualDate;
         $balanceAmountCall = $rangeStartInput === ''
             ? $amountCall
-            : $this->ensureAmountCallCache($created, $balanceActualDate, $amountOfficeCodes);
+            : $this->ensureAmountCallCache($created, $balanceActualDate, $amountOfficeCodes, true, $fastMode);
         $paymentFilterWasReset = $paymentStatus !== 'all' && !$amountCall['ready'];
         if ($paymentFilterWasReset) $paymentStatus = 'all';
 
@@ -2978,7 +2983,7 @@ class CollectionPhController
         if ($skipRemoteRefresh) {
             return [
                 'cache_key' => $cacheKey,
-                'ready' => false,
+                'ready' => $cachedSet !== null,
                 'stale' => $cachedSet !== null,
                 'error' => 'Data Amount Call sedang diperbarui.',
             ];

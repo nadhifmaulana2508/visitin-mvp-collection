@@ -224,6 +224,7 @@ export function DashboardPage() {
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
+  const [amountRefreshPending, setAmountRefreshPending] = useState(false)
   const [defaultDateRange] = useState<DashboardDateRange>(defaultDashboardDateRange)
   const [dateRange, setDateRange] = useState<DashboardDateRange>(defaultDateRange)
   const [officeFilters, setOfficeFilters] = useState({ korwil: 'all', office: 'all', picEmployee: 'all' })
@@ -255,6 +256,7 @@ export function DashboardPage() {
       creditVisits: emptySource<CreditVisitListResponse>(),
     })
     setLoading(true)
+    setAmountRefreshPending(false)
 
     const phParams = new URLSearchParams({
       page: '1', per_page: '25', created: closingDate, actual_date: actualDate, range_start: rangeStart, writeoff_year: 'all', lightweight: '1',
@@ -262,6 +264,8 @@ export function DashboardPage() {
     if (officeFilters.korwil !== 'all') phParams.set('korwil', officeFilters.korwil)
     if (officeFilters.office !== 'all') phParams.set('kode_kantor', officeFilters.office)
     if (officeFilters.picEmployee !== 'all') phParams.set('pic_employee_id', officeFilters.picEmployee)
+    const fastPhParams = new URLSearchParams(phParams)
+    fastPhParams.set('fast', '1')
     const creditVisitParams = new URLSearchParams({
       closing_date: closingDate, actual_date: actualDate, page: '1', per_page: '25',
     })
@@ -280,8 +284,21 @@ export function DashboardPage() {
         setSnapshot((current) => current ? update(current) : current)
       }
 
-      if (canLoadPh) requests.push(capture(loadPhList(basePath, phParams, controller.signal)).then((ph) => {
+      if (canLoadPh) requests.push(capture(loadPhList(basePath, fastPhParams, controller.signal)).then((ph) => {
         updateSnapshot((current) => ({ ...current, ph }))
+        const needsAmountRefresh = Boolean(ph.data && (
+          !ph.data.amount_call.available
+          || ph.data.amount_call.stale
+          || ph.data.balance_amount_call?.available === false
+          || ph.data.balance_amount_call?.stale === true
+        ))
+        if (needsAmountRefresh) {
+          setAmountRefreshPending(true)
+          void capture(loadPhList(basePath, new URLSearchParams(phParams), controller.signal)).then((refreshedPh) => {
+            updateSnapshot((current) => ({ ...current, ph: refreshedPh }))
+            if (!controller.signal.aborted) setAmountRefreshPending(false)
+          })
+        }
       }))
 
       for (const segment of accessibleSegments) {
@@ -337,6 +354,7 @@ export function DashboardPage() {
   const phAmountCallAvailable = snapshot?.ph.data?.amount_call.available === true
   const phAmountCall = numberValue(snapshot?.ph.data?.summary.total_amount_call)
   const phEstimatedReward = numberValue(snapshot?.ph.data?.summary.total_estimated_reward)
+  const amountLoading = loading || amountRefreshPending
 
   const visitSources: Array<SourceResult<PhVisitListResponse> | SourceResult<CreditVisitListResponse>> = []
   if (canLoadPhVisits) visitSources.push(snapshot?.phVisits || emptySource<PhVisitListResponse>())
@@ -424,9 +442,9 @@ export function DashboardPage() {
             </div>
           </CardContent>
         </Card>
-        <StatCard label="Amount Collect" value={phAmountCallAvailable ? moneyText(phAmountCall) : loading ? '…' : '—'} detail={`${formatDate(rangeStart)}–${formatDate(actualDate)}`} icon={<HandCoins size={18} />} tone="green" />
+        <StatCard label="Amount Collect" value={phAmountCallAvailable ? moneyText(phAmountCall) : amountLoading ? '…' : '—'} detail={`${formatDate(rangeStart)}–${formatDate(actualDate)}`} icon={<HandCoins size={18} />} tone="green" />
         <StatCard label="Kunjungan PH pada rentang" value={visitsPending ? '…' : countText(totalVisits)} detail={visitSources.length === 0 ? 'Tidak ada akses aktivitas' : `${formatDate(rangeStart)}–${formatDate(actualDate)} WIB`} icon={<Check size={18} />} tone="green" />
-        <StatCard label="Estimasi reward" value={phAmountCallAvailable ? moneyText(phEstimatedReward) : loading ? '…' : '—'} detail="Dihitung dari Amount Collect rentang" icon={<CircleDot size={18} />} tone="amber" />
+        <StatCard label="Estimasi reward" value={phAmountCallAvailable ? moneyText(phEstimatedReward) : amountLoading ? '…' : '—'} detail="Dihitung dari Amount Collect rentang" icon={<CircleDot size={18} />} tone="amber" />
       </div>
 
       <div className="dashboard-panels">
