@@ -1,7 +1,8 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { Component, lazy, Suspense, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/sonner'
+import { Button } from '@/components/ui/button'
 import { AppShell } from '@/components/app-shell'
 import { appContext } from '@/lib/app-context'
 import { CollectionStoreProvider } from '@/lib/collection-store'
@@ -45,6 +46,31 @@ function AppRouteShell() {
   if (location.pathname.startsWith('/credit') && appContext?.menuAccess?.creditWorkspace === false) return <Navigate to={firstAccessiblePath()} replace />
   if (collectionPath && appContext?.menuAccess?.collectionWorkspace === false) return <Navigate to={firstAccessiblePath()} replace />
   return <AppShell />
+}
+
+class VisitCreateErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false }
+
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('Halaman Catat Kunjungan gagal ditampilkan:', error)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return <div className="page-stack">
+        <section className="rounded-lg border bg-card px-5 py-10 text-center" role="alert">
+          <h1 className="text-lg font-semibold">Halaman Catat Kunjungan gagal dibuka</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Muat ulang halaman. Jika masih terjadi, hubungi administrator dan sertakan error di Console browser.</p>
+          <Button type="button" className="mt-4" onClick={() => window.location.reload()}>Muat ulang halaman</Button>
+        </section>
+      </div>
+    }
+    return this.props.children
+  }
 }
 
 function RouteLoading() {
@@ -137,7 +163,7 @@ function App() {
               <Route path="credit/agenda" element={appContext?.creditAccess?.isCreditAo && appContext?.creditAccess?.canViewPipeline ? <Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
               <Route path="home" element={<Navigate to="/" replace />} />
               <Route path="setting_rbac" element={appContext?.canManageRbac ? <Suspense fallback={<RouteLoading />}><RbacAdminPage /></Suspense> : <Navigate to="/" replace />} />
-              <Route path="account-handle/ph/:account/kunjungan/new" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage assignedOnly /></Suspense></AccountHandleGuard>} />
+              <Route path="account-handle/ph/:account/kunjungan/new" element={<VisitCreateErrorBoundary><AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage assignedOnly /></Suspense></AccountHandleGuard></VisitCreateErrorBoundary>} />
               <Route path="account-handle/ph/:account/kunjungan/:visitId" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />
               <Route path="account-handle/ph/:account/riwayat" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitHistoryPage assignedOnly /></Suspense></AccountHandleGuard>} />
               <Route path="account-handle/ph/:account" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhDebtorDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />
@@ -145,7 +171,7 @@ function App() {
               <Route path="collection/hapus-buku/kunjungan" element={<GuardedMenu menu="phVisits"><Suspense fallback={<RouteLoading />}><CollectionPhVisitRecapPage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/progres-mapping/:employeeId" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingAccountsPage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/progres-mapping" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingProgressPage /></Suspense></GuardedMenu>} />
-              <Route path="collection/hapus-buku/:account/kunjungan/new" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage /></Suspense></GuardedMenu>} />
+              <Route path="collection/hapus-buku/:account/kunjungan/new" element={<VisitCreateErrorBoundary><GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage /></Suspense></GuardedMenu></VisitCreateErrorBoundary>} />
               <Route path="collection/hapus-buku/:account/kunjungan/:visitId" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitDetailPage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/:account/riwayat" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitHistoryPage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/:account" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhDebtorDetailPage /></Suspense></GuardedMenu>} />

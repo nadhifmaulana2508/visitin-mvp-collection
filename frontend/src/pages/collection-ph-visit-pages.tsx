@@ -564,9 +564,15 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
     const controller = new AbortController()
     loadPhVisitActionCatalog(basePath, controller.signal, assignedOnly)
       .then((catalog) => {
-        setActionCatalog(catalog.items)
-        setPeopleMet(catalog.people_met)
-        setActionCatalogError(catalog.items.length ? '' : 'Katalog database belum memiliki tindakan aktif.')
+        const actions = Array.isArray(catalog?.items)
+          ? catalog.items.filter((item) => item && typeof item.kode_tindakan === 'string' && typeof item.nama_tindakan === 'string')
+          : []
+        const people = Array.isArray(catalog?.people_met)
+          ? catalog.people_met.filter((item) => item && typeof item.value === 'string' && typeof item.label === 'string')
+          : []
+        setActionCatalog(actions)
+        setPeopleMet(people)
+        setActionCatalogError(actions.length ? '' : 'Katalog database belum memiliki tindakan aktif.')
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'AbortError') return
