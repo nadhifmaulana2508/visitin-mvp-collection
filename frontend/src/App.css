@@ -1577,15 +1577,11 @@
 .ph-visit-table th { height: 37px; padding: 0 11px; border-bottom: 1px solid var(--border); color: var(--muted-foreground); background: var(--muted); font-size: 11px; font-weight: 500; text-align: left; white-space: nowrap; }
 .ph-visit-table td { min-height: 53px; padding: 9px 11px; border-bottom: 1px solid var(--border); color: var(--foreground); font-size: 12px; vertical-align: middle; }
 .ph-visit-table th:nth-child(5), .ph-visit-table th:nth-child(6), .ph-visit-table th:nth-child(7), .ph-visit-table td:nth-child(5), .ph-visit-table td:nth-child(6), .ph-visit-table td:nth-child(7) { text-align: right; white-space: nowrap; }
-.ph-visit-table.ph-visit-recap-data-table { min-width: 1420px; }
-.ph-visit-recap-data-table th:nth-child(5), .ph-visit-recap-data-table td:nth-child(5) { text-align: left; white-space: normal; }
-.ph-visit-recap-data-table th:nth-child(6), .ph-visit-recap-data-table th:nth-child(7), .ph-visit-recap-data-table th:nth-child(8), .ph-visit-recap-data-table td:nth-child(6), .ph-visit-recap-data-table td:nth-child(7), .ph-visit-recap-data-table td:nth-child(8) { text-align: right; white-space: nowrap; }
 .ph-visit-table tr:last-child td { border-bottom: 0; }
 .ph-visit-table td small { display: block; margin-top: 3px; color: var(--muted-foreground); font-size: 11px; }
 .ph-visit-time-link { display: inline-block; color: inherit; text-decoration: none; }
 .ph-visit-time-link:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 .ph-visit-time-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 2px; }
-.ph-visit-recap-data-table .ph-visit-note-cell { min-width: 180px; max-width: 260px; white-space: normal; overflow-wrap: anywhere; }
 .ph-visit-debtor-link { display: flex; flex-direction: column; gap: 3px; color: inherit; text-decoration: none; }
 .ph-visit-debtor-link strong { color: var(--foreground); font-size: 12px; font-weight: 550; }
 .ph-visit-debtor-link small, .ph-visit-secondary { color: var(--muted-foreground); }
