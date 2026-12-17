@@ -534,6 +534,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
   const [peopleMet, setPeopleMet] = useState<PhVisitPersonOption[]>([])
   const [actionCatalogLoading, setActionCatalogLoading] = useState(true)
   const [actionCatalogError, setActionCatalogError] = useState('')
+  const [peopleMetError, setPeopleMetError] = useState('')
   const [actionCode, setActionCode] = useState('')
   const [actionType, setActionType] = useState('Kunjungan')
   const [location, setLocation] = useState('')
@@ -573,10 +574,13 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
         setActionCatalog(actions)
         setPeopleMet(people)
         setActionCatalogError(actions.length ? '' : 'Katalog database belum memiliki tindakan aktif.')
+        setPeopleMetError(people.length ? '' : 'Pilihan orang ditemui belum tersedia. Muat ulang halaman atau hubungi admin.')
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'AbortError') return
-        setActionCatalogError(error instanceof Error ? error.message : 'Katalog tindakan gagal dimuat.')
+        const message = error instanceof Error ? error.message : 'Katalog tindakan gagal dimuat.'
+        setActionCatalogError(message)
+        setPeopleMetError(message)
       })
       .finally(() => {
         if (!controller.signal.aborted) setActionCatalogLoading(false)
@@ -878,7 +882,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
                   <div className="form-field"><Label htmlFor="ph-visit-action-type">Jenis tindakan <span className="required-star">*</span></Label><Select value={actionType} onValueChange={setActionType} required><SelectTrigger id="ph-visit-action-type"><SelectValue /></SelectTrigger><SelectContent>{actionTypes.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></div>
                   <div className="form-field"><Label htmlFor="ph-visit-action">Kode tindakan <span className="required-star">*</span></Label><Select value={actionCode} onValueChange={setActionCode} required disabled={actionCatalogLoading || !!actionCatalogError}><SelectTrigger id="ph-visit-action"><SelectValue placeholder={actionCatalogLoading ? 'Memuat katalog tindakan…' : 'Pilih hasil kunjungan'} /></SelectTrigger><SelectContent><SelectGroup><SelectLabel>Contacted</SelectLabel>{actionCatalog.filter((item) => item.status_kunjungan === 'contacted').map((item) => <SelectItem key={item.kode_tindakan} value={item.kode_tindakan}>{item.kode_tindakan} · {item.nama_tindakan}</SelectItem>)}</SelectGroup><SelectGroup><SelectLabel>Non-contacted</SelectLabel>{actionCatalog.filter((item) => item.status_kunjungan === 'non_contacted').map((item) => <SelectItem key={item.kode_tindakan} value={item.kode_tindakan}>{item.kode_tindakan} · {item.nama_tindakan}</SelectItem>)}</SelectGroup></SelectContent></Select>{actionCatalogError && <span className="field-error" role="alert">{actionCatalogError}</span>}</div>
                   <div className="form-field"><Label htmlFor="ph-visit-location">Lokasi tindakan <span className="required-star">*</span></Label><Select value={location} onValueChange={setLocation} required><SelectTrigger id="ph-visit-location"><SelectValue placeholder="Pilih lokasi" /></SelectTrigger><SelectContent>{locations.map((item) => <SelectItem key={item} value={item}>{item === 'Rumah' ? 'Rumah debitur' : item === 'Kantor' ? 'Kantor bank' : item}</SelectItem>)}</SelectContent></Select></div>
-                  <div className="form-field"><Label htmlFor="ph-visit-person">Orang ditemui <span className="required-star">*</span></Label><Select value={person} onValueChange={setPerson} required disabled={actionCode === 'RKS' || actionCatalogLoading || !!actionCatalogError}><SelectTrigger id="ph-visit-person"><SelectValue placeholder="Pilih orang yang ditemui" /></SelectTrigger><SelectContent>{peopleMet.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select>{actionCode === 'RKS' ? <span className="field-hint">RKS mengisi orang ditemui sebagai “Tidak Ada”.</span> : peopleMet.find((item) => item.value === person)?.hint && <span className="field-hint">{peopleMet.find((item) => item.value === person)?.hint}</span>}</div>
+                  <div className="form-field"><Label htmlFor="ph-visit-person">Orang ditemui <span className="required-star">*</span></Label><Select value={person} onValueChange={setPerson} required disabled={actionCode === 'RKS' || actionCatalogLoading || !!actionCatalogError || !!peopleMetError}><SelectTrigger id="ph-visit-person"><SelectValue placeholder="Pilih orang yang ditemui" /></SelectTrigger><SelectContent>{peopleMet.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select>{actionCode === 'RKS' ? <span className="field-hint">RKS mengisi orang ditemui sebagai “Tidak Ada”.</span> : peopleMetError ? <span className="field-error" role="alert">{peopleMetError}</span> : peopleMet.find((item) => item.value === person)?.hint && <span className="field-hint">{peopleMet.find((item) => item.value === person)?.hint}</span>}</div>
                 </div>
               </section>
               {needsPromise && <section className="ph-visit-form-section"><div className="ph-visit-form-section-title"><span>02</span><div><strong>Janji bayar</strong><small>Wajib untuk PTP, PET, PPK, LNS, dan RES.</small></div></div>

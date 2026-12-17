@@ -1,6 +1,27 @@
 <?php
 declare(strict_types=1);
 
+function collectionVisitPersonEnsureAdditionalOptions(PDO $db): void
+{
+    $people = [
+        ['KERABAT_FAMILI', 'Kerabat/Famili', null, 7],
+        ['PEMILIK_AGUNAN', 'Pemilik Agunan', 'Pemilik agunan sebelumnya bisa jadi orang lain.', 8],
+    ];
+    $insert = $db->prepare(
+        'INSERT IGNORE INTO collection_visit_person_catalog
+            (person_code, person_label, person_hint, urutan, is_active)
+         VALUES (:person_code, :person_label, :person_hint, :urutan, 1)'
+    );
+    foreach ($people as [$code, $label, $hint, $order]) {
+        $insert->execute([
+            'person_code' => $code,
+            'person_label' => $label,
+            'person_hint' => $hint,
+            'urutan' => $order,
+        ]);
+    }
+}
+
 function collectionVisitPersonOptions(PDO $db): array
 {
     $statement = $db->query(

@@ -1088,6 +1088,10 @@ class CollectionPhController
                     sendResponse(403, 'Akun ini belum memiliki rekening Account Handle PH.', null);
                 }
             }
+            // Some production databases completed the original catalog migration
+            // before these two options were introduced. Repair them additively
+            // when the form requests its catalog; existing server edits survive.
+            collectionVisitPersonEnsureAdditionalOptions($this->db);
             $actions = $this->db->query(
                 "SELECT kode_tindakan, nama_tindakan, status_kunjungan, urutan
                  FROM collection_visit_action_catalog
