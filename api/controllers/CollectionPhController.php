@@ -2093,18 +2093,44 @@ class CollectionPhController
             if ($amountCall['ready']) {
                 $countBindings[':visit_amount_call_cache_key'] = $amountCall['cache_key'];
             }
+            $promiseMonthStart = substr($actualDate, 0, 7) . '-01';
+            $promiseMonthEnd = (new DateTimeImmutable($promiseMonthStart))->modify('+1 month')->format('Y-m-d');
+            $summaryBindings = $countBindings + [
+                ':visit_promise_month_start' => $promiseMonthStart,
+                ':visit_promise_month_end' => $promiseMonthEnd,
+            ];
             $count = $this->db->prepare(
                 'SELECT COUNT(*) AS visit_count,
                         COUNT(DISTINCT v.ph_account_id) AS debtor_count,
-                        COUNT(DISTINCT v.created_by_employee_id) AS employee_count
+                        COUNT(DISTINCT v.created_by_employee_id) AS employee_count,
+                        COALESCE(SUM(CASE
+                            WHEN v.tanggal_janji >= :visit_promise_month_start
+                             AND v.tanggal_janji < :visit_promise_month_end
+                            THEN COALESCE(v.nominal_janji, 0.00)
+                            ELSE 0.00
+                        END), 0.00) AS total_promise_amount
                  ' . $joinedFrom . $where
             );
-            $count->execute($countBindings);
+            $count->execute($summaryBindings);
             $summary = $count->fetch(PDO::FETCH_ASSOC) ?: [];
             $totalRows = (int) ($summary['visit_count'] ?? 0);
             $totalPages = max(1, intdiv($totalRows + $perPage - 1, $perPage));
             $page = min($page, $totalPages);
             $offset = ($page - 1) * $perPage;
+
+            $totalAmountCall = null;
+            if ($amountCall['ready']) {
+                $amountCallTotal = $this->db->prepare(
+                    'SELECT COALESCE(SUM(account_amount.amount_call), 0.00)
+                     FROM (
+                        SELECT p.id, MAX(COALESCE(ac.amount_call, 0.00)) AS amount_call
+                        ' . $joinedFrom . $where . '
+                        GROUP BY p.id
+                     ) account_amount'
+                );
+                $amountCallTotal->execute($countBindings);
+                $totalAmountCall = (string) $amountCallTotal->fetchColumn();
+            }
 
             $employees = [];
             if (!$lightweight) {
@@ -2122,9 +2148,10 @@ class CollectionPhController
 
             $amountCallSelect = $amountCall['ready']
                 ? 'COALESCE(ac.amount_call, 0.00) AS amount_call,
+                   ac.last_payment_date AS last_payment_date,
                    CASE WHEN p.saldo_hapus_buku IS NULL THEN NULL
                         ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END AS saldo_ph'
-                : 'NULL AS amount_call, NULL AS saldo_ph';
+                : 'NULL AS amount_call, NULL AS last_payment_date, NULL AS saldo_ph';
 
             $rows = $this->db->prepare(
                 'SELECT v.id, v.ph_account_id, p.nomor_rekening, p.nama_nasabah, p.kode_kantor,
@@ -2150,6 +2177,8 @@ class CollectionPhController
                     'visit_count' => $totalRows,
                     'debtor_count' => (int) ($summary['debtor_count'] ?? 0),
                     'employee_count' => (int) ($summary['employee_count'] ?? 0),
+                    'total_promise_amount' => (string) ($summary['total_promise_amount'] ?? '0.00'),
+                    'total_amount_call' => $totalAmountCall,
                 ],
                 'employees' => $employees,
                 'offices' => $officeFilters['offices'],
@@ -2835,6 +2864,7 @@ class CollectionPhController
             'district' => isset($row['kecamatan']) ? (string) $row['kecamatan'] : null,
             'regency' => isset($row['kabupaten_kota']) ? (string) $row['kabupaten_kota'] : null,
             'amountCall' => isset($row['amount_call']) && $row['amount_call'] !== '' ? (string) $row['amount_call'] : null,
+            'lastPaymentDate' => isset($row['last_payment_date']) && $row['last_payment_date'] !== '' ? (string) $row['last_payment_date'] : null,
             'phBalance' => isset($row['saldo_ph']) && $row['saldo_ph'] !== '' ? (string) $row['saldo_ph'] : null,
             'employeeId' => (string) $row['created_by_employee_id'],
             'author' => (string) $row['created_by_name'],

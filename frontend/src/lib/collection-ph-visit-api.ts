@@ -12,6 +12,7 @@ export type PhVisit = {
   district: string | null
   regency: string | null
   amountCall: string | null
+  lastPaymentDate: string | null
   phBalance: string | null
   employeeId: string
   author: string
@@ -30,7 +31,13 @@ export type PhVisit = {
 
 export type PhVisitListResponse = {
   items: PhVisit[]
-  summary: { visit_count: number; debtor_count: number; employee_count: number }
+  summary: {
+    visit_count: number
+    debtor_count: number
+    employee_count: number
+    total_promise_amount: string
+    total_amount_call: string | null
+  }
   employees: Array<{ id: string; name: string }>
   offices: PhOfficeOption[]
   korwils: PhKorwilOption[]
