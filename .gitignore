@@ -8,7 +8,6 @@ api/.env.local
 node_modules/
 uploads/
 /frontend/dist/
-/database/exports/
 /.user.ini
 /.well-known/
 /https_/
