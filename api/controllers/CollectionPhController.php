@@ -1091,7 +1091,11 @@ class CollectionPhController
             // Some production databases completed the original catalog migration
             // before these two options were introduced. Repair them additively
             // when the form requests its catalog; existing server edits survive.
-            collectionVisitPersonEnsureAdditionalOptions($this->db);
+            try {
+                collectionVisitPersonEnsureAdditionalOptions($this->db);
+            } catch (Throwable $error) {
+                error_log('Collection PH person catalog seed skipped: ' . $error->getMessage());
+            }
             $actions = $this->db->query(
                 "SELECT kode_tindakan, nama_tindakan, status_kunjungan, urutan
                  FROM collection_visit_action_catalog
@@ -1099,7 +1103,35 @@ class CollectionPhController
                  ORDER BY CASE status_kunjungan WHEN 'contacted' THEN 0 ELSE 1 END,
                     urutan ASC, kode_tindakan ASC"
             )->fetchAll(PDO::FETCH_ASSOC);
-            $peopleMet = collectionVisitPersonOptions($this->db);
+            $peopleMet = [];
+            $personCatalogSource = 'database';
+            try {
+                $peopleMet = collectionVisitPersonOptions($this->db);
+            } catch (Throwable $error) {
+                error_log('Collection PH person catalog read failed: ' . $error->getMessage());
+            }
+            $personCatalogDiagnostic = null;
+            if ($peopleMet === []) {
+                $personCatalogSource = 'fallback';
+                $peopleMet = collectionVisitPersonFallbackOptions();
+                try {
+                    $databaseName = (string) $this->db->query('SELECT DATABASE()')->fetchColumn();
+                    $personCatalogStats = $this->db->query(
+                        'SELECT COUNT(*) AS total_count,
+                                COALESCE(SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END), 0) AS active_count,
+                                COALESCE(SUM(CASE WHEN is_active = 1 OR person_code = \'TIDAK_ADA\' THEN 1 ELSE 0 END), 0) AS eligible_count
+                         FROM collection_visit_person_catalog'
+                    )->fetch(PDO::FETCH_ASSOC) ?: [];
+                    $personCatalogDiagnostic = [
+                        'database' => $databaseName,
+                        'total_count' => (int) ($personCatalogStats['total_count'] ?? 0),
+                        'active_count' => (int) ($personCatalogStats['active_count'] ?? 0),
+                        'eligible_count' => (int) ($personCatalogStats['eligible_count'] ?? 0),
+                    ];
+                } catch (Throwable $error) {
+                    error_log('Collection PH person catalog diagnostics unavailable: ' . $error->getMessage());
+                }
+            }
             sendResponse(200, 'Katalog tindakan berhasil dimuat.', [
                 'items' => array_map(static function (array $action): array {
                     return [
@@ -1110,6 +1142,8 @@ class CollectionPhController
                     ];
                 }, $actions),
                 'people_met' => $peopleMet,
+                'person_catalog_source' => $personCatalogSource,
+                'person_catalog_diagnostic' => $personCatalogDiagnostic,
             ]);
         } catch (Throwable $error) {
             error_log('Collection PH action catalog failed: ' . $error->getMessage());

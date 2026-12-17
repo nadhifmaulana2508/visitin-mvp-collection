@@ -40,12 +40,44 @@ function collectionVisitPersonOptions(PDO $db): array
     ], $rows);
 }
 
+/** Temporary built-in catalog used when the database catalog cannot be read. */
+function collectionVisitPersonFallbackOptions(): array
+{
+    return [
+        ['value' => 'Debitur', 'label' => 'Debitur', 'hint' => null],
+        ['value' => 'Ibu', 'label' => 'Ibu', 'hint' => null],
+        ['value' => 'Bapak', 'label' => 'Bapak', 'hint' => null],
+        ['value' => 'Pasangan', 'label' => 'Pasangan', 'hint' => null],
+        ['value' => 'Tetangga', 'label' => 'Tetangga', 'hint' => null],
+        ['value' => 'Tidak Ada', 'label' => 'Tidak Ada', 'hint' => null],
+        ['value' => 'Kerabat/Famili', 'label' => 'Kerabat/Famili', 'hint' => null],
+        ['value' => 'Pemilik Agunan', 'label' => 'Pemilik Agunan', 'hint' => 'Pemilik agunan dapat berbeda dengan debitur.'],
+    ];
+}
+
 function collectionVisitPersonIsActive(PDO $db, string $label): bool
 {
-    $statement = $db->prepare(
-        'SELECT 1 FROM collection_visit_person_catalog
-         WHERE person_label = :person_label AND is_active = 1 LIMIT 1'
-    );
-    $statement->execute([':person_label' => $label]);
-    return (bool) $statement->fetchColumn();
+    try {
+        $statement = $db->prepare(
+            'SELECT 1 FROM collection_visit_person_catalog
+             WHERE person_label = :person_label AND is_active = 1 LIMIT 1'
+        );
+        $statement->execute([':person_label' => $label]);
+        if ($statement->fetchColumn()) {
+            return true;
+        }
+
+        $catalogExists = $db->query(
+            "SELECT 1 FROM collection_visit_person_catalog
+             WHERE is_active = 1 OR person_code = 'TIDAK_ADA' LIMIT 1"
+        )->fetchColumn();
+        if ($catalogExists) {
+            return false;
+        }
+    } catch (Throwable $error) {
+        // Keep known built-in values usable if this catalog table is unavailable.
+    }
+
+    $fallbackValues = array_column(collectionVisitPersonFallbackOptions(), 'value');
+    return in_array($label, $fallbackValues, true);
 }

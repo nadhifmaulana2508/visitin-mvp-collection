@@ -77,7 +77,12 @@ export type PhVisitAction = {
 }
 
 export type PhVisitPersonOption = { value: string; label: string; hint: string | null }
-type PhVisitCatalogResponse = { items: PhVisitAction[]; people_met: PhVisitPersonOption[] }
+type PhVisitCatalogResponse = {
+  items: PhVisitAction[]
+  people_met: PhVisitPersonOption[]
+  person_catalog_source?: 'database' | 'fallback'
+  person_catalog_diagnostic?: { database: string; total_count: number; active_count: number; eligible_count: number } | null
+}
 
 type ApiEnvelope<T> = { status: number; message?: string; data?: T | null }
 
