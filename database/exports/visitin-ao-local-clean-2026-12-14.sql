@@ -50589,28 +50589,6 @@ CREATE TABLE IF NOT EXISTS `collection_visit_action_catalog` (
   KEY `idx_collection_visit_action_status` (`status_kunjungan`,`is_active`,`urutan`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table visitin_ao_native_local.collection_visit_action_catalog: ~19 rows (approximately)
-INSERT INTO `collection_visit_action_catalog` (`kode_tindakan`, `nama_tindakan`, `status_kunjungan`, `urutan`, `is_active`, `created_at`, `updated_at`) VALUES
-	('ALM', 'Almarhum', 'contacted', 1, 1, '2026-12-13 17:35:30', NULL),
-	('ARA', 'Alamat Salah sejak Awal', 'non_contacted', 2, 1, '2026-12-13 17:35:30', NULL),
-	('BCN', 'Bencana', 'contacted', 4, 1, '2026-12-13 17:35:30', NULL),
-	('CRA', 'Cerai', 'non_contacted', 3, 1, '2026-12-13 17:35:30', NULL),
-	('FRD', 'Fraud', 'non_contacted', 1, 1, '2026-12-13 17:35:30', NULL),
-	('HPR', 'Proses Hukum', 'contacted', 9, 1, '2026-12-13 17:35:30', NULL),
-	('JJA', 'Janji Jual Aset', 'contacted', 6, 1, '2026-12-13 17:35:30', NULL),
-	('JJJ', 'Janji Jual Jaminan', 'contacted', 7, 1, '2026-12-13 17:35:30', NULL),
-	('KSS', 'Kasus', 'contacted', 3, 1, '2026-12-13 17:35:30', NULL),
-	('LNS', 'Pelunasan', 'contacted', 13, 1, '2026-12-13 17:35:30', NULL),
-	('PBD', 'Pasang Badan', 'contacted', 2, 1, '2026-12-13 17:35:30', NULL),
-	('PET', 'Pick up Promise Taken', 'contacted', 11, 1, '2026-12-13 17:35:30', NULL),
-	('PHD', 'Pindah', 'non_contacted', 4, 1, '2026-12-13 17:35:30', NULL),
-	('PPK', 'Pick up Payment Collected', 'contacted', 12, 1, '2026-12-13 17:35:30', NULL),
-	('PTP', 'Promise to Pay', 'contacted', 10, 1, '2026-12-13 17:35:30', NULL),
-	('RES', 'Restruktur', 'contacted', 8, 1, '2026-12-13 17:35:30', NULL),
-	('RKS', 'Rumah Kosong', 'non_contacted', 5, 1, '2026-12-13 17:35:30', NULL),
-	('SKP', 'Skip', 'non_contacted', 6, 1, '2026-12-13 17:35:30', NULL),
-	('SKT', 'Sakit', 'contacted', 5, 1, '2026-12-13 17:35:30', NULL);
-
 -- Dumping structure for table visitin_ao_native_local.collection_visit_person_catalog
 CREATE TABLE IF NOT EXISTS `collection_visit_person_catalog` (
   `person_code` varchar(60) NOT NULL,
