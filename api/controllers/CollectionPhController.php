@@ -43,7 +43,10 @@ class CollectionPhController
                 static fn(string $code): bool => (collectionOfficeKorwilByOfficeCode($code)['key'] ?? '') === $officeFilters['selected_korwil']
             ));
         }
-        $amountCall = $this->ensureAmountCallCache($closingDate, $actualDate, $amountOfficeCodes);
+        // Do not make the mapping page wait for the remote Amount Call API.
+        // Use an existing fresh cache (including a covering cache) immediately;
+        // if it is stale or missing, the rest of the progress data still loads.
+        $amountCall = $this->ensureAmountCallCache($closingDate, $actualDate, $amountOfficeCodes, true, true);
         $visitStart = (new DateTimeImmutable($closingDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
         $visitEnd = (new DateTimeImmutable($actualDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
 
@@ -249,7 +252,11 @@ class CollectionPhController
                 'amount_call' => [
                     'available' => $amountCall['ready'],
                     'stale' => $amountCall['stale'],
-                    'message' => $amountCall['error'],
+                    'message' => $amountCall['stale']
+                        ? 'Amount Collect memakai cache terakhir dan belum diperbarui dari sumber.'
+                        : (!$amountCall['ready']
+                            ? 'Cache Amount Collect belum tersedia; data progres lainnya tetap ditampilkan.'
+                            : null),
                 ],
                 'pagination' => ['page' => $page, 'per_page' => $perPage, 'total_rows' => $totalRows, 'total_pages' => $totalPages],
             ]);
