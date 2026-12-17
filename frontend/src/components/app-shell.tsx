@@ -301,10 +301,10 @@ function WorkspaceRail({ compact = false, onNavigate }: { compact?: boolean; onN
   const { resolvedTheme } = useTheme()
   const creditActive = pathname.startsWith('/credit')
   const creditAccess = appContext?.creditAccess
-  const collectionAvailable = appContext?.menuAccess?.dashboard !== false
+  const collectionAvailable = appContext?.menuAccess?.collectionWorkspace !== false && (appContext?.menuAccess?.dashboard !== false
     || Object.values(appContext?.menuAccess?.collection || {}).some((enabled) => enabled !== false)
-    || appContext?.accountHandle?.ph === true
-  const creditAvailable = creditAccess?.canViewReferrals === true || creditAccess?.canViewPipeline === true
+    || appContext?.accountHandle?.ph === true)
+  const creditAvailable = appContext?.menuAccess?.creditWorkspace !== false && (creditAccess?.canViewReferrals === true || creditAccess?.canViewPipeline === true)
   const creditTarget = '/credit'
   const collectionLine = (['hapus-buku', 'be', 'fe', 'sc'] as const)
     .find((line) => appContext?.menuAccess?.collection?.[line] !== false)
@@ -329,6 +329,20 @@ function WorkspaceRail({ compact = false, onNavigate }: { compact?: boolean; onN
       </Link>}
     </div>
   </nav>
+}
+
+function shouldShowWorkspaceRail() {
+  const menuAccess = appContext?.menuAccess
+  const collectionAvailable = menuAccess?.collectionWorkspace !== false && (
+    menuAccess?.dashboard !== false
+    || Object.values(menuAccess?.collection || {}).some((enabled) => enabled !== false)
+    || appContext?.menuAccess?.phVisits !== false
+    || appContext?.menuAccess?.phMappingProgress !== false
+    || appContext?.accountHandle?.ph === true
+  )
+  const creditAvailable = menuAccess?.creditWorkspace !== false
+    && (appContext?.creditAccess?.canViewReferrals === true || appContext?.creditAccess?.canViewPipeline === true)
+  return collectionAvailable && creditAvailable
 }
 
 export function AppShell() {
@@ -474,8 +488,8 @@ export function AppShell() {
   ]
 
   return (
-    <div className={`app-frame${sidebarCollapsed ? ' sidebar-collapsed' : ''}${pathname.startsWith('/credit') ? ' workspace-credit' : appContext?.auditLogOnly ? ' workspace-audit-only' : ' workspace-collection'}`}>
-      {!appContext?.auditLogOnly && <WorkspaceRail />}
+    <div className={`app-frame${sidebarCollapsed ? ' sidebar-collapsed' : ''}${pathname.startsWith('/credit') ? ' workspace-credit' : appContext?.auditLogOnly ? ' workspace-audit-only' : ' workspace-collection'}${!appContext?.auditLogOnly && !shouldShowWorkspaceRail() ? ' workspace-rail-hidden' : ''}`}>
+      {!appContext?.auditLogOnly && shouldShowWorkspaceRail() && <WorkspaceRail />}
       <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((value) => !value)} profileName={displayName} profileRole={displayRole} onProfile={() => setProfileOpen(true)} onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} themeIsDark={resolvedTheme === 'dark'} onReload={() => window.location.reload()} onLogout={() => void logout()} loggingOut={loggingOut} />
       <div className="app-main-column">
         <header className="app-topbar">
@@ -489,7 +503,7 @@ export function AppShell() {
                   <SheetTitle><Brand workspace={pathname.startsWith('/credit') ? 'credit' : 'collection'} /></SheetTitle>
                   <SheetDescription>Pilih area dan menu Visitin</SheetDescription>
                 </SheetHeader>
-                {!appContext?.auditLogOnly && <WorkspaceRail compact onNavigate={() => setMobileOpen(false)} />}
+                {!appContext?.auditLogOnly && shouldShowWorkspaceRail() && <WorkspaceRail compact onNavigate={() => setMobileOpen(false)} />}
                 <SidebarNavigation
                   onNavigate={() => setMobileOpen(false)}
                   onProfile={() => { setProfileOpen(true); setMobileOpen(false) }}

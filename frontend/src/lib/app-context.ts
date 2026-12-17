@@ -21,6 +21,8 @@ export type VisitinAppContext = {
     isCreditAo?: boolean
   }
   menuAccess?: {
+    collectionWorkspace?: boolean
+    creditWorkspace?: boolean
     dashboard?: boolean
     phVisits?: boolean
     phMappingProgress?: boolean

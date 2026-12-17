@@ -12,6 +12,8 @@ declare(strict_types=1);
 function visitinRbacCatalog(): array
 {
     return [
+        ['feature_key' => 'visitin:workspace:collection', 'feature_label' => 'Collection', 'page_slug' => null, 'module_name' => 'Sidebar lvl 1', 'sort_order' => 1, 'access_key' => 'can_access_collection_workspace'],
+        ['feature_key' => 'visitin:workspace:credit', 'feature_label' => 'Kredit', 'page_slug' => null, 'module_name' => 'Sidebar lvl 1', 'sort_order' => 2, 'access_key' => 'can_access_credit_workspace'],
         ['feature_key' => 'visitin:page:home', 'feature_label' => 'Dashboard', 'page_slug' => 'home', 'module_name' => 'Ruang kerja', 'sort_order' => 10, 'access_key' => 'can_access_home'],
         ['feature_key' => 'visitin:page:ph_visits', 'feature_label' => 'Rekap Kunjungan PH', 'page_slug' => 'collection/hapus-buku/kunjungan', 'module_name' => 'Aktivitas', 'sort_order' => 20, 'access_key' => 'can_access_ph_visits'],
         ['feature_key' => 'visitin:page:ph_mapping_progress', 'feature_label' => 'Progres Mapping PH', 'page_slug' => 'collection/hapus-buku/progres-mapping', 'module_name' => 'Aktivitas', 'sort_order' => 25, 'access_key' => 'can_access_ph_mapping_progress'],
@@ -133,6 +135,8 @@ function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): arr
 
     return [
         'can_access_home' => true,
+        'can_access_collection_workspace' => true,
+        'can_access_credit_workspace' => true,
         'can_input_prospek' => true,
         'can_view_daftar_prospek' => $isDeveloper || $isLeader || $isAo,
         'can_access_pipeline_kredit' => $isDeveloper || $isLeader || $isAoKredit,
@@ -307,7 +311,7 @@ function visitinRbacEnsureSchema(PDO $pdo): void
 
     // Bump this key when the static menu catalog changes; syncing it on every
     // API request creates needless writes and serializes otherwise independent reads.
-    $catalogVersion = 'visitin_menu_catalog_v2';
+    $catalogVersion = 'visitin_menu_catalog_v4';
     $catalogCheck = $pdo->prepare(
         'SELECT 1 FROM visitin_rbac_migration WHERE migration_key = :migration_key LIMIT 1'
     );

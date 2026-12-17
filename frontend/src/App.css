@@ -1159,6 +1159,10 @@
   .app-frame.workspace-audit-only { --app-shell-sidebar-offset: 230px; }
   .app-frame.workspace-audit-only .app-sidebar { left: 0; }
   .app-frame.workspace-audit-only.sidebar-collapsed { --app-shell-sidebar-offset: 68px; }
+  .app-frame.workspace-rail-hidden { --app-shell-sidebar-offset: 230px; }
+  .app-frame.workspace-rail-hidden .app-sidebar { left: 0; }
+  .app-frame.workspace-rail-hidden.sidebar-collapsed { --app-shell-sidebar-offset: 68px; }
+  .app-frame.workspace-rail-hidden.sidebar-collapsed .app-sidebar { left: 0; }
 }
 
 @media (max-width: 1199px) and (min-width: 768px) {

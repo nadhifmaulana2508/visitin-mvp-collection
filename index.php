@@ -269,6 +269,8 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
             ),
         ],
         'menuAccess' => [
+            'collectionWorkspace' => !$isAuditLogRoute && !empty($menuAccess['can_access_collection_workspace']),
+            'creditWorkspace' => !$isAuditLogRoute && !empty($menuAccess['can_access_credit_workspace']),
             'dashboard' => !$isAuditLogRoute && !empty($menuAccess['can_access_home']),
             'phVisits' => !$isAuditLogRoute && !empty($menuAccess['can_access_ph_visits']),
             'phMappingProgress' => !$isAuditLogRoute && !empty($menuAccess['can_access_ph_mapping_progress']),

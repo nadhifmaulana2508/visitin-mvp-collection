@@ -41,6 +41,9 @@ function AppRouteShell() {
   const location = useLocation()
   if (appContext?.auditLogOnly && location.pathname !== '/audit-log') return <Navigate to="/audit-log" replace />
   if (!appContext?.canViewAuditLog && location.pathname === '/audit-log') return <Navigate to={firstAccessiblePath()} replace />
+  const collectionPath = location.pathname === '/' || location.pathname.startsWith('/collection/') || location.pathname.startsWith('/account-handle')
+  if (location.pathname.startsWith('/credit') && appContext?.menuAccess?.creditWorkspace === false) return <Navigate to={firstAccessiblePath()} replace />
+  if (collectionPath && appContext?.menuAccess?.collectionWorkspace === false) return <Navigate to={firstAccessiblePath()} replace />
   return <AppShell />
 }
 
@@ -53,6 +56,7 @@ type MenuKey = 'dashboard' | 'phVisits' | 'phMappingProgress' | 'hapus-buku' | '
 function canAccessMenu(menu: MenuKey) {
   const access = appContext?.menuAccess
   if (!access) return true
+  if (access.collectionWorkspace === false) return false
   if (menu === 'dashboard') return access.dashboard !== false
   if (menu === 'phVisits') return access.phVisits !== false
   if (menu === 'phMappingProgress') return access.phMappingProgress !== false
@@ -60,15 +64,15 @@ function canAccessMenu(menu: MenuKey) {
 }
 
 function firstAccessiblePath() {
-  if (canAccessMenu('dashboard')) return '/'
-  if (appContext?.accountHandle?.ph === true) return '/account-handle'
+  if (appContext?.menuAccess?.collectionWorkspace !== false && canAccessMenu('dashboard')) return '/'
+  if (appContext?.menuAccess?.collectionWorkspace !== false && appContext?.accountHandle?.ph === true) return '/account-handle'
   if (canAccessMenu('phVisits')) return '/collection/hapus-buku/kunjungan'
   if (canAccessMenu('phMappingProgress')) return '/collection/hapus-buku/progres-mapping'
   for (const line of ['hapus-buku', 'be', 'fe', 'sc'] as const) {
     if (canAccessMenu(line)) return `/collection/${line}`
   }
-  if (appContext?.creditAccess?.canViewReferrals) return '/credit/referrals'
-  if (appContext?.creditAccess?.canViewPipeline) return '/credit/pipeline'
+  if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewReferrals) return '/credit/referrals'
+  if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewPipeline) return '/credit/pipeline'
   if (appContext?.canViewAuditLog) return '/audit-log'
   return '/no-menu'
 }
@@ -95,21 +99,21 @@ function CreditVisitGuard({ children }: { children: ReactNode }) {
 }
 
 function CreditReferralGuard({ children }: { children: ReactNode }) {
-  return appContext?.creditAccess?.canViewReferrals === true ? children : <Navigate to={firstAccessiblePath()} replace />
+  return appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewReferrals === true ? children : <Navigate to={firstAccessiblePath()} replace />
 }
 
 function CreditWorkspaceGuard({ children }: { children: ReactNode }) {
-  return appContext?.creditAccess?.canViewReferrals === true || appContext?.creditAccess?.canViewPipeline === true
+  return appContext?.menuAccess?.creditWorkspace !== false && (appContext?.creditAccess?.canViewReferrals === true || appContext?.creditAccess?.canViewPipeline === true)
     ? children
     : <Navigate to={firstAccessiblePath()} replace />
 }
 
 function CreditAssignmentGuard({ children }: { children: ReactNode }) {
-  return appContext?.creditAccess?.canAssign === true ? children : <Navigate to={firstAccessiblePath()} replace />
+  return appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canAssign === true ? children : <Navigate to={firstAccessiblePath()} replace />
 }
 
 function CreditPipelineGuard({ children }: { children: ReactNode }) {
-  return appContext?.creditAccess?.canViewPipeline === true ? children : <Navigate to={firstAccessiblePath()} replace />
+  return appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewPipeline === true ? children : <Navigate to={firstAccessiblePath()} replace />
 }
 
 function NoMenuPage() {
