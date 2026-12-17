@@ -336,6 +336,12 @@ function PhDebtorSummary({ debtor }: { debtor: PhDebtor }) {
       : debtor.last_visit_status === 'non_contacted'
         ? 'Non-contacted'
         : 'Belum ada kunjungan'
+  const lastPromiseAmount = debtor.balance_pending
+    ? 'Memuat...'
+    : debtor.last_promise_code
+      ? formatPhCurrency(debtor.last_promise_amount ?? null)
+      : '-'
+
   return <div className="ph-account-summary-stack">
     <Card className="panel-card ph-account-balance-card">
       <CardContent className="ph-account-balance-content">
@@ -389,6 +395,7 @@ function PhDebtorSummary({ debtor }: { debtor: PhDebtor }) {
             <PhField label="Kunjungan dalam rentang" value={debtor.balance_pending ? 'Memuat…' : `${countFormatter.format(debtor.visit_frequency || 0)} kali`} />
             <PhField label="Status kunjungan terakhir" value={`${visitStatus}${debtor.last_visit_code ? ` · ${debtor.last_visit_code}` : ''}${debtor.last_visit_at ? ` · ${formatPhDate(debtor.last_visit_at.slice(0, 10))}` : ''}`} />
             <PhField label="Janji bayar terakhir" value={debtor.balance_pending ? 'Memuat…' : debtor.last_promise_code ? `${promiseLabels[debtor.last_promise_code] || debtor.last_promise_code} · ${formatPhDate(debtor.last_promise_at?.slice(0, 10) || null)}` : 'Belum ada'} wide />
+            <PhField label="Nominal janji bayar terakhir" value={lastPromiseAmount} wide />
           </CardContent>
         </Card>
       </div>
