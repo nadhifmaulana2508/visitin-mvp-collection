@@ -9,6 +9,17 @@ export type VisitinAppContext = {
   }
   canViewAuditLog?: boolean
   auditLogOnly?: boolean
+  creditAccess?: {
+    canViewReferrals?: boolean
+    canInput?: boolean
+    canViewPipeline?: boolean
+    canAssign?: boolean
+    canInitialFollowUp?: boolean
+    canDecideRac?: boolean
+    canPipelineFollowUp?: boolean
+    canFinalizePipeline?: boolean
+    isCreditAo?: boolean
+  }
   menuAccess?: {
     dashboard?: boolean
     phVisits?: boolean

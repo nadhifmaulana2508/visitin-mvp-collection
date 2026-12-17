@@ -1,0 +1,123 @@
+export type CreditWorkflowOffice = { kode_kantor: string; nama_kantor: string; korwil?: string | null }
+export type CreditWorkflowAo = { employee_id: string; full_name: string; job_position: string; kode_kantor: string }
+export type CreditReferral = {
+  id: number
+  customer_name: string
+  phone_number: string
+  business_summary: string | null
+  location_note: string | null
+  kode_kantor: string
+  nama_kantor: string | null
+  referrer_branch_name: string | null
+  referrer_id: string
+  referrer_name: string
+  assigned_to: string | null
+  assigned_name: string | null
+  assigned_by_name: string | null
+  assigned_at: string | null
+  rac_result: 'LOLOS' | 'TIDAK_LOLOS' | null
+  rac_note: string | null
+  rac_at: string | null
+  final_outcome: 'KREDIT_TERJADI' | 'TIDAK_MENJADI_KREDIT' | null
+  final_note: string | null
+  finalized_at: string | null
+  workflow_status: 'MENUNGGU_PENUGASAN' | 'FOLLOW_UP_AWAL' | 'RAC_TIDAK_LOLOS' | 'PIPELINE' | 'KREDIT_TERJADI' | 'TIDAK_MENJADI_KREDIT'
+  created_at: string
+  updated_at: string | null
+  agenda_date?: string | null
+  agenda_step?: string | null
+  agenda_method?: 'TELEPON' | 'WHATSAPP' | 'KUNJUNGAN' | 'LAINNYA' | null
+  follow_ups?: CreditReferralFollowUp[]
+}
+export type CreditReferralFollowUp = {
+  id: number
+  follow_up_date: string
+  method: 'TELEPON' | 'WHATSAPP' | 'KUNJUNGAN' | 'LAINNYA'
+  phase: 'SEBELUM_RAC' | 'PIPELINE'
+  result: string
+  next_step: string | null
+  next_follow_up_date: string | null
+  created_by: string
+}
+export type CreditWorkflowBootstrap = {
+  offices: CreditWorkflowOffice[]
+  permissions: {
+    can_view_referrals: boolean
+    can_input: boolean
+    can_view_pipeline: boolean
+    can_assign: boolean
+    can_initial_follow_up: boolean
+    can_decide_rac: boolean
+    can_pipeline_follow_up: boolean
+    can_finalize_pipeline: boolean
+    is_credit_ao: boolean
+  }
+}
+
+type Envelope<T> = { status: number; message?: string; data?: T | null }
+
+export class CreditWorkflowError extends Error {
+  readonly status?: number
+
+  constructor(message: string, status?: number) {
+    super(message)
+    this.name = 'CreditWorkflowError'
+    this.status = status
+  }
+}
+
+async function request<T>(basePath: string, action: string, options?: { query?: Record<string, string>; body?: unknown }) {
+  const apiAction = action.startsWith('credit_workflow_') || action.startsWith('master_') ? action : `credit_workflow_${action}`
+  const params = new URLSearchParams({ action: apiAction, ...(options?.query || {}) })
+  let response: Response
+  try {
+    response = await fetch(`${basePath.replace(/\/$/, '')}/index.php?url=api/index&${params}`, {
+      method: options?.body ? 'POST' : 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json', ...(options?.body ? { 'Content-Type': 'application/json' } : {}) },
+      body: options?.body ? JSON.stringify(options.body) : undefined,
+    })
+  } catch {
+    throw new CreditWorkflowError('Layanan referal kredit tidak dapat dihubungi. Periksa koneksi lalu coba lagi.')
+  }
+  let payload: Envelope<T>
+  try {
+    payload = await response.json() as Envelope<T>
+  } catch {
+    throw new CreditWorkflowError('Respons layanan referal kredit tidak dapat dibaca.', response.status)
+  }
+  if (!response.ok || payload.status < 200 || payload.status >= 300 || payload.data === undefined) {
+    throw new CreditWorkflowError(payload.message || 'Permintaan referal kredit gagal.', response.status)
+  }
+  return payload.data as T
+}
+
+export async function loadCreditWorkflow(basePath: string): Promise<CreditWorkflowBootstrap> {
+  const [workflow, branchMaster] = await Promise.all([
+    request<Omit<CreditWorkflowBootstrap, 'offices'>>(basePath, 'bootstrap'),
+    request<{ all: CreditWorkflowOffice[] }>(basePath, 'master_kode_kantor'),
+  ])
+  return { ...workflow, offices: branchMaster.all.filter((office) => office.kode_kantor !== '000') }
+}
+export const loadCreditReferrals = (basePath: string, view: 'referrals' | 'pipeline', search = '') =>
+  request<{ items: CreditReferral[] }>(basePath, 'list', { query: { view, search } })
+export const loadCreditAgenda = (basePath: string) =>
+  request<{ items: CreditReferral[] }>(basePath, 'agenda')
+export const loadCreditReferral = (basePath: string, id: number) =>
+  request<CreditReferral>(basePath, 'detail', { query: { id: String(id) } })
+export async function loadCreditAos(basePath: string, kodeKantor: string) {
+  const items = await request<CreditWorkflowAo[]>(basePath, 'master_pegawai_ao', {
+    query: { kode_kantor: kodeKantor, group_jabatan: 'AO Kredit', tipe: 'kredit' },
+  })
+  return { items }
+}
+export const createCreditReferral = (basePath: string, body: { customer_name: string; phone_number: string; business_summary?: string; location_note?: string; kode_kantor: string }) =>
+  request<{ id: number; assigned_to: string | null }>(basePath, 'create', { body })
+export const assignCreditReferral = (basePath: string, body: { referral_id: number; assigned_to: string }) =>
+  request<null>(basePath, 'assign', { body })
+export const addCreditReferralFollowUp = (basePath: string, body: { referral_id: number; method: string; result: string; follow_up_date?: string; next_step?: string; next_follow_up_date?: string }) =>
+  request<{ id: number }>(basePath, 'follow_up', { body })
+export const saveCreditReferralRac = (basePath: string, body: { referral_id: number; rac_result: 'LOLOS' | 'TIDAK_LOLOS'; rac_note?: string }) =>
+  request<null>(basePath, 'rac', { body })
+export const finalizeCreditReferral = (basePath: string, body: { referral_id: number; final_outcome: 'KREDIT_TERJADI' | 'TIDAK_MENJADI_KREDIT'; final_note?: string }) =>
+  request<null>(basePath, 'finalize', { body })

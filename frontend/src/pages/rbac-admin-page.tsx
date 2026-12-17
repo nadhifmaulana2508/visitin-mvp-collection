@@ -400,7 +400,7 @@ export function RbacAdminPage() {
                 <Table className="min-w-[760px]">
                   <TableHeader className="sticky top-0 z-10 bg-muted/95 backdrop-blur">
                     <TableRow>
-                      <TableHead className="w-[48%]">Fitur / halaman</TableHead>
+                      <TableHead className="w-[48%]">Fitur / tindakan</TableHead>
                       <TableHead className="w-[32%]">Kelompok</TableHead>
                       <TableHead className="w-[20%] text-center">Akses</TableHead>
                       <TableHead className="text-center">Hapus mapping</TableHead>
@@ -416,7 +416,7 @@ export function RbacAdminPage() {
                       const groupChecked: boolean | 'indeterminate' = enabledInGroup === groupItems.length ? true : enabledInGroup > 0 ? 'indeterminate' : false
                       return <Fragment key={group}>
                         <TableRow key={`group-${group}`} className="bg-muted/50 hover:bg-muted/50">
-                          <TableCell><div className="flex items-center gap-2"><Checkbox checked={groupChecked} onCheckedChange={(checked) => updateGroup(groupItems, checked === true)} aria-label={`Pilih semua menu ${group}`} /><span className="grid"><strong className="text-xs">{group}</strong><small className="text-[10px] text-muted-foreground">{groupItems.length} halaman</small></span></div></TableCell>
+                          <TableCell><div className="flex items-center gap-2"><Checkbox checked={groupChecked} onCheckedChange={(checked) => updateGroup(groupItems, checked === true)} aria-label={`Pilih semua fitur ${group}`} /><span className="grid"><strong className="text-xs">{group}</strong><small className="text-[10px] text-muted-foreground">{groupItems.length} fitur</small></span></div></TableCell>
                           <TableCell />
                           <TableCell className="text-center text-xs font-semibold text-muted-foreground">{enabledInGroup}/{groupItems.length}</TableCell>
                           <TableCell />

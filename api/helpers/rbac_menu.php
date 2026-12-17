@@ -19,6 +19,14 @@ function visitinRbacCatalog(): array
         ['feature_key' => 'visitin:page:collection_be', 'feature_label' => 'BE · 180+ hari', 'page_slug' => 'collection/be', 'module_name' => 'Penagihan', 'sort_order' => 40, 'access_key' => 'can_access_be'],
         ['feature_key' => 'visitin:page:collection_fe', 'feature_label' => 'FE · >30 hari', 'page_slug' => 'collection/fe', 'module_name' => 'Penagihan', 'sort_order' => 50, 'access_key' => 'can_access_fe'],
         ['feature_key' => 'visitin:page:collection_sc', 'feature_label' => 'SC · 0–30 hari', 'page_slug' => 'collection/sc', 'module_name' => 'Penagihan', 'sort_order' => 60, 'access_key' => 'can_access_sc'],
+        ['feature_key' => 'visitin:page:credit_referrals', 'feature_label' => 'Referal Prospek', 'page_slug' => 'credit/referrals', 'module_name' => 'Kredit', 'sort_order' => 10, 'access_key' => 'can_view_credit_referrals'],
+        ['feature_key' => 'visitin:action:credit_referral_create', 'feature_label' => 'Input referal prospek', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 11, 'access_key' => 'can_input_credit_referral'],
+        ['feature_key' => 'visitin:action:credit_referral_assign', 'feature_label' => 'Menugaskan prospek ke AO Kredit', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 12, 'access_key' => 'can_assign_credit_referral'],
+        ['feature_key' => 'visitin:action:credit_initial_follow_up', 'feature_label' => 'Mencatat follow-up awal', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 13, 'access_key' => 'can_follow_up_credit_initial'],
+        ['feature_key' => 'visitin:action:credit_rac_decision', 'feature_label' => 'Memutuskan RAC singkat', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 14, 'access_key' => 'can_decide_credit_rac'],
+        ['feature_key' => 'visitin:page:credit_pipeline', 'feature_label' => 'Pipeline Kredit', 'page_slug' => 'credit/pipeline', 'module_name' => 'Kredit', 'sort_order' => 15, 'access_key' => 'can_view_credit_pipeline'],
+        ['feature_key' => 'visitin:action:credit_pipeline_follow_up', 'feature_label' => 'Mencatat follow-up pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 16, 'access_key' => 'can_follow_up_credit_pipeline'],
+        ['feature_key' => 'visitin:action:credit_pipeline_finalize', 'feature_label' => 'Mencatat hasil akhir pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 17, 'access_key' => 'can_finalize_credit_pipeline'],
     ];
 }
 
@@ -67,6 +75,23 @@ function visitinRbacCanManagePhMapping(array $user): bool
     return $isMarketingHead || $isBranchHead;
 }
 
+function visitinRbacIsCreditAo(string $jobPosition, array $profile = []): bool
+{
+    $job = function_exists('mb_strtolower') ? mb_strtolower(trim($jobPosition), 'UTF-8') : strtolower(trim($jobPosition));
+    $group = function_exists('mb_strtolower') ? mb_strtolower(trim((string)($profile['group_jabatan'] ?? '')), 'UTF-8') : strtolower(trim((string)($profile['group_jabatan'] ?? '')));
+    return str_contains($job, 'account officer kredit') || str_contains($job, 'ao kredit') || str_contains($group, 'ao kredit');
+}
+
+function visitinRbacIsCreditMarketingHead(string $jobPosition, array $profile = []): bool
+{
+    $values = [$jobPosition, $profile['level'] ?? '', $profile['group_jabatan'] ?? ''];
+    $text = implode(' ', array_map(static function ($value): string {
+        $value = trim((string)$value);
+        return function_exists('mb_strtolower') ? mb_strtolower($value, 'UTF-8') : strtolower($value);
+    }, $values));
+    return str_contains($text, 'kepala bidang') && str_contains($text, 'pemasaran');
+}
+
 function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): array
 {
     $job = function_exists('mb_strtolower')
@@ -78,6 +103,8 @@ function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): arr
     $isAoKredit = str_contains($job, 'account officer kredit') || str_contains($job, 'ao kredit');
     $isAoDana = str_contains($job, 'account officer dana') || str_contains($job, 'ao dana');
     $isAoRemedial = str_contains($job, 'account officer remedial') || str_contains($job, 'ao remedial');
+    $isCreditAo = visitinRbacIsCreditAo($jobPosition, $profile);
+    $isCreditMarketingHead = visitinRbacIsCreditMarketingHead($jobPosition, $profile);
     $isLeader = str_contains($job, 'kepala kantor wilayah')
         || str_contains($job, 'kepala cabang')
         || str_contains($job, 'kepala bidang pemasaran')
@@ -130,6 +157,14 @@ function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): arr
         'can_access_history' => $isDeveloper || $isLeader || $isAo,
         'can_access_ao_performance' => $hasMapping,
         'can_access_profile' => true,
+        'can_view_credit_referrals' => true,
+        'can_input_credit_referral' => true,
+        'can_assign_credit_referral' => $isDeveloper || $isCreditMarketingHead,
+        'can_follow_up_credit_initial' => $isDeveloper || $isCreditAo,
+        'can_decide_credit_rac' => $isDeveloper || $isCreditAo,
+        'can_view_credit_pipeline' => $isDeveloper || $isCreditAo || $isCreditMarketingHead,
+        'can_follow_up_credit_pipeline' => $isDeveloper || $isCreditAo,
+        'can_finalize_credit_pipeline' => $isDeveloper || $isCreditAo,
     ];
 }
 
@@ -272,7 +307,7 @@ function visitinRbacEnsureSchema(PDO $pdo): void
 
     // Bump this key when the static menu catalog changes; syncing it on every
     // API request creates needless writes and serializes otherwise independent reads.
-    $catalogVersion = 'visitin_menu_catalog_v1';
+    $catalogVersion = 'visitin_menu_catalog_v2';
     $catalogCheck = $pdo->prepare(
         'SELECT 1 FROM visitin_rbac_migration WHERE migration_key = :migration_key LIMIT 1'
     );

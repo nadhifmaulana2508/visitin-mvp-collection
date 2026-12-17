@@ -1,0 +1,45 @@
+CREATE TABLE IF NOT EXISTS `credit_referrals` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `customer_name` VARCHAR(200) NOT NULL,
+    `phone_number` VARCHAR(30) NOT NULL,
+    `business_summary` VARCHAR(255) DEFAULT NULL,
+    `location_note` TEXT DEFAULT NULL,
+    `kode_kantor` VARCHAR(5) NOT NULL,
+    `referrer_id` VARCHAR(20) NOT NULL,
+    `referrer_office_code` VARCHAR(5) DEFAULT NULL,
+    `assigned_to` VARCHAR(20) DEFAULT NULL,
+    `assigned_by` VARCHAR(20) DEFAULT NULL,
+    `assigned_at` DATETIME DEFAULT NULL,
+    `rac_result` ENUM('LOLOS','TIDAK_LOLOS') DEFAULT NULL,
+    `rac_note` TEXT DEFAULT NULL,
+    `rac_at` DATETIME DEFAULT NULL,
+    `final_outcome` ENUM('KREDIT_TERJADI','TIDAK_MENJADI_KREDIT') DEFAULT NULL,
+    `final_note` TEXT DEFAULT NULL,
+    `finalized_at` DATETIME DEFAULT NULL,
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    INDEX `idx_credit_referrals_branch` (`kode_kantor`),
+    INDEX `idx_credit_referrals_referrer` (`referrer_id`),
+    INDEX `idx_credit_referrals_assignee` (`assigned_to`),
+    INDEX `idx_credit_referrals_rac` (`rac_result`),
+    INDEX `idx_credit_referrals_outcome` (`final_outcome`),
+    INDEX `idx_credit_referrals_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `credit_referral_followups` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `referral_id` BIGINT UNSIGNED NOT NULL,
+    `follow_up_date` DATE NOT NULL,
+    `method` ENUM('TELEPON','WHATSAPP','KUNJUNGAN','LAINNYA') NOT NULL,
+    `phase` ENUM('SEBELUM_RAC','PIPELINE') NOT NULL DEFAULT 'SEBELUM_RAC',
+    `result` TEXT NOT NULL,
+    `next_step` VARCHAR(255) DEFAULT NULL,
+    `next_follow_up_date` DATE DEFAULT NULL,
+    `created_by` VARCHAR(20) NOT NULL,
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    INDEX `idx_credit_referral_followups_referral` (`referral_id`),
+    CONSTRAINT `fk_credit_referral_followups_referral`
+        FOREIGN KEY (`referral_id`) REFERENCES `credit_referrals` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

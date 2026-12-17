@@ -4,11 +4,13 @@ import {
   Archive,
   Bell,
   BriefcaseBusiness,
+  CalendarDays,
   ClipboardList,
   ClipboardClock,
   Download,
   HandCoins,
   Info,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -18,6 +20,8 @@ import {
   ShieldAlert,
   Sun,
   Moon,
+  PanelsTopLeft,
+  Plus,
   Settings2,
   ScrollText,
   UsersRound,
@@ -74,7 +78,7 @@ const collectionLinks: { line: CollectionLine; icon: typeof Archive }[] = [
   { line: 'sc', icon: HandCoins },
 ]
 
-function Brand() {
+function Brand({ workspace = 'collection' }: { workspace?: 'collection' | 'credit' }) {
   const { resolvedTheme } = useTheme()
   const logo = resolvedTheme === 'dark' ? darkVisitinLogo : lightVisitinLogo
   return (
@@ -82,7 +86,7 @@ function Brand() {
       <div className="brand-mark" aria-hidden="true"><img className="brand-symbol-image" src={logo} alt="" /></div>
       <div className="brand-copy">
         <span className="brand-name">Visitin</span>
-        <span className="brand-subtitle">Collection</span>
+        <span className="brand-subtitle">{workspace === 'credit' ? 'Kredit' : 'Collection'}</span>
       </div>
     </div>
   )
@@ -117,14 +121,17 @@ type SidebarNavigationProps = {
 }
 
 function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onLogout, themeIsDark, loggingOut, profileName, profileRole }: SidebarNavigationProps) {
+  const { pathname } = useLocation()
+  const workspace = pathname.startsWith('/credit') ? 'credit' : 'collection'
   const menuAccess = appContext?.menuAccess
   const hasAccountHandle = appContext?.accountHandle?.ph === true
   const auditLogOnly = appContext?.auditLogOnly === true
   const visibleCollectionLinks = collectionLinks.filter(({ line }) => menuAccess?.collection?.[line] !== false)
   const canViewCreditVisits = !menuAccess?.collection || ['be', 'fe', 'sc'].some((line) => menuAccess.collection?.[line as 'be' | 'fe' | 'sc'] !== false)
   const canViewMappingProgress = menuAccess?.phMappingProgress !== false
+  const creditAccess = appContext?.creditAccess
   return <>
-    <nav className="sidebar-nav" aria-label="Navigasi utama">
+    <nav className="sidebar-nav" aria-label={workspace === 'credit' ? 'Navigasi Kredit' : 'Navigasi Collection'}>
       {auditLogOnly && <div className="nav-group">
         <span className="nav-group-label">Keamanan</span>
         <NavLink to="/audit-log" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Audit Log">
@@ -135,7 +142,26 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
         </a>
       </div>}
 
-      {!auditLogOnly && (menuAccess?.dashboard !== false || hasAccountHandle) && <div className="nav-group">
+      {!auditLogOnly && workspace === 'credit' && <div className="nav-group">
+        <span className="nav-group-label">Kredit</span>
+        <NavLink to="/credit" end onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Ringkasan Kredit">
+          <LayoutDashboard size={18} /> <span className="nav-label">Ringkasan</span>
+        </NavLink>
+        {creditAccess?.canViewReferrals && <NavLink to="/credit/referrals" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Referal prospek">
+          <BriefcaseBusiness size={18} /> <span className="nav-label">Referal prospek</span>
+        </NavLink>}
+        {creditAccess?.canViewPipeline && <NavLink to="/credit/pipeline" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Pipeline Kredit">
+          <Landmark size={18} /> <span className="nav-label">Pipeline Kredit</span>
+        </NavLink>}
+        {creditAccess?.isCreditAo && creditAccess?.canViewPipeline && <NavLink to="/credit/agenda" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Agenda AO">
+          <CalendarDays size={18} /> <span className="nav-label">Agenda AO</span>
+        </NavLink>}
+        {creditAccess?.canAssign && <NavLink to="/credit/assignment" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Penugasan AO">
+          <UsersRound size={18} /> <span className="nav-label">Penugasan AO</span>
+        </NavLink>}
+      </div>}
+
+      {!auditLogOnly && workspace === 'collection' && (menuAccess?.dashboard !== false || hasAccountHandle) && <div className="nav-group">
         <span className="nav-group-label">Ruang kerja</span>
         {menuAccess?.dashboard !== false && <NavLink to="/" end onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Ringkasan">
           <LayoutDashboard size={18} /> <span className="nav-label">Ringkasan</span>
@@ -145,7 +171,7 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
         </NavLink>}
       </div>}
 
-      {!auditLogOnly && (menuAccess?.phVisits !== false || canViewCreditVisits || canViewMappingProgress) && <div className="nav-group">
+      {!auditLogOnly && workspace === 'collection' && (menuAccess?.phVisits !== false || canViewCreditVisits || canViewMappingProgress) && <div className="nav-group">
         <span className="nav-group-label">Aktivitas</span>
         {menuAccess?.phVisits !== false && <NavLink to="/collection/hapus-buku/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Rekap kunjungan PH">
           <ClipboardClock size={18} /> <span className="nav-label">Rekap kunjungan PH</span>
@@ -158,7 +184,7 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
         </NavLink>}
       </div>}
 
-      {!auditLogOnly && visibleCollectionLinks.length > 0 && <div className="nav-group">
+      {!auditLogOnly && workspace === 'collection' && visibleCollectionLinks.length > 0 && <div className="nav-group">
         <div className="nav-group-heading">
           <span className="nav-group-label">Penagihan</span>
           <span className="nav-group-count">{visibleCollectionLinks.length}</span>
@@ -171,14 +197,14 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
         ))}
       </div>}
 
-      {!auditLogOnly && appContext?.canManageRbac && <div className="nav-group">
+      {!auditLogOnly && workspace === 'collection' && appContext?.canManageRbac && <div className="nav-group">
         <span className="nav-group-label">Administrasi</span>
         <a className="nav-link" href={`${(appContext.basePath || '').replace(/\/$/, '')}/setting_rbac`} onClick={onNavigate} title="Matrix Akses Menu">
           <Settings2 size={18} /> <span className="nav-label">Matrix Akses Menu</span>
         </a>
       </div>}
 
-      {!auditLogOnly && appContext?.canViewAuditLog && <div className="nav-group">
+      {!auditLogOnly && workspace === 'collection' && appContext?.canViewAuditLog && <div className="nav-group">
         <span className="nav-group-label">Keamanan</span>
         <NavLink to="/audit-log" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Audit Log">
           <ScrollText size={18} /> <span className="nav-label">Audit Log</span>
@@ -211,6 +237,11 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
 }
 
 function pageLabel(pathname: string) {
+  if (pathname.startsWith('/credit/pipeline')) return { section: 'Kredit', title: 'Pipeline Kredit' }
+  if (pathname.startsWith('/credit/agenda')) return { section: 'Kredit', title: 'Agenda AO' }
+  if (pathname.startsWith('/credit/assignment')) return { section: 'Kredit', title: 'Penugasan AO' }
+  if (pathname.startsWith('/credit/referrals')) return { section: 'Kredit', title: 'Prospek' }
+  if (pathname === '/credit') return { section: 'Kredit', title: 'Ringkasan Kredit' }
   if (pathname === '/audit-log') return { section: 'Keamanan', title: 'Audit Log' }
   if (pathname === '/account-handle') return { section: 'Ruang kerja', title: 'Account Handle' }
   if (pathname === '/') return { section: 'Ruang kerja', title: 'Ringkasan' }
@@ -250,10 +281,12 @@ function pageLabel(pathname: string) {
 }
 
 function Sidebar({ compact = false, collapsed = false, onToggleCollapse, onProfile, onToggleTheme, onReload, onLogout, themeIsDark, loggingOut, profileName, profileRole }: { compact?: boolean; collapsed?: boolean; onToggleCollapse?: () => void } & Omit<SidebarNavigationProps, 'onNavigate'>) {
+  const { pathname } = useLocation()
+  const workspace = pathname.startsWith('/credit') ? 'credit' : 'collection'
   return (
     <aside className={`app-sidebar${compact ? ' mobile-sidebar' : ''}`}>
       <div className="sidebar-brand-row">
-        <div className="sidebar-brand"><Brand /></div>
+        <div className="sidebar-brand"><Brand workspace={workspace} /></div>
         {!compact && <Button variant="ghost" size="icon-sm" className="sidebar-collapse-trigger" onClick={onToggleCollapse} aria-expanded={!collapsed} aria-label={collapsed ? 'Buka sidebar' : 'Ciutkan sidebar'} title={collapsed ? 'Buka sidebar' : 'Ciutkan sidebar'}>
           {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
         </Button>}
@@ -261,6 +294,41 @@ function Sidebar({ compact = false, collapsed = false, onToggleCollapse, onProfi
       <SidebarNavigation onProfile={onProfile} onToggleTheme={onToggleTheme} onReload={onReload} onLogout={onLogout} themeIsDark={themeIsDark} loggingOut={loggingOut} profileName={profileName} profileRole={profileRole} />
     </aside>
   )
+}
+
+function WorkspaceRail({ compact = false, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {
+  const { pathname } = useLocation()
+  const { resolvedTheme } = useTheme()
+  const creditActive = pathname.startsWith('/credit')
+  const creditAccess = appContext?.creditAccess
+  const collectionAvailable = appContext?.menuAccess?.dashboard !== false
+    || Object.values(appContext?.menuAccess?.collection || {}).some((enabled) => enabled !== false)
+    || appContext?.accountHandle?.ph === true
+  const creditAvailable = creditAccess?.canViewReferrals === true || creditAccess?.canViewPipeline === true
+  const creditTarget = '/credit'
+  const collectionLine = (['hapus-buku', 'be', 'fe', 'sc'] as const)
+    .find((line) => appContext?.menuAccess?.collection?.[line] !== false)
+  const collectionTarget = appContext?.menuAccess?.dashboard !== false
+    ? '/'
+    : appContext?.accountHandle?.ph === true
+      ? '/account-handle'
+      : appContext?.menuAccess?.phVisits !== false
+        ? '/collection/hapus-buku/kunjungan'
+        : appContext?.menuAccess?.phMappingProgress !== false
+          ? '/collection/hapus-buku/progres-mapping'
+          : collectionLine ? `/collection/${collectionLine}` : '/no-menu'
+  const logo = resolvedTheme === 'dark' ? darkVisitinLogo : lightVisitinLogo
+  return <nav className={`workspace-rail${compact ? ' workspace-rail-compact' : ''}`} aria-label="Area Visitin">
+      {!compact && <Link className="workspace-rail-brand" to={collectionTarget} aria-label="Visitin"><img src={logo} alt="" /></Link>}
+    <div className="workspace-rail-items">
+      {collectionAvailable && <Link to={collectionTarget} onClick={onNavigate} className={`workspace-rail-item${!creditActive ? ' active' : ''}`} aria-current={!creditActive ? 'page' : undefined} title="Collection">
+        <PanelsTopLeft size={19} /><span>Collection</span>
+      </Link>}
+      {creditAvailable && <Link to={creditTarget} onClick={onNavigate} className={`workspace-rail-item${creditActive ? ' active' : ''}`} aria-current={creditActive ? 'page' : undefined} title="Kredit">
+        <Landmark size={19} /><span>Kredit</span>
+      </Link>}
+    </div>
+  </nav>
 }
 
 export function AppShell() {
@@ -282,6 +350,7 @@ export function AppShell() {
   const showDemoNotice = demoIdentity.isPreview
     && !appContext?.auditLogOnly
     && !pathname.startsWith('/collection/')
+    && !pathname.startsWith('/credit')
     && pathname !== '/account-handle'
     && pathname !== '/setting_rbac'
     && pathname !== '/audit-log'
@@ -405,7 +474,8 @@ export function AppShell() {
   ]
 
   return (
-    <div className={`app-frame${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+    <div className={`app-frame${sidebarCollapsed ? ' sidebar-collapsed' : ''}${pathname.startsWith('/credit') ? ' workspace-credit' : appContext?.auditLogOnly ? ' workspace-audit-only' : ' workspace-collection'}`}>
+      {!appContext?.auditLogOnly && <WorkspaceRail />}
       <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((value) => !value)} profileName={displayName} profileRole={displayRole} onProfile={() => setProfileOpen(true)} onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} themeIsDark={resolvedTheme === 'dark'} onReload={() => window.location.reload()} onLogout={() => void logout()} loggingOut={loggingOut} />
       <div className="app-main-column">
         <header className="app-topbar">
@@ -416,9 +486,10 @@ export function AppShell() {
               </SheetTrigger>
               <SheetContent side="left" className="mobile-nav-sheet">
                 <SheetHeader className="mobile-sheet-header">
-                  <SheetTitle><Brand /></SheetTitle>
-                  <SheetDescription>Menu penagihan</SheetDescription>
+                  <SheetTitle><Brand workspace={pathname.startsWith('/credit') ? 'credit' : 'collection'} /></SheetTitle>
+                  <SheetDescription>Pilih area dan menu Visitin</SheetDescription>
                 </SheetHeader>
+                {!appContext?.auditLogOnly && <WorkspaceRail compact onNavigate={() => setMobileOpen(false)} />}
                 <SidebarNavigation
                   onNavigate={() => setMobileOpen(false)}
                   onProfile={() => { setProfileOpen(true); setMobileOpen(false) }}
@@ -440,6 +511,9 @@ export function AppShell() {
             <Button type="button" variant="ghost" size="sm" className="pwa-install-button" aria-label="Unduh PWA Visitin" title="Unduh PWA Visitin" onClick={() => void installVisitin()}>
               <Download size={15} /><span className="pwa-install-label">Unduh PWA</span>
             </Button>
+            {pathname.startsWith('/credit') && appContext?.creditAccess?.canInput && <Button asChild size="sm" className="credit-global-create">
+              <Link to="/credit/referrals?new=1" aria-label="Input prospek kredit"><Plus size={15} /><span>Input Prospek</span></Link>
+            </Button>}
             <Popover open={notificationOpen} onOpenChange={changeNotificationOpen}>
               <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="notification-button" aria-label={`Buka notifikasi${ptpNotifications.length ? `, ${ptpNotifications.length} janji PTP` : ''}`}><Bell size={17} />{ptpNotifications.length > 0 && <span className="notification-count">{ptpNotifications.length > 99 ? '99+' : ptpNotifications.length}</span>}</Button></PopoverTrigger>
               <PopoverContent align="end" className="notification-popover ptp-notification-popover">
@@ -471,7 +545,7 @@ export function AppShell() {
             <Badge variant="secondary" className="demo-only-badge">Simulasi</Badge>
           </div>}
           <Outlet />
-          <footer className="app-footer"><span>Visitin Collection</span><span>{appContext?.auditLogOnly ? 'Waktu Asia/Jakarta (WIB)' : 'UI MVP 1 · Penagihan'}</span></footer>
+          <footer className="app-footer"><span>Visitin {pathname.startsWith('/credit') ? 'Kredit' : 'Collection'}</span><span>{appContext?.auditLogOnly ? 'Waktu Asia/Jakarta (WIB)' : pathname.startsWith('/credit') ? 'Referal dan pipeline kredit' : 'UI MVP 1 · Penagihan'}</span></footer>
         </main>
       </div>
       <Dialog open={profileOpen} onOpenChange={setProfileOpen}>

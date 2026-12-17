@@ -95,6 +95,9 @@ if (tableExists($db, 'prospect_credit_pipeline_stages')) {
 $sql = file_get_contents(__DIR__ . '/create_tables_prospek.sql');
 $db->exec($sql);
 
+$creditWorkflowSql = file_get_contents(__DIR__ . '/create_tables_credit_workflow.sql');
+$db->exec($creditWorkflowSql);
+
 $collectionSql = file_get_contents(__DIR__ . '/create_tables_collection_ph.sql');
 $db->exec($collectionSql);
 
