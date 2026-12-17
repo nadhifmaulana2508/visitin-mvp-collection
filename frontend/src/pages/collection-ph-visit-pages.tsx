@@ -39,7 +39,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { appContext } from '@/lib/app-context'
 import { clearPhDebtorCache, formatPhCurrency, formatPhDate, isPhBalanceSettled, loadPhDebtor, phVisitBlockedReason, PhApiError, type PhDebtor } from '@/lib/collection-ph-api'
-import { createPhVisit, loadPhVisit, loadPhVisitActionCatalog, loadPhVisitHistory, loadPhVisits, phVisitPhotoUrl, PhVisitApiError, type PhVisit, type PhVisitAction, type PhVisitHistoryResponse, type PhVisitListResponse, type PhVisitPersonOption } from '@/lib/collection-ph-visit-api'
+import { createPhVisit, exportPhVisitRecapExcel, loadPhVisit, loadPhVisitActionCatalog, loadPhVisitHistory, loadPhVisits, phVisitPhotoUrl, PhVisitApiError, type PhVisit, type PhVisitAction, type PhVisitHistoryResponse, type PhVisitListResponse, type PhVisitPersonOption } from '@/lib/collection-ph-visit-api'
 import { compressPhotoToWebp, maxVisitSourcePhotoBytes } from '@/lib/visit-photo'
 
 const actionCodes = [
@@ -101,12 +101,6 @@ function formatDateTime(value: string) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '—'
   return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
-}
-
-function csvCell(value: string | number | null | undefined, protectFormula = true) {
-  const text = String(value ?? '')
-  const safeText = protectFormula && /^[\t\r\n ]*[=+@-]/.test(text) ? `'${text}` : text
-  return `"${safeText.replace(/"/g, '""')}"`
 }
 
 function todayJakarta() {
@@ -1026,53 +1020,20 @@ export function CollectionPhVisitRecapPage() {
     setPage(1)
   }
 
-  async function downloadRecapCsv() {
+  async function downloadRecapExcel() {
     setExporting(true)
     try {
-      const loadPage = (pageNumber: number) => {
-        const params = new URLSearchParams(paramsKey)
-        params.set('page', String(pageNumber))
-        params.set('per_page', '100')
-        return loadPhVisits(basePath, params)
-      }
-      const firstPage = await loadPage(1)
-      const allItems = [...firstPage.items]
-      for (let firstPageNumber = 2; firstPageNumber <= firstPage.pagination.total_pages; firstPageNumber += 4) {
-        const pageNumbers = Array.from(
-          { length: Math.min(4, firstPage.pagination.total_pages - firstPageNumber + 1) },
-          (_, index) => firstPageNumber + index,
-        )
-        const pages = await Promise.all(pageNumbers.map(loadPage))
-        allItems.push(...pages.flatMap((result) => result.items))
-      }
-
-      const headings = ['Waktu', 'No. rekening', 'Nama debitur', 'Kode kantor', 'Kantor', 'Hasil kunjungan', 'Jenis tindakan', 'Lokasi', 'Orang ditemui', 'Keterangan', 'Nominal janji', 'Tanggal janji', 'Amount Call', 'Tanggal terakhir bayar', 'Saldo PH', 'Petugas']
-      const rows = allItems.map((visit) => [
-        csvCell(visit.createdAt, false),
-        csvCell(visit.account, false),
-        csvCell(visit.debtorName),
-        csvCell(visit.branchCode, false),
-        csvCell(visit.branchName),
-        csvCell(visit.actionCode, false),
-        csvCell(visit.actionType),
-        csvCell(visit.location),
-        csvCell(visit.personMet),
-        csvCell(visit.note),
-        csvCell(visit.promiseAmount, false),
-        csvCell(visit.promiseDate, false),
-        csvCell(visit.amountCall, false),
-        csvCell(visit.lastPaymentDate, false),
-        csvCell(visit.phBalance, false),
-        csvCell(visit.author),
-      ].join(','))
-      const csv = ['\uFEFF' + headings.map((heading) => csvCell(heading, false)).join(','), ...rows].join('\r\n')
-      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+      const params = new URLSearchParams(paramsKey)
+      params.set('page', '1')
+      params.set('per_page', '100')
+      const blob = await exportPhVisitRecapExcel(basePath, params)
+      const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `rekap-kunjungan-ph-${closingDate}-${actualDate}.csv`
+      link.download = `rekap-kunjungan-ph-${closingDate}-${actualDate}.xlsx`
       link.click()
       window.setTimeout(() => URL.revokeObjectURL(url), 0)
-      toast.success(`Rekap ${countFormatter.format(allItems.length)} kunjungan berhasil diunduh.`)
+      toast.success(`Rekap ${countFormatter.format(summary.visit_count)} kunjungan berhasil diunduh.`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Ekspor rekap kunjungan PH gagal dibuat.')
     } finally {
@@ -1087,14 +1048,14 @@ export function CollectionPhVisitRecapPage() {
   const { items, summary, employees, offices, korwils, regions, scope, pagination, amount_call: amountCall } = data
 
   return <div className="page-stack ph-visit-recap-page">
-    <div className="ph-visit-recap-summary"><SummaryMetric label="Kunjungan" value={countFormatter.format(summary.visit_count)} icon={<MapPin size={15} />} /><SummaryMetric label="Debitur dikunjungi" value={countFormatter.format(summary.debtor_count)} icon={<UserRound size={15} />} /><SummaryMetric label="Petugas" value={countFormatter.format(summary.employee_count)} icon={<UserRound size={15} />} /><SummaryMetric label={`Janji bayar · ${new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(new Date(`${actualDate}T00:00:00`))}`} value={formatPhCurrency(summary.total_promise_amount)} icon={<CalendarClock size={15} />} /><SummaryMetric label="Amount Call" value={amountCall.available ? formatPhCurrency(summary.total_amount_call) : '—'} icon={<Wallet size={15} />} /></div>
+    <div className="ph-visit-recap-summary"><SummaryMetric label="Kunjungan / debitur dikunjungi" value={`${countFormatter.format(summary.visit_count)} / ${countFormatter.format(summary.debtor_count)}`} icon={<MapPin size={15} />} /><SummaryMetric label="Petugas" value={countFormatter.format(summary.employee_count)} icon={<UserRound size={15} />} /><SummaryMetric label={`Janji bayar · ${new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(new Date(`${actualDate}T00:00:00`))}`} value={formatPhCurrency(summary.total_promise_amount)} icon={<CalendarClock size={15} />} /><SummaryMetric label="Amount Call" value={amountCall.available ? formatPhCurrency(summary.total_amount_call) : '—'} icon={<Wallet size={15} />} /></div>
     <Card className="panel-card ph-visit-recap-card">
       <CardContent className="ph-visit-recap-content" aria-busy={state === 'loading'}>
         <div className="ph-visit-recap-toolbar">
           <Badge variant="outline" className="ph-recap-scope">{scope.label}</Badge>
           <div className="collection-toolbar-actions">
             <CollectionSearchPopover value={search} onChange={updateSearch} label="Cari kunjungan PH" placeholder="Cari debitur, rekening, hasil…" />
-            <Button type="button" variant="outline" size="icon" className="collection-toolbar-icon" aria-label="Unduh rekap kunjungan PH sebagai CSV" title="Unduh rekap CSV" onClick={() => void downloadRecapCsv()} disabled={exporting || state !== 'ready'}>
+            <Button type="button" variant="outline" size="icon" className="collection-toolbar-icon" aria-label="Unduh rekap kunjungan PH sebagai Excel" title="Unduh rekap Excel (.xlsx)" onClick={() => void downloadRecapExcel()} disabled={exporting || state !== 'ready'}>
               <Download size={15} />
             </Button>
             <CollectionReportToggle view="recap" />
@@ -1128,13 +1089,13 @@ export function CollectionPhVisitRecapPage() {
         </div>
         {!amountCall.available && amountCall.message && <div className="ph-amount-call-notice" role="status">{amountCall.message}</div>}
         {items.length ? <>
-          <div className="ph-visit-table-wrap"><table className="ph-visit-table ph-visit-recap-data-table"><thead><tr><th>Waktu</th><th>Debitur / rekening</th><th>Hasil kunjungan</th><th>Lokasi</th><th>Keterangan</th><th>Nominal janji</th><th>Amount Call</th><th>Saldo PH</th><th>Petugas</th></tr></thead><tbody>{items.map((visit) => {
+          <div className="ph-visit-table-wrap"><table className="ph-visit-table"><thead><tr><th>Waktu</th><th>Debitur / rekening</th><th>Hasil kunjungan</th><th>Lokasi</th><th>Nominal janji</th><th>Amount Call</th><th>Saldo PH</th><th>Petugas</th></tr></thead><tbody>{items.map((visit) => {
             const address = [visit.address, visit.village, visit.district, visit.regency].filter((value) => value?.trim()).join(', ')
-            return <tr key={visit.id}><td><Link to={visitPath(visit)} className="ph-visit-time-link" aria-label={`Buka riwayat kunjungan ${visit.debtorName}`}>{formatDateTime(visit.createdAt)}</Link></td><td><Link to={accountPath(visit.account)} className="ph-visit-debtor-link"><strong>{visit.debtorName}</strong><small>{visit.account} · {visit.branchCode || '—'}{visit.branchName ? ` ${visit.branchName}` : ''}</small><small className="ph-visit-secondary">{address || 'Alamat belum tersedia'}</small></Link></td><td><Badge variant="secondary">{visit.actionCode}</Badge><small className="ph-visit-secondary">{visit.actionType}</small></td><td>{visit.location}<small className="ph-visit-secondary">Ditemui: {visit.personMet}</small></td><td className="ph-visit-note-cell">{visit.note || '—'}</td><td>{visit.promiseAmount ? formatPhCurrency(visit.promiseAmount) : '—'}{visit.promiseDate && <small className="ph-visit-secondary">Janji: {formatPhDate(visit.promiseDate)}</small>}</td><td>{formatPhCurrency(visit.amountCall)}<small className="ph-visit-secondary">Terakhir: {formatPhDate(visit.lastPaymentDate)}</small></td><td><strong>{formatPhCurrency(visit.phBalance)}</strong></td><td>{visit.author}</td></tr>
+            return <tr key={visit.id}><td><Link to={visitPath(visit)} className="ph-visit-time-link" aria-label={`Buka riwayat kunjungan ${visit.debtorName}`}>{formatDateTime(visit.createdAt)}</Link></td><td><Link to={accountPath(visit.account)} className="ph-visit-debtor-link"><strong>{visit.debtorName}</strong><small>{visit.account} · {visit.branchCode || '—'}{visit.branchName ? ` ${visit.branchName}` : ''}</small><small className="ph-visit-secondary">{address || 'Alamat belum tersedia'}</small></Link></td><td><Badge variant="secondary">{visit.actionCode}</Badge><small className="ph-visit-secondary">{visit.actionType}</small></td><td>{visit.location}<small className="ph-visit-secondary">Ditemui: {visit.personMet}</small></td><td>{visit.promiseAmount ? formatPhCurrency(visit.promiseAmount) : '—'}{visit.promiseDate && <small className="ph-visit-secondary">Janji: {formatPhDate(visit.promiseDate)}</small>}</td><td>{formatPhCurrency(visit.amountCall)}<small className="ph-visit-secondary">Terakhir: {formatPhDate(visit.lastPaymentDate)}</small></td><td><strong>{formatPhCurrency(visit.phBalance)}</strong></td><td>{visit.author}</td></tr>
           })}</tbody></table></div>
           <div className="ph-visit-mobile-list">{items.map((visit) => {
             const address = [visit.address, visit.village, visit.district, visit.regency].filter((value) => value?.trim()).join(', ')
-            return <Link to={visitPath(visit)} className="ph-visit-mobile-card" key={visit.id}><div><strong>{visit.debtorName}</strong><span>{visit.account} · Kantor {visit.branchCode || '—'}</span></div><Badge variant="secondary">{visit.actionCode}</Badge><small>{visit.author} · {visit.actionType} · {visit.location} · {formatDateTime(visit.createdAt)}</small><span className="ph-visit-mobile-note">{address || 'Alamat belum tersedia'}</span><span className="ph-visit-mobile-note">Keterangan: {visit.note || '—'}</span><div className="ph-visit-mobile-values"><span>Janji bayar<strong>{formatPhCurrency(visit.promiseAmount)}</strong><small>Janji: {formatPhDate(visit.promiseDate)}</small></span><span>Amount Call<strong>{formatPhCurrency(visit.amountCall)}</strong><small>Terakhir: {formatPhDate(visit.lastPaymentDate)}</small></span><span>Saldo PH<strong>{formatPhCurrency(visit.phBalance)}</strong></span></div></Link>
+            return <Link to={visitPath(visit)} className="ph-visit-mobile-card" key={visit.id}><div><strong>{visit.debtorName}</strong><span>{visit.account} · Kantor {visit.branchCode || '—'}</span></div><Badge variant="secondary">{visit.actionCode}</Badge><small>{visit.author} · {visit.actionType} · {visit.location} · {formatDateTime(visit.createdAt)}</small><span className="ph-visit-mobile-note">{address || 'Alamat belum tersedia'}</span><div className="ph-visit-mobile-values"><span>Janji bayar<strong>{formatPhCurrency(visit.promiseAmount)}</strong><small>Janji: {formatPhDate(visit.promiseDate)}</small></span><span>Amount Call<strong>{formatPhCurrency(visit.amountCall)}</strong><small>Terakhir: {formatPhDate(visit.lastPaymentDate)}</small></span><span>Saldo PH<strong>{formatPhCurrency(visit.phBalance)}</strong></span></div></Link>
           })}</div>
           <VisitPagination page={pagination.page} totalPages={pagination.total_pages} onPageChange={setPage} />
         </> : <div className="ph-visit-empty"><Search size={19} /><strong>{pagination.total_rows ? 'Tidak ada kunjungan yang cocok' : 'Belum ada catatan kunjungan PH'}</strong><p>{pagination.total_rows ? 'Ubah pencarian atau pilihan filter.' : 'Kunjungan yang disimpan pada rekening PH akan tampil di sini.'}</p>{!pagination.total_rows && <Button asChild variant="outline"><Link to="/collection/hapus-buku"><Plus size={15} /> Pilih rekening PH</Link></Button>}</div>}

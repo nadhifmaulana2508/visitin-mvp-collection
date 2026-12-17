@@ -142,6 +142,36 @@ export async function loadPhVisits(
   }
 }
 
+export async function exportPhVisitRecapExcel(
+  basePath: string,
+  params: URLSearchParams,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  params.set('action', 'collection_ph_visit_list')
+  params.set('export_xlsx', '1')
+  try {
+    const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+      signal,
+    })
+    if (!response.ok) {
+      let message = 'Ekspor rekap kunjungan PH gagal dibuat.'
+      try {
+        const payload = await response.json() as ApiEnvelope<unknown>
+        message = payload.message || message
+      } catch { /* Respons error bukan JSON. */ }
+      throw new PhVisitApiError(message, response.status)
+    }
+    return await response.blob()
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    if (error instanceof PhVisitApiError) throw error
+    throw new PhVisitApiError('Ekspor rekap kunjungan PH gagal dibuat. Periksa koneksi lalu coba lagi.')
+  }
+}
+
 export async function loadPhVisitHistory(
   basePath: string,
   account: string,

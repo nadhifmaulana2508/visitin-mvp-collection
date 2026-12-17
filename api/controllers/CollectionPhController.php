@@ -34,7 +34,6 @@ class CollectionPhController
         if (!in_array($perPage, [25, 50, 100], true)) {
             sendResponse(422, 'Jumlah baris harus 25, 50, atau 100.', null);
         }
-
         $amountOfficeCodes = array_column($officeFilters['offices'], 'kode_kantor');
         if ($officeFilters['selected_office'] !== '') {
             $amountOfficeCodes = [$officeFilters['selected_office']];
@@ -555,6 +554,27 @@ class CollectionPhController
         foreach ($columns as $index => $column) {
             $value = htmlspecialchars((string) ($values[$index] ?? ''), ENT_XML1 | ENT_QUOTES, 'UTF-8');
             $xml .= '<c r="' . $column . $rowNumber . '" s="1" t="inlineStr"><is><t xml:space="preserve">' . $value . '</t></is></c>';
+        }
+        return $xml . '</row>';
+    }
+
+    private function visitRecapXlsxRow(int $rowNumber, array $values, bool $header = false): string
+    {
+        $columns = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P'];
+        $xml = '<row r="' . $rowNumber . '">';
+        foreach ($columns as $index => $column) {
+            $cell = $values[$index] ?? '';
+            $numeric = is_array($cell) && ($cell['numeric'] ?? false) === true;
+            $value = is_array($cell) ? ($cell['value'] ?? '') : $cell;
+            $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', (string) ($value ?? '')) ?? '';
+            if ($numeric && $text !== '' && preg_match('/^-?\d+(?:\.\d+)?$/D', $text)) {
+                $xml .= '<c r="' . $column . $rowNumber . '" s="2"><v>' . $text . '</v></c>';
+                continue;
+            }
+            $style = $header ? '3' : '1';
+            $escaped = htmlspecialchars($text, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $xml .= '<c r="' . $column . $rowNumber . '" s="' . $style . '" t="inlineStr"><is><t xml:space="preserve">'
+                . $escaped . '</t></is></c>';
         }
         return $xml . '</row>';
     }
@@ -1958,6 +1978,11 @@ class CollectionPhController
         if (!in_array($perPage, [25, 50, 100], true)) {
             sendResponse(422, 'Jumlah baris harus 25, 50, atau 100.', null);
         }
+        $exportXlsxInput = $this->queryString($query, 'export_xlsx', 1);
+        if (!in_array($exportXlsxInput, ['', '0', '1'], true)) {
+            sendResponse(422, 'Parameter ekspor Excel tidak valid.', null);
+        }
+        $exportXlsx = $exportXlsxInput === '1';
 
         $amountOfficeCodes = array_column($officeFilters['offices'], 'kode_kantor');
         if ($selectedOffice !== '') {
@@ -2133,7 +2158,7 @@ class CollectionPhController
             }
 
             $employees = [];
-            if (!$lightweight) {
+            if (!$lightweight && !$exportXlsx) {
                 $employeeSql = $this->db->prepare(
                     'SELECT v.created_by_employee_id AS id, MAX(v.created_by_name) AS name
                      FROM collection_ph_visits v
@@ -2153,7 +2178,7 @@ class CollectionPhController
                         ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END AS saldo_ph'
                 : 'NULL AS amount_call, NULL AS last_payment_date, NULL AS saldo_ph';
 
-            $rows = $this->db->prepare(
+            $rowsSql =
                 'SELECT v.id, v.ph_account_id, p.nomor_rekening, p.nama_nasabah, p.kode_kantor,
                         p.nama_kantor, p.alamat, p.desa, p.kecamatan, p.kabupaten_kota,
                         v.created_by_employee_id, v.created_by_name, v.kode_tindakan, v.jenis_tindakan,
@@ -2161,15 +2186,96 @@ class CollectionPhController
                         v.keterangan, v.latitude, v.longitude, v.created_at, ' . $amountCallSelect . ',
                         (v.foto_data IS NOT NULL) AS has_photo
                  ' . $joinedFrom . $where . '
-                 ORDER BY v.created_at DESC, v.id DESC
-                 LIMIT :limit OFFSET :offset'
-            );
+                 ORDER BY v.created_at DESC, v.id DESC';
+            if (!$exportXlsx) {
+                $rowsSql .= ' LIMIT :limit OFFSET :offset';
+            }
+            $rows = $this->db->prepare($rowsSql);
             foreach ($countBindings as $name => $value) {
                 $rows->bindValue($name, $value, PDO::PARAM_STR);
             }
-            $rows->bindValue(':limit', $perPage, PDO::PARAM_INT);
-            $rows->bindValue(':offset', $offset, PDO::PARAM_INT);
+            if (!$exportXlsx) {
+                $rows->bindValue(':limit', $perPage, PDO::PARAM_INT);
+                $rows->bindValue(':offset', $offset, PDO::PARAM_INT);
+            }
             $rows->execute();
+
+            if ($exportXlsx) {
+                $headings = [
+                    'Waktu', 'No. rekening', 'Nama debitur', 'Kode kantor', 'Kantor',
+                    'Hasil kunjungan', 'Jenis tindakan', 'Lokasi', 'Orang ditemui', 'Keterangan',
+                    'Nominal janji', 'Tanggal janji', 'Amount Call', 'Tanggal terakhir bayar',
+                    'Saldo PH', 'Petugas',
+                ];
+                $rowNumber = 1;
+                $worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                    . '<sheetViews><sheetView showGridLines="0" workbookViewId="0">'
+                    . '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+                    . '<cols>'
+                    . '<col min="1" max="1" width="22" customWidth="1"/><col min="2" max="2" width="20" customWidth="1"/>'
+                    . '<col min="3" max="3" width="30" customWidth="1"/><col min="4" max="4" width="14" customWidth="1"/>'
+                    . '<col min="5" max="5" width="26" customWidth="1"/><col min="6" max="6" width="20" customWidth="1"/>'
+                    . '<col min="7" max="7" width="30" customWidth="1"/><col min="8" max="8" width="20" customWidth="1"/>'
+                    . '<col min="9" max="9" width="20" customWidth="1"/><col min="10" max="10" width="52" customWidth="1"/>'
+                    . '<col min="11" max="11" width="20" customWidth="1"/><col min="12" max="12" width="18" customWidth="1"/>'
+                    . '<col min="13" max="13" width="20" customWidth="1"/><col min="14" max="14" width="22" customWidth="1"/>'
+                    . '<col min="15" max="15" width="20" customWidth="1"/><col min="16" max="16" width="30" customWidth="1"/>'
+                    . '</cols><sheetData>' . $this->visitRecapXlsxRow($rowNumber, $headings, true);
+                while ($row = $rows->fetch(PDO::FETCH_ASSOC)) {
+                    $visit = $this->mapVisit($row);
+                    $rowNumber++;
+                    $worksheet .= $this->visitRecapXlsxRow($rowNumber, [
+                        $visit['createdAt'], $visit['account'], $visit['debtorName'], $visit['branchCode'],
+                        $visit['branchName'], $visit['actionCode'], $visit['actionType'], $visit['location'],
+                        $visit['personMet'], $visit['note'],
+                        ['value' => $visit['promiseAmount'], 'numeric' => true], $visit['promiseDate'],
+                        ['value' => $visit['amountCall'], 'numeric' => true], $visit['lastPaymentDate'],
+                        ['value' => $visit['phBalance'], 'numeric' => true], $visit['author'],
+                    ]);
+                }
+                $worksheet .= '</sheetData><autoFilter ref="A1:P' . $rowNumber . '"/></worksheet>';
+                $xlsx = $this->buildMappingXlsx([
+                    '[Content_Types].xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                        . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                        . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                        . '<Default Extension="xml" ContentType="application/xml"/>'
+                        . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                        . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                        . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+                        . '</Types>',
+                    '_rels/.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                        . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                        . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+                        . '</Relationships>',
+                    'xl/workbook.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                        . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                        . '<sheets><sheet name="Rekap Kunjungan PH" sheetId="1" r:id="rId1"/></sheets></workbook>',
+                    'xl/_rels/workbook.xml.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                        . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                        . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+                        . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+                        . '</Relationships>',
+                    'xl/styles.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                        . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                        . '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+                        . '<fills count="1"><fill><patternFill patternType="none"/></fill></fills>'
+                        . '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+                        . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+                        . '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+                        . '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+                        . '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+                        . '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'
+                        . '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+                    'xl/worksheets/sheet1.xml' => $worksheet,
+                ]);
+                header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                header('Content-Disposition: attachment; filename="rekap-kunjungan-ph-' . $closingDate . '-' . $actualDate . '.xlsx"');
+                header('Cache-Control: private, no-store, no-cache, must-revalidate');
+                header('X-Content-Type-Options: nosniff');
+                echo $xlsx;
+                exit;
+            }
 
             sendResponse(200, 'Rekap kunjungan PH berhasil dimuat.', [
                 'items' => array_map([$this, 'mapVisit'], $rows->fetchAll(PDO::FETCH_ASSOC)),
