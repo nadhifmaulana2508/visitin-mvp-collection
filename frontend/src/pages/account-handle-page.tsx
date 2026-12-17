@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
-import { BriefcaseBusiness, ChevronLeft, ChevronRight, FileText, Plus, Search, ShieldAlert } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { BriefcaseBusiness, FileText, Plus, Search, ShieldAlert } from 'lucide-react'
+import type { ColumnDef } from '@tanstack/react-table'
 import { Link } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { DataTable } from '@/components/data-table'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { appContext } from '@/lib/app-context'
 import { formatPhCurrency, formatPhDate, isPhBalanceSettled, phVisitBlockedReason, type PhDebtor, type PhListResponse } from '@/lib/collection-ph-api'
 
@@ -130,6 +131,36 @@ export function AccountHandlePage() {
   }, [actualDate, basePath, closingDate, page, reload, search])
 
   const pagination = data?.pagination
+  const columns = useMemo<ColumnDef<PhDebtor, any>[]>(() => [
+    {
+      id: 'debtor',
+      header: 'Debitur / rekening',
+      cell: ({ row }) => {
+        const item = row.original
+        return <>
+          <strong className="block truncate font-medium text-foreground">{item.nama_nasabah || 'Nama tidak tersedia'}</strong>
+          <span className="block truncate text-xs text-muted-foreground">{item.nomor_rekening}</span>
+          <div className="mt-1 flex flex-wrap gap-x-3 text-xs">
+            <Link className="text-primary hover:underline" to={accountDetailPath(item.nomor_rekening, closingDate, actualDate)}>Detail</Link>
+            <AccountVisitAction debtor={item} closingDate={closingDate} actualDate={actualDate} />
+          </div>
+        </>
+      },
+    },
+    {
+      id: 'address',
+      header: 'Alamat',
+      cell: ({ row }) => {
+        const item = row.original
+        const address = [item.alamat, item.desa, item.kecamatan, item.kabupaten_kota].filter(Boolean).join(', ')
+        return <span className="line-clamp-2 text-xs text-muted-foreground" title={address}>{address || 'Alamat belum tersedia'}</span>
+      },
+    },
+    { id: 'balance', header: () => <div className="text-right">Saldo PH</div>, cell: ({ row }) => <div className="text-right font-medium">{formatPhCurrency(row.original.saldo_ph)}</div> },
+    { id: 'collection', header: () => <div className="text-right">Amount collect</div>, cell: ({ row }) => <div className="text-right">{formatPhCurrency(row.original.amount_call ?? null)}<span className="block text-xs text-muted-foreground">{formatPhDate(row.original.last_payment?.transaction_date ?? null)}</span></div> },
+    { id: 'payment', header: 'Status bayar', cell: ({ row }) => <Badge variant="outline" className={row.original.payment_status === 'paid' ? 'status-promise' : row.original.payment_status === 'unpaid' ? 'status-followup' : ''}>{row.original.payment_status === 'paid' ? 'Sudah bayar' : row.original.payment_status === 'unpaid' ? 'Belum bayar' : 'Belum tersedia'}</Badge> },
+    { id: 'visit', header: 'Status kunjungan', cell: ({ row }) => <><span className="block">{row.original.last_visit_status === 'contacted' ? 'Contacted' : row.original.last_visit_status === 'non_contacted' ? 'Non-contacted' : 'Belum ada'}</span><span className="text-xs text-muted-foreground">{row.original.last_visit_code || '—'}{row.original.last_visit_at ? ` · ${formatPhDate(row.original.last_visit_at.slice(0, 10))}` : ''}</span></> },
+  ], [actualDate, closingDate])
 
   return (
     <div className="page-stack account-handle-page min-w-0">
@@ -177,33 +208,20 @@ export function AccountHandlePage() {
           </div>}
 
           {state === 'ready' && data && data.items.length > 0 && <>
-            <div className="account-handle-table" role="region" aria-label="Daftar rekening Hapus Buku" tabIndex={0}>
-              <Table>
-                <TableHeader><TableRow>
-                  <TableHead>Debitur / rekening</TableHead>
-                  <TableHead>Alamat</TableHead>
-                  <TableHead className="text-right">Saldo PH</TableHead>
-                  <TableHead className="text-right">Amount collect</TableHead>
-                  <TableHead>Status bayar</TableHead>
-                  <TableHead>Status kunjungan</TableHead>
-                </TableRow></TableHeader>
-                <TableBody>{data.items.map((item) => <TableRow key={`${item.kode_kantor}-${item.nomor_rekening}`}>
-                  <TableCell>
-                    <strong className="block truncate font-medium text-foreground">{item.nama_nasabah || 'Nama tidak tersedia'}</strong>
-                    <span className="block truncate text-xs text-muted-foreground">{item.nomor_rekening}</span>
-                    <div className="mt-1 flex flex-wrap gap-x-3 text-xs">
-                      <Link className="text-primary hover:underline" to={accountDetailPath(item.nomor_rekening, closingDate, actualDate)}>Detail</Link>
-                      <AccountVisitAction debtor={item} closingDate={closingDate} actualDate={actualDate} />
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground"><span className="line-clamp-2" title={[item.alamat, item.desa, item.kecamatan, item.kabupaten_kota].filter(Boolean).join(', ')}>{[item.alamat, item.desa, item.kecamatan, item.kabupaten_kota].filter(Boolean).join(', ') || 'Alamat belum tersedia'}</span></TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-medium">{formatPhCurrency(item.saldo_ph)}</TableCell>
-                  <TableCell className="whitespace-nowrap text-right">{formatPhCurrency(item.amount_call ?? null)}<span className="block text-xs text-muted-foreground">{formatPhDate(item.last_payment?.transaction_date ?? null)}</span></TableCell>
-                  <TableCell><Badge variant="outline" className={item.payment_status === 'paid' ? 'status-promise' : item.payment_status === 'unpaid' ? 'status-followup' : ''}>{item.payment_status === 'paid' ? 'Sudah bayar' : item.payment_status === 'unpaid' ? 'Belum bayar' : 'Belum tersedia'}</Badge></TableCell>
-                  <TableCell><span className="block">{item.last_visit_status === 'contacted' ? 'Contacted' : item.last_visit_status === 'non_contacted' ? 'Non-contacted' : 'Belum ada'}</span><span className="text-xs text-muted-foreground">{item.last_visit_code || '—'}{item.last_visit_at ? ` · ${formatPhDate(item.last_visit_at.slice(0, 10))}` : ''}</span></TableCell>
-                </TableRow>)}</TableBody>
-              </Table>
-            </div>
+            <DataTable
+              columns={columns}
+              data={data.items}
+              ariaLabel="Daftar rekening Hapus Buku"
+              className="account-handle-table"
+              paginationClassName="account-handle-pagination"
+              pagination={pagination ? {
+                pageIndex: pagination.page - 1,
+                pageSize: 25,
+                pageCount: pagination.total_pages,
+                totalRows: pagination.total_rows,
+                onPageChange: (pageIndex) => setPage(pageIndex + 1),
+              } : undefined}
+            />
             <div className="account-handle-mobile-results">{data.items.map((item) => <article key={`${item.kode_kantor}-${item.nomor_rekening}`} className="account-handle-mobile-card">
               <div className="account-handle-mobile-heading">
                 <Link to={accountDetailPath(item.nomor_rekening, closingDate, actualDate)}>
@@ -238,13 +256,6 @@ export function AccountHandlePage() {
             {state !== 'forbidden' && state !== 'unavailable' && <Button size="sm" variant="outline" onClick={() => setReload((value) => value + 1)}>Coba lagi</Button>}
           </div>}
 
-          {state === 'ready' && pagination && pagination.total_rows > 0 && <div className="account-handle-pagination">
-            <span>Halaman {pagination.page} dari {pagination.total_pages}</span>
-            <div>
-              <Button variant="outline" size="sm" disabled={pagination.page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}><ChevronLeft size={15} />Sebelumnya</Button>
-              <Button variant="outline" size="sm" disabled={pagination.page >= pagination.total_pages} onClick={() => setPage((value) => Math.min(pagination.total_pages, value + 1))}>Berikutnya<ChevronRight size={15} /></Button>
-            </div>
-          </div>}
         </CardContent>
       </Card>
     </div>

@@ -1,0 +1,404 @@
+<?php
+
+require_once __DIR__ . '/../helpers/rbac_menu.php';
+
+/**
+ * Credit referral workflow kept separate from the legacy prospect workflow.
+ * The current SSO mapped roles determine who can assign and manage referrals.
+ */
+class CreditWorkflowController
+{
+    private PDO $db;
+
+    public function __construct()
+    {
+        $this->db = Database::getVisitin();
+    }
+
+    private function actor(): array
+    {
+        if (session_status() === PHP_SESSION_NONE) session_start();
+        $user = $_SESSION['user_data'] ?? [];
+        if (empty($user['employee_id'])) sendResponse(401, 'Sesi pegawai tidak ditemukan.', null);
+        return $user;
+    }
+
+    private function isDeveloper(array $user): bool
+    {
+        return ($user['role'] ?? '') === 'developer' || in_array('DEV', $user['permissions'] ?? [], true);
+    }
+
+    private function isCreditAo(array $user): bool
+    {
+        return ($user['role'] ?? '') === 'ao_kredit' || in_array('AO_KREDIT', $user['permissions'] ?? [], true);
+    }
+
+    private function canAssign(array $user): bool
+    {
+        return $this->hasAccess($user, 'can_assign_credit_referral');
+    }
+
+    private function accessFor(array $user): array
+    {
+        $employeeId = (string)($user['employee_id'] ?? $user['id_peg'] ?? '');
+        $access = visitinRbacMenuAccess(
+            $this->db,
+            (string)($user['job_position'] ?? ''),
+            (string)($user['unit_kerja'] ?? ''),
+            $employeeId,
+            $user
+        );
+        if (visitinRbacIsAdmin($user) && visitinRbacReadUserAccess($this->db, $employeeId) === null) {
+            $access = visitinRbacGrantAllMenuAccess($access);
+        }
+        return $access;
+    }
+
+    private function hasAccess(array $user, string $accessKey): bool
+    {
+        return !empty($this->accessFor($user)[$accessKey]);
+    }
+
+    private function canSeeBranch(array $user, string $officeCode): bool
+    {
+        if ($this->isDeveloper($user)) return true;
+        if (($user['role'] ?? '') === 'superuser') {
+            $korwil = trim((string)($user['access_korwil'] ?? ''));
+            if ($korwil !== '') {
+                return in_array($officeCode, Database::getKodeKantorCodesByKorwilName($korwil), true);
+            }
+            $actorOffice = trim((string)($user['kode_kantor'] ?? '000'));
+            return $actorOffice === '000' || $actorOffice === $officeCode;
+        }
+        return $this->isCreditAo($user)
+            ? true
+            : trim((string)($user['kode_kantor'] ?? '')) === $officeCode;
+    }
+
+    private function canSeeReferral(array $referral, array $user): bool
+    {
+        if ($this->isDeveloper($user)) return true;
+        if (($user['role'] ?? '') === 'superuser') {
+            return $this->canSeeBranch($user, (string)$referral['kode_kantor']);
+        }
+        $employeeId = (string)$user['employee_id'];
+        if ($this->isCreditAo($user)) {
+            return ($referral['assigned_to'] ?? '') === $employeeId
+                || ($referral['referrer_id'] ?? '') === $employeeId;
+        }
+        return ($referral['referrer_id'] ?? '') === $employeeId;
+    }
+
+    private function getReferral(int $id): array
+    {
+        $stmt = $this->db->prepare('SELECT r.*, k.nama_kantor, rk.nama_kantor AS referrer_branch_name FROM credit_referrals r LEFT JOIN kode_kantor k ON k.kode_kantor COLLATE utf8mb4_unicode_ci = r.kode_kantor COLLATE utf8mb4_unicode_ci LEFT JOIN kode_kantor rk ON rk.kode_kantor COLLATE utf8mb4_unicode_ci = r.referrer_office_code COLLATE utf8mb4_unicode_ci WHERE r.id = :id LIMIT 1');
+        $stmt->execute([':id' => $id]);
+        $referral = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$referral) sendResponse(404, 'Referal kredit tidak ditemukan.', null);
+        return $referral;
+    }
+
+    private function requireReferralAccess(int $id, array $user): array
+    {
+        $referral = $this->getReferral($id);
+        if (!$this->canSeeReferral($referral, $user)) sendResponse(403, 'Anda tidak memiliki akses ke referal ini.', null);
+        return $referral;
+    }
+
+    private function requireAssignedAo(array $referral, array $user, string $accessKey): void
+    {
+        $employeeId = (string)($user['employee_id'] ?? $user['id_peg'] ?? '');
+        if (!$this->hasAccess($user, $accessKey)) {
+            sendResponse(403, 'Akun ini tidak memiliki izin untuk melakukan tindakan tersebut.', null);
+        }
+        if (!$this->isDeveloper($user) && (!$this->isCreditAo($user) || ($referral['assigned_to'] ?? '') !== $employeeId)) {
+            sendResponse(403, 'Tindak lanjut hanya dapat dicatat oleh AO Kredit yang mengelola prospek.', null);
+        }
+    }
+
+    private function namesFor(array &$rows): void
+    {
+        $ids = [];
+        foreach ($rows as $row) {
+            foreach (['referrer_id', 'assigned_to', 'assigned_by'] as $field) {
+                $id = trim((string)($row[$field] ?? ''));
+                if ($id !== '') $ids[$id] = true;
+            }
+        }
+        $names = [];
+        foreach (array_keys($ids) as $id) {
+            $employee = Database::getPegawaiById($id);
+            $names[$id] = $employee['full_name'] ?? $id;
+        }
+        foreach ($rows as &$row) {
+            $row['referrer_name'] = $names[$row['referrer_id']] ?? $row['referrer_id'];
+            $row['assigned_name'] = $names[$row['assigned_to']] ?? null;
+            $row['assigned_by_name'] = $names[$row['assigned_by']] ?? null;
+        }
+        unset($row);
+    }
+
+    public function bootstrap(): void
+    {
+        $user = $this->actor();
+        $access = $this->accessFor($user);
+        sendResponse(200, 'Data referal kredit berhasil dimuat.', [
+            'permissions' => [
+                'can_view_referrals' => !empty($access['can_view_credit_referrals']),
+                'can_input' => !empty($access['can_input_credit_referral']),
+                'can_view_pipeline' => !empty($access['can_view_credit_pipeline']),
+                'can_assign' => !empty($access['can_assign_credit_referral']),
+                'can_initial_follow_up' => !empty($access['can_follow_up_credit_initial']),
+                'can_decide_rac' => !empty($access['can_decide_credit_rac']),
+                'can_pipeline_follow_up' => !empty($access['can_follow_up_credit_pipeline']),
+                'can_finalize_pipeline' => !empty($access['can_finalize_credit_pipeline']),
+                'is_credit_ao' => $this->isCreditAo($user),
+            ],
+        ]);
+    }
+
+    public function create(array $input): void
+    {
+        $user = $this->actor();
+        if (!$this->hasAccess($user, 'can_input_credit_referral')) sendResponse(403, 'Akun ini tidak memiliki izin input referal prospek.', null);
+        $name = trim((string)($input['customer_name'] ?? ''));
+        $phone = trim((string)($input['phone_number'] ?? ''));
+        $officeCode = trim((string)($input['kode_kantor'] ?? ''));
+        if ($name === '' || $phone === '' || $officeCode === '') sendResponse(400, 'Nama calon nasabah, nomor kontak, dan cabang prospek wajib diisi.', null);
+
+        $officeStmt = $this->db->prepare('SELECT kode_kantor FROM kode_kantor WHERE kode_kantor = :office LIMIT 1');
+        $officeStmt->execute([':office' => $officeCode]);
+        if (!$officeStmt->fetchColumn()) sendResponse(400, 'Cabang prospek tidak valid.', null);
+
+        $employeeId = (string)$user['employee_id'];
+        $autoAssign = $this->isCreditAo($user);
+        $assignedTo = $autoAssign ? $employeeId : null;
+        $stmt = $this->db->prepare('INSERT INTO credit_referrals
+            (customer_name, phone_number, business_summary, location_note, kode_kantor, referrer_id, referrer_office_code,
+             assigned_to, assigned_by, assigned_at)
+            VALUES (:name, :phone, :business, :location, :office, :referrer, :referrer_office, :assignee, :assigned_by, :assigned_at)');
+        $stmt->execute([
+            ':name' => $name,
+            ':phone' => $phone,
+            ':business' => trim((string)($input['business_summary'] ?? '')) ?: null,
+            ':location' => trim((string)($input['location_note'] ?? '')) ?: null,
+            ':office' => $officeCode,
+            ':referrer' => $employeeId,
+            ':referrer_office' => trim((string)($user['kode_kantor'] ?? '')) ?: null,
+            ':assignee' => $assignedTo,
+            ':assigned_by' => $autoAssign ? $employeeId : null,
+            ':assigned_at' => $autoAssign ? date('Y-m-d H:i:s') : null,
+        ]);
+
+        sendResponse(201, 'Referal prospek kredit berhasil dicatat.', [
+            'id' => (int)$this->db->lastInsertId(),
+            'assigned_to' => $assignedTo,
+        ]);
+    }
+
+    public function list(array $params): void
+    {
+        $user = $this->actor();
+        $view = ($params['view'] ?? 'referrals') === 'pipeline' ? 'pipeline' : 'referrals';
+        $viewPermission = $view === 'pipeline' ? 'can_view_credit_pipeline' : 'can_view_credit_referrals';
+        if (!$this->hasAccess($user, $viewPermission)) {
+            sendResponse(403, 'Pipeline kredit belum tersedia untuk akun ini.', null);
+        }
+
+        $sql = 'SELECT r.*, k.nama_kantor, rk.nama_kantor AS referrer_branch_name FROM credit_referrals r LEFT JOIN kode_kantor k ON k.kode_kantor COLLATE utf8mb4_unicode_ci = r.kode_kantor COLLATE utf8mb4_unicode_ci LEFT JOIN kode_kantor rk ON rk.kode_kantor COLLATE utf8mb4_unicode_ci = r.referrer_office_code COLLATE utf8mb4_unicode_ci WHERE 1=1';
+        $bind = [];
+        if ($view === 'pipeline') $sql .= " AND r.rac_result = 'LOLOS'";
+        else $sql .= " AND (r.rac_result IS NULL OR r.rac_result <> 'LOLOS')";
+
+        if ($this->isDeveloper($user)) {
+            // Developer can review all branches.
+        } elseif (($user['role'] ?? '') === 'superuser') {
+            $korwil = trim((string)($user['access_korwil'] ?? ''));
+            if ($korwil !== '') {
+                $codes = Database::getKodeKantorCodesByKorwilName($korwil);
+                if (!$codes) $sql .= ' AND 1=0';
+                else {
+                    $keys = [];
+                    foreach ($codes as $i => $code) { $key = ':korwil_' . $i; $keys[] = $key; $bind[$key] = $code; }
+                    $sql .= ' AND r.kode_kantor IN (' . implode(',', $keys) . ')';
+                }
+            } else {
+                $officeCode = trim((string)($user['kode_kantor'] ?? '000'));
+                if ($officeCode !== '000') { $sql .= ' AND r.kode_kantor = :office'; $bind[':office'] = $officeCode; }
+            }
+        } elseif ($this->isCreditAo($user)) {
+            $sql .= ' AND (r.assigned_to = :employee OR r.referrer_id = :employee_referrer)';
+            $bind[':employee'] = $user['employee_id'];
+            $bind[':employee_referrer'] = $user['employee_id'];
+        } else {
+            $sql .= ' AND r.referrer_id = :employee';
+            $bind[':employee'] = $user['employee_id'];
+        }
+
+        $search = trim((string)($params['search'] ?? ''));
+        if ($search !== '') {
+            $sql .= ' AND (r.customer_name LIKE :search OR r.phone_number LIKE :search_phone OR r.business_summary LIKE :search_business)';
+            $bind[':search'] = '%' . $search . '%';
+            $bind[':search_phone'] = '%' . $search . '%';
+            $bind[':search_business'] = '%' . $search . '%';
+        }
+        $sql .= ' ORDER BY r.updated_at DESC, r.created_at DESC LIMIT 200';
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($bind);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $this->namesFor($rows);
+        foreach ($rows as &$row) {
+            $row['workflow_status'] = $this->statusLabel($row);
+        }
+        unset($row);
+        sendResponse(200, 'Daftar referal berhasil dimuat.', ['items' => $rows]);
+    }
+
+    public function agenda(): void
+    {
+        $user = $this->actor();
+        if (!$this->isCreditAo($user) || !$this->hasAccess($user, 'can_view_credit_pipeline')) {
+            sendResponse(403, 'Agenda tindak lanjut hanya tersedia untuk AO Kredit.', null);
+        }
+        $stmt = $this->db->prepare(
+            'SELECT r.*, k.nama_kantor, rk.nama_kantor AS referrer_branch_name,
+                    f.next_follow_up_date AS agenda_date, f.next_step AS agenda_step, f.method AS agenda_method
+             FROM credit_referrals r
+             INNER JOIN credit_referral_followups f ON f.referral_id = r.id
+             LEFT JOIN kode_kantor k ON k.kode_kantor COLLATE utf8mb4_unicode_ci = r.kode_kantor COLLATE utf8mb4_unicode_ci
+             LEFT JOIN kode_kantor rk ON rk.kode_kantor COLLATE utf8mb4_unicode_ci = r.referrer_office_code COLLATE utf8mb4_unicode_ci
+             WHERE r.assigned_to = :employee AND f.next_follow_up_date IS NOT NULL
+               AND r.final_outcome IS NULL AND (r.rac_result IS NULL OR r.rac_result <> :rac_failed)
+               AND NOT EXISTS (
+                   SELECT 1 FROM credit_referral_followups newer
+                   WHERE newer.referral_id = f.referral_id AND newer.id > f.id
+               )
+             ORDER BY f.next_follow_up_date ASC, r.customer_name ASC LIMIT 200'
+        );
+        $stmt->execute([':employee' => (string)$user['employee_id'], ':rac_failed' => 'TIDAK_LOLOS']);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $this->namesFor($rows);
+        foreach ($rows as &$row) $row['workflow_status'] = $this->statusLabel($row);
+        unset($row);
+        sendResponse(200, 'Agenda AO berhasil dimuat.', ['items' => $rows]);
+    }
+
+    private function statusLabel(array $referral): string
+    {
+        if (($referral['final_outcome'] ?? '') === 'KREDIT_TERJADI') return 'KREDIT_TERJADI';
+        if (($referral['final_outcome'] ?? '') === 'TIDAK_MENJADI_KREDIT') return 'TIDAK_MENJADI_KREDIT';
+        if (($referral['rac_result'] ?? '') === 'TIDAK_LOLOS') return 'RAC_TIDAK_LOLOS';
+        if (($referral['rac_result'] ?? '') === 'LOLOS') return 'PIPELINE';
+        return empty($referral['assigned_to']) ? 'MENUNGGU_PENUGASAN' : 'FOLLOW_UP_AWAL';
+    }
+
+    public function detail(array $params): void
+    {
+        $user = $this->actor();
+        $id = max(0, (int)($params['id'] ?? 0));
+        if ($id < 1) sendResponse(400, 'ID referal tidak valid.', null);
+        $referral = $this->getReferral($id);
+        $viewPermission = ($referral['rac_result'] ?? '') === 'LOLOS' ? 'can_view_credit_pipeline' : 'can_view_credit_referrals';
+        if (!$this->hasAccess($user, $viewPermission)) sendResponse(403, 'Akun ini tidak memiliki izin melihat prospek pada tahap tersebut.', null);
+        if (!$this->canSeeReferral($referral, $user)) sendResponse(403, 'Anda tidak memiliki akses ke referal ini.', null);
+        $followups = $this->db->prepare('SELECT * FROM credit_referral_followups WHERE referral_id = :id ORDER BY follow_up_date DESC, id DESC');
+        $followups->execute([':id' => $id]);
+        $referral['follow_ups'] = $followups->fetchAll(PDO::FETCH_ASSOC);
+        $rows = [$referral];
+        $this->namesFor($rows);
+        $referral = $rows[0];
+        $referral['workflow_status'] = $this->statusLabel($referral);
+        sendResponse(200, 'Detail referal berhasil dimuat.', $referral);
+    }
+
+    public function assign(array $input): void
+    {
+        $user = $this->actor();
+        if (!$this->canAssign($user)) sendResponse(403, 'Penugasan AO hanya dapat dilakukan pejabat cabang yang berwenang.', null);
+        $id = (int)($input['referral_id'] ?? 0);
+        $assignedTo = trim((string)($input['assigned_to'] ?? ''));
+        if ($id < 1 || $assignedTo === '') sendResponse(400, 'Referal dan AO tujuan wajib dipilih.', null);
+        $referral = $this->requireReferralAccess($id, $user);
+        if (!$this->canSeeBranch($user, (string)$referral['kode_kantor'])) sendResponse(403, 'Referal berada di luar cakupan cabang Anda.', null);
+        if (!empty($referral['rac_result']) || !empty($referral['final_outcome'])) sendResponse(400, 'Penugasan tidak dapat diubah setelah RAC diputuskan.', null);
+
+        $candidates = Database::getPegawaiAo((string)$referral['kode_kantor'], 'AO Kredit', 'kredit');
+        $candidateIds = array_column($candidates, 'employee_id');
+        if (!in_array($assignedTo, $candidateIds, true)) sendResponse(400, 'AO tujuan harus AO Kredit aktif di cabang prospek.', null);
+        $stmt = $this->db->prepare('UPDATE credit_referrals SET assigned_to = :to, assigned_by = :by, assigned_at = NOW(), updated_at = NOW() WHERE id = :id');
+        $stmt->execute([':to' => $assignedTo, ':by' => $user['employee_id'], ':id' => $id]);
+        sendResponse(200, 'Prospek berhasil diteruskan ke AO Kredit.', null);
+    }
+
+    public function followUp(array $input): void
+    {
+        $user = $this->actor();
+        $id = (int)($input['referral_id'] ?? 0);
+        $referral = $this->requireReferralAccess($id, $user);
+        $phase = ($referral['rac_result'] ?? '') === 'LOLOS' ? 'PIPELINE' : 'SEBELUM_RAC';
+        $followUpPermission = $phase === 'PIPELINE' ? 'can_follow_up_credit_pipeline' : 'can_follow_up_credit_initial';
+        $this->requireAssignedAo($referral, $user, $followUpPermission);
+        if (($referral['rac_result'] ?? '') === 'TIDAK_LOLOS' || !empty($referral['final_outcome'])) sendResponse(400, 'Referal ini sudah selesai dan tidak menerima follow-up baru.', null);
+        $method = strtoupper(trim((string)($input['method'] ?? '')));
+        $allowedMethods = ['TELEPON', 'WHATSAPP', 'KUNJUNGAN', 'LAINNYA'];
+        $result = trim((string)($input['result'] ?? ''));
+        if (!in_array($method, $allowedMethods, true) || $result === '') sendResponse(400, 'Metode dan hasil follow-up wajib diisi.', null);
+        $stmt = $this->db->prepare('INSERT INTO credit_referral_followups
+            (referral_id, follow_up_date, method, phase, result, next_step, next_follow_up_date, created_by)
+            VALUES (:id, :date, :method, :phase, :result, :step, :next_date, :by)');
+        $stmt->execute([
+            ':id' => $id,
+            ':date' => $input['follow_up_date'] ?? date('Y-m-d'),
+            ':method' => $method,
+            ':phase' => $phase,
+            ':result' => $result,
+            ':step' => trim((string)($input['next_step'] ?? '')) ?: null,
+            ':next_date' => trim((string)($input['next_follow_up_date'] ?? '')) ?: null,
+            ':by' => $user['employee_id'],
+        ]);
+        sendResponse(201, 'Follow-up berhasil disimpan.', ['id' => (int)$this->db->lastInsertId()]);
+    }
+
+    public function saveRac(array $input): void
+    {
+        $user = $this->actor();
+        $id = (int)($input['referral_id'] ?? 0);
+        $referral = $this->requireReferralAccess($id, $user);
+        $this->requireAssignedAo($referral, $user, 'can_decide_credit_rac');
+        if (empty($referral['assigned_to'])) sendResponse(400, 'Prospek harus diteruskan ke AO terlebih dahulu.', null);
+        if (!empty($referral['final_outcome'])) sendResponse(400, 'Penilaian RAC tidak dapat diubah setelah hasil akhir dicatat.', null);
+        $result = strtoupper(trim((string)($input['rac_result'] ?? '')));
+        $note = trim((string)($input['rac_note'] ?? ''));
+        if (!in_array($result, ['LOLOS', 'TIDAK_LOLOS'], true)) sendResponse(400, 'Pilih hasil RAC.', null);
+        if ($result === 'TIDAK_LOLOS' && $note === '') sendResponse(400, 'Catatan alasan tidak lolos RAC wajib diisi.', null);
+        if (!empty($referral['rac_result'])) sendResponse(409, 'Hasil RAC sudah dicatat.', null);
+        $followUpCount = $this->db->prepare("SELECT COUNT(*) FROM credit_referral_followups WHERE referral_id = :id AND phase = 'SEBELUM_RAC'");
+        $followUpCount->execute([':id' => $id]);
+        if ((int)$followUpCount->fetchColumn() < 1) sendResponse(400, 'Catat minimal satu follow-up awal sebelum menilai RAC.', null);
+        $stmt = $this->db->prepare('UPDATE credit_referrals SET rac_result = :result, rac_note = :note, rac_at = NOW(), updated_at = NOW() WHERE id = :id AND rac_result IS NULL');
+        $stmt->execute([':result' => $result, ':note' => $note ?: null, ':id' => $id]);
+        if ($stmt->rowCount() !== 1) sendResponse(409, 'Hasil RAC sudah diperbarui oleh pengguna lain.', null);
+        sendResponse(200, $result === 'LOLOS' ? 'RAC lolos. Prospek masuk pipeline AO.' : 'RAC tidak lolos. Prospek tidak masuk pipeline.', null);
+    }
+
+    public function finalize(array $input): void
+    {
+        $user = $this->actor();
+        $id = (int)($input['referral_id'] ?? 0);
+        $referral = $this->requireReferralAccess($id, $user);
+        $this->requireAssignedAo($referral, $user, 'can_finalize_credit_pipeline');
+        if (($referral['rac_result'] ?? '') !== 'LOLOS') sendResponse(400, 'Hasil akhir hanya dapat dicatat untuk prospek yang lolos RAC.', null);
+        if (!empty($referral['final_outcome'])) sendResponse(409, 'Hasil akhir sudah dicatat.', null);
+        $followUpCount = $this->db->prepare("SELECT COUNT(*) FROM credit_referral_followups WHERE referral_id = :id AND phase = 'PIPELINE'");
+        $followUpCount->execute([':id' => $id]);
+        if ((int)$followUpCount->fetchColumn() < 1) sendResponse(400, 'Catat minimal satu follow-up pipeline sebelum mengisi hasil akhir.', null);
+        $outcome = strtoupper(trim((string)($input['final_outcome'] ?? '')));
+        $note = trim((string)($input['final_note'] ?? ''));
+        if (!in_array($outcome, ['KREDIT_TERJADI', 'TIDAK_MENJADI_KREDIT'], true)) sendResponse(400, 'Pilih hasil akhir prospek.', null);
+        if ($outcome === 'TIDAK_MENJADI_KREDIT' && $note === '') sendResponse(400, 'Catatan alasan prospek tidak menjadi kredit wajib diisi.', null);
+        $stmt = $this->db->prepare('UPDATE credit_referrals SET final_outcome = :outcome, final_note = :note, finalized_at = NOW(), updated_at = NOW() WHERE id = :id AND final_outcome IS NULL');
+        $stmt->execute([':outcome' => $outcome, ':note' => $note ?: null, ':id' => $id]);
+        if ($stmt->rowCount() !== 1) sendResponse(409, 'Hasil akhir sudah diperbarui oleh pengguna lain.', null);
+        sendResponse(200, 'Hasil akhir prospek berhasil dicatat.', null);
+    }
+}

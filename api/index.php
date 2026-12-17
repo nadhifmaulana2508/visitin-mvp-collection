@@ -53,6 +53,16 @@ if (str_starts_with($action, 'prospect_') || str_starts_with($action, 'master_')
     if ($matched !== false) exit;
 }
 
+if (str_starts_with($action, 'credit_workflow_')) {
+    try {
+        $matched = require __DIR__ . '/routers/credit_workflow.php';
+        if ($matched !== false) exit;
+    } catch (Throwable $error) {
+        error_log('Visitin credit workflow endpoint failed: ' . $error->getMessage());
+        sendResponse(500, 'Layanan Kredit gagal diproses. Pastikan migrasi database Visitin sudah dijalankan.', null);
+    }
+}
+
 if (str_starts_with($action, 'ao_credit_')) {
     $matched = require __DIR__ . '/routers/ao_credit_portfolio.php';
     if ($matched !== false) exit;

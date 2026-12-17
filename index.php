@@ -206,6 +206,14 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
                 'can_access_be' => false,
                 'can_access_fe' => false,
                 'can_access_sc' => false,
+                'can_view_credit_referrals' => false,
+                'can_input_credit_referral' => false,
+                'can_assign_credit_referral' => false,
+                'can_follow_up_credit_initial' => false,
+                'can_decide_credit_rac' => false,
+                'can_view_credit_pipeline' => false,
+                'can_follow_up_credit_pipeline' => false,
+                'can_finalize_credit_pipeline' => false,
             ]);
         }
     }
@@ -246,6 +254,20 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
         ],
         'canViewAuditLog' => $canViewAuditLog,
         'auditLogOnly' => $isAuditLogRoute && $canViewAuditLog,
+        'creditAccess' => [
+            'canViewReferrals' => !$isAuditLogRoute && !empty($menuAccess['can_view_credit_referrals']),
+            'canInput' => !$isAuditLogRoute && !empty($menuAccess['can_input_credit_referral']),
+            'canViewPipeline' => !$isAuditLogRoute && !empty($menuAccess['can_view_credit_pipeline']),
+            'canAssign' => !$isAuditLogRoute && !empty($menuAccess['can_assign_credit_referral']),
+            'canInitialFollowUp' => !$isAuditLogRoute && !empty($menuAccess['can_follow_up_credit_initial']),
+            'canDecideRac' => !$isAuditLogRoute && !empty($menuAccess['can_decide_credit_rac']),
+            'canPipelineFollowUp' => !$isAuditLogRoute && !empty($menuAccess['can_follow_up_credit_pipeline']),
+            'canFinalizePipeline' => !$isAuditLogRoute && !empty($menuAccess['can_finalize_credit_pipeline']),
+            'isCreditAo' => !$isAuditLogRoute && (
+                ($sessionUser['role'] ?? '') === 'ao_kredit'
+                || in_array('AO_KREDIT', $sessionUser['permissions'] ?? [], true)
+            ),
+        ],
         'menuAccess' => [
             'dashboard' => !$isAuditLogRoute && !empty($menuAccess['can_access_home']),
             'phVisits' => !$isAuditLogRoute && !empty($menuAccess['can_access_ph_visits']),

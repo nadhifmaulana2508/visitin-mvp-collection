@@ -35,6 +35,7 @@ const VisitDetailPage = lazy(() => import('@/pages/visit-pages').then((module) =
 const VisitFormPage = lazy(() => import('@/pages/visit-pages').then((module) => ({ default: module.VisitFormPage })))
 const RbacAdminPage = lazy(() => import('@/pages/rbac-admin-page').then((module) => ({ default: module.RbacAdminPage })))
 const AuditLogPage = lazy(() => import('@/pages/audit-log-page').then((module) => ({ default: module.AuditLogPage })))
+const CreditWorkflowPage = lazy(() => import('@/pages/credit-workflow-page').then((module) => ({ default: module.CreditWorkflowPage })))
 
 function AppRouteShell() {
   const location = useLocation()
@@ -66,6 +67,8 @@ function firstAccessiblePath() {
   for (const line of ['hapus-buku', 'be', 'fe', 'sc'] as const) {
     if (canAccessMenu(line)) return `/collection/${line}`
   }
+  if (appContext?.creditAccess?.canViewReferrals) return '/credit/referrals'
+  if (appContext?.creditAccess?.canViewPipeline) return '/credit/pipeline'
   if (appContext?.canViewAuditLog) return '/audit-log'
   return '/no-menu'
 }
@@ -91,6 +94,24 @@ function CreditVisitGuard({ children }: { children: ReactNode }) {
   return canView ? children : <Navigate to={firstAccessiblePath()} replace />
 }
 
+function CreditReferralGuard({ children }: { children: ReactNode }) {
+  return appContext?.creditAccess?.canViewReferrals === true ? children : <Navigate to={firstAccessiblePath()} replace />
+}
+
+function CreditWorkspaceGuard({ children }: { children: ReactNode }) {
+  return appContext?.creditAccess?.canViewReferrals === true || appContext?.creditAccess?.canViewPipeline === true
+    ? children
+    : <Navigate to={firstAccessiblePath()} replace />
+}
+
+function CreditAssignmentGuard({ children }: { children: ReactNode }) {
+  return appContext?.creditAccess?.canAssign === true ? children : <Navigate to={firstAccessiblePath()} replace />
+}
+
+function CreditPipelineGuard({ children }: { children: ReactNode }) {
+  return appContext?.creditAccess?.canViewPipeline === true ? children : <Navigate to={firstAccessiblePath()} replace />
+}
+
 function NoMenuPage() {
   return <div className="page-stack"><div className="rounded-lg border bg-card px-5 py-12 text-center text-sm text-muted-foreground">Akun ini belum diberi akses ke menu mana pun. Hubungi administrator Visitin.</div></div>
 }
@@ -105,6 +126,11 @@ function App() {
               <Route path="audit-log" element={appContext?.canViewAuditLog ? <Suspense fallback={<RouteLoading />}><AuditLogPage /></Suspense> : <Navigate to="/" replace />} />
               <Route index element={appContext?.authenticated === false ? <Navigate to="/login" replace /> : <GuardedMenu menu="dashboard"><Suspense fallback={<RouteLoading />}><HomeSummaryPage /></Suspense></GuardedMenu>} />
               <Route path="no-menu" element={<NoMenuPage />} />
+              <Route path="credit" element={<CreditWorkspaceGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditWorkspaceGuard>} />
+              <Route path="credit/assignment" element={<CreditAssignmentGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditAssignmentGuard>} />
+              <Route path="credit/referrals" element={<CreditReferralGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditReferralGuard>} />
+              <Route path="credit/pipeline" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditPipelineGuard>} />
+              <Route path="credit/agenda" element={appContext?.creditAccess?.isCreditAo && appContext?.creditAccess?.canViewPipeline ? <Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
               <Route path="home" element={<Navigate to="/" replace />} />
               <Route path="setting_rbac" element={appContext?.canManageRbac ? <Suspense fallback={<RouteLoading />}><RbacAdminPage /></Suspense> : <Navigate to="/" replace />} />
               <Route path="account-handle/ph/:account/kunjungan/new" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage assignedOnly /></Suspense></AccountHandleGuard>} />
