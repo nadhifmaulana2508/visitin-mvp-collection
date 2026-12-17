@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS `collection_ph_unhandled` (
     UNIQUE KEY `uq_collection_ph_source_row` (`source_sha256`, `source_sheet`, `source_row`),
     UNIQUE KEY `uq_collection_ph_snapshot_account` (`created`, `kode_kantor`, `nomor_rekening`),
     KEY `idx_collection_ph_dashboard_snapshot` (`created`, `is_current`, `kode_kantor`, `source_row`),
+    KEY `idx_collection_ph_mapping_snapshot_account` (`created`, `is_current`, `kode_kantor`, `nomor_rekening`),
     KEY `idx_collection_ph_account` (`nomor_rekening`),
     KEY `idx_collection_ph_account_snapshot` (`nomor_rekening`, `created`, `is_current`),
     KEY `idx_collection_ph_branch` (`kode_kantor`),

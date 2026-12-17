@@ -168,6 +168,7 @@ foreach ($uniqueIndexes as $index => $definition) {
 $indexes = [
     'collection_ph_unhandled' => [
         'idx_collection_ph_dashboard_snapshot' => '(`created`, `is_current`, `kode_kantor`, `source_row`)',
+        'idx_collection_ph_mapping_snapshot_account' => '(`created`, `is_current`, `kode_kantor`, `nomor_rekening`)',
         'idx_collection_ph_account' => '(`nomor_rekening`)',
         'idx_collection_ph_account_snapshot' => '(`nomor_rekening`, `created`, `is_current`)',
         'idx_collection_ph_branch' => '(`kode_kantor`)',
@@ -177,6 +178,7 @@ $indexes = [
         'idx_collection_ph_visits_account_date' => '(`ph_account_id`, `created_at`)',
         'idx_collection_ph_visits_scope_date' => '(`kode_kantor`, `created_at`)',
         'idx_collection_ph_visits_dashboard_recent' => '(`created_at`, `id`)',
+        'idx_collection_ph_visits_date_account' => '(`created_at`, `ph_account_id`)',
         'idx_collection_ph_visits_employee' => '(`created_by_employee_id`, `created_at`)',
         'idx_collection_ph_visits_action' => '(`kode_tindakan`)',
     ],
