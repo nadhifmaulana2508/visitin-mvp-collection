@@ -1,6 +1,6 @@
 import { flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable, type ColumnDef, type Row, type RowData, type SortingState } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, ListFilter, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, ListFilter, RotateCcw } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,6 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 
 declare module '@tanstack/react-table' {
   interface ColumnMeta<TData extends RowData, TValue> {
@@ -67,10 +66,12 @@ function dateRangeForPreset(preset: NonNullable<DataTableDateRange>['preset'], n
 
 function DateRangeControls({ value, onChange }: { value: DataTableDateRange; onChange: (range: DataTableDateRange) => void }) {
   const [open, setOpen] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
   const monthLabel = new Intl.DateTimeFormat('id-ID', { month: 'long' }).format(new Date())
   const presets = [{ id: 'today', label: 'Hari ini' }, { id: 'week', label: 'Minggu ini' }, { id: 'month', label: monthLabel }, { id: '30days', label: '30 hari' }, { id: 'year', label: 'Tahun ini' }] as const
+  const activeLabel = !value ? 'Semua tanggal' : value.preset === 'custom' ? 'Custom' : presets.find((preset) => preset.id === value.preset)?.label ?? 'Semua tanggal'
   return <div className="data-table-date-controls" aria-label="Filter rentang tanggal">
     <button type="button" className="data-table-date-preset" aria-pressed={!value} onClick={() => onChange(null)}>Semua tanggal</button>
     {presets.map((preset) => <button type="button" key={preset.id} className="data-table-date-preset" aria-pressed={value?.preset === preset.id} onClick={() => onChange(dateRangeForPreset(preset.id))}>{preset.label}</button>)}
@@ -82,6 +83,22 @@ function DateRangeControls({ value, onChange }: { value: DataTableDateRange; onC
           <label>Dari<Input type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} aria-label="Tanggal mulai" /></label>
           <label>Sampai<Input type="date" value={customTo} min={customFrom || undefined} onChange={(event) => setCustomTo(event.target.value)} aria-label="Tanggal akhir" /></label>
           <Button type="button" size="sm" disabled={!customFrom || !customTo || customTo < customFrom} onClick={() => { onChange({ preset: 'custom', from: customFrom, to: customTo }); setOpen(false) }}>Terapkan</Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+    <Popover open={mobileOpen} onOpenChange={setMobileOpen}>
+      <PopoverTrigger asChild><Button type="button" variant="outline" className="data-table-mobile-date-trigger"><CalendarDays size={15} /><span>{activeLabel}</span><ChevronDown size={14} /></Button></PopoverTrigger>
+      <PopoverContent align="end" className="data-table-mobile-date-popover ring-0">
+        <strong className="data-table-date-popover-title">Filter tanggal</strong>
+        <button type="button" className="data-table-mobile-date-option" aria-pressed={!value} onClick={() => { onChange(null); setMobileOpen(false) }}><span>Semua tanggal</span>{!value && <Check size={15} />}</button>
+        {presets.map((preset) => <button type="button" key={preset.id} className="data-table-mobile-date-option" aria-pressed={value?.preset === preset.id} onClick={() => { onChange(dateRangeForPreset(preset.id)); setMobileOpen(false) }}><span>{preset.label}</span>{value?.preset === preset.id && <Check size={15} />}</button>)}
+        <div className="data-table-mobile-date-custom">
+          <span>Tanggal khusus</span>
+          <div className="data-table-date-custom">
+            <label>Dari<Input type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} aria-label="Tanggal mulai" /></label>
+            <label>Sampai<Input type="date" value={customTo} min={customFrom || undefined} onChange={(event) => setCustomTo(event.target.value)} aria-label="Tanggal akhir" /></label>
+            <Button type="button" size="sm" disabled={!customFrom || !customTo || customTo < customFrom} onClick={() => { onChange({ preset: 'custom', from: customFrom, to: customTo }); setMobileOpen(false) }}>Terapkan</Button>
+          </div>
         </div>
       </PopoverContent>
     </Popover>
@@ -192,7 +209,8 @@ export function DataTable<TData>({
 }: DataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>([])
   const [filterColumnId, setFilterColumnId] = useState<string | null>(null)
-  const [mobileControlsOpen, setMobileControlsOpen] = useState(false)
+  const [filterShortcutOpen, setFilterShortcutOpen] = useState(false)
+  const [filterShortcutColumnId, setFilterShortcutColumnId] = useState<string | null>(null)
   const [clientPage, setClientPage] = useState({ pageIndex: 0, pageSize: clientPagination?.initialPageSize ?? 10 })
   const [internalDateRange, setInternalDateRange] = useState<DataTableDateRange>(() => dateRangeForPreset(dateFilter?.defaultPreset ?? 'month'))
   const activeDateRange = dateFilter ? (dateFilter.value !== undefined ? dateFilter.value : internalDateRange) : null
@@ -265,16 +283,13 @@ export function DataTable<TData>({
   const pageCount = pagination?.pageCount ?? table.getPageCount()
   const firstResult = filteredCount ? currentPageIndex * currentPageSize + 1 : 0
   const lastResult = Math.min(currentPageIndex * currentPageSize + currentPageSize, filteredCount)
-  const mobileFilterColumns = enableFiltering ? table.getAllLeafColumns().filter((column) => column.getCanFilter()) : []
-  const mobileSortColumns = enableSorting ? table.getAllLeafColumns().filter((column) => column.getCanSort()) : []
+  const filterColumns = enableFiltering ? table.getAllLeafColumns().filter((column) => column.getCanFilter()) : []
   const activeColumnFilters = table.getState().columnFilters.length
   const showResetFilters = activeColumnFilters > 0 || externalFilterActive || Boolean(dateFilter)
   const headerLabel = (columnId: string) => {
     const header = table.getColumn(columnId)?.columnDef.header
     return typeof header === 'string' ? header : columnId
   }
-  const currentSort = table.getState().sorting[0]
-  const sortValue = currentSort ? `${currentSort.id}:${currentSort.desc ? 'desc' : 'asc'}` : ''
   const mobileCardsEnabled = variant === 'standard' && mobileCardMode !== 'off'
 
   return (
@@ -283,9 +298,31 @@ export function DataTable<TData>({
         {(toolbar || dateFilter) && <div className={variant === 'standard' ? 'data-table-standard-toolbar-content' : 'data-table-toolbar-content'}>
           {toolbar}
           {dateFilter && <DateRangeControls value={activeDateRange} onChange={changeDateRange} />}
-          {showResetFilters && <button type="button" className="data-table-reset-filters" onClick={resetFilters}><RotateCcw size={14} /><span>Reset filter</span></button>}
+          {variant === 'standard' && filterColumns.length > 0 && <Popover open={filterShortcutOpen} onOpenChange={setFilterShortcutOpen}>
+            <PopoverTrigger asChild><button type="button" className="data-table-filter-shortcut" aria-label="Buka filter kolom" title="Filter kolom"><ListFilter size={16} /></button></PopoverTrigger>
+            <PopoverContent align="end" className="data-table-filter-shortcut-menu ring-0">
+              <div className="data-table-filter-shortcut-list">
+                {filterColumns.map((column) => <button type="button" className={`data-table-filter-shortcut-option${filterShortcutColumnId === column.id ? ' is-open' : ''}`} key={column.id} aria-expanded={filterShortcutColumnId === column.id} onClick={() => setFilterShortcutColumnId((current) => current === column.id ? null : column.id)}>
+                  <span>{headerLabel(column.id)}</span><span className="data-table-filter-shortcut-option-meta">{column.getIsFiltered() && <Check size={14} aria-label="Filter aktif" />}<ChevronRight size={14} /></span>
+                </button>)}
+              </div>
+              {filterShortcutColumnId && (() => {
+                const column = table.getColumn(filterShortcutColumnId)
+                if (!column) return null
+                const label = headerLabel(column.id)
+                const options = selectFilterOptions.get(column.id) ?? []
+                return <div className="data-table-filter-popover data-table-filter-shortcut-submenu">
+                  <div className="data-table-filter-title">Filter {label}</div>
+                  {column.columnDef.meta?.filterVariant === 'select' ? <ColumnValueOptions options={options} selectedValue={column.getFilterValue() as string | undefined} onSelect={(value) => column.setFilterValue(value)} /> : <>
+                    <Input value={(column.getFilterValue() ?? '') as string} onChange={(event) => column.setFilterValue(event.target.value || undefined)} placeholder="Ketik untuk memfilter" />
+                    {column.getIsFiltered() && <button type="button" className="data-table-filter-clear" onClick={() => column.setFilterValue(undefined)}>Hapus filter</button>}
+                  </>}
+                </div>
+              })()}
+            </PopoverContent>
+          </Popover>}
+          {showResetFilters && <button type="button" className="data-table-reset-filters" aria-label="Reset filter" title="Reset filter" onClick={resetFilters}><RotateCcw size={16} /></button>}
         </div>}
-        {mobileCardsEnabled && (mobileFilterColumns.length > 0 || mobileSortColumns.length > 0) && <Button type="button" variant="outline" className="data-table-mobile-controls-trigger" onClick={() => setMobileControlsOpen(true)}><SlidersHorizontal size={15} />Filter & urutkan{activeColumnFilters > 0 && <span>{activeColumnFilters}</span>}</Button>}
       </div>}
       {mobileCardsEnabled && <div className="data-table-mobile-cards" role="list" aria-label={ariaLabel}>
         {rows.length ? rows.map((row) => <div role="listitem" key={row.id}>{renderMobileRow ? renderMobileRow(row) : <DefaultMobileCard row={row} />}</div>) : <div className="data-table-mobile-empty">{emptyContent ?? emptyMessage}</div>}
@@ -398,46 +435,6 @@ export function DataTable<TData>({
           <button type="button" className="data-table-standard-page-button" aria-label="Halaman berikutnya" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}><ChevronRight size={16} /></button>
         </div>
       </div>}
-      {mobileCardsEnabled && <Sheet open={mobileControlsOpen} onOpenChange={setMobileControlsOpen}>
-        <SheetContent side="bottom" className="data-table-mobile-sheet">
-          <SheetHeader className="data-table-mobile-sheet-header">
-            <SheetTitle>Filter & urutkan</SheetTitle>
-            <SheetDescription>Atur data yang ditampilkan.</SheetDescription>
-          </SheetHeader>
-          <div className="data-table-mobile-sheet-body">
-            {mobileSortColumns.length > 0 && <label className="data-table-mobile-field">
-              <span>Urutkan berdasarkan</span>
-              <select className="data-table-mobile-select" aria-label="Urutkan berdasarkan" value={sortValue} onChange={(event) => {
-                const [id, direction] = event.target.value.split(':')
-                table.setSorting(id ? [{ id, desc: direction === 'desc' }] : [])
-              }}>
-                <option value="">Urutan awal</option>
-                {mobileSortColumns.map((column) => <Fragment key={column.id}><option value={`${column.id}:asc`}>{headerLabel(column.id)} · A–Z / lama</option><option value={`${column.id}:desc`}>{headerLabel(column.id)} · Z–A / baru</option></Fragment>)}
-              </select>
-            </label>}
-            {mobileFilterColumns.map((column) => {
-              const label = headerLabel(column.id)
-              if (column.columnDef.meta?.filterVariant === 'select') {
-                const options = selectFilterOptions.get(column.id) ?? []
-                return <label className="data-table-mobile-field" key={column.id}>
-                  <span>{label}</span>
-                  <select className="data-table-mobile-select" aria-label={`Filter ${label}`} value={(column.getFilterValue() as string | undefined) ?? ''} onChange={(event) => column.setFilterValue(event.target.value || undefined)}>
-                    <option value="">Semua</option>{options.map((option) => <option key={option} value={option}>{option}</option>)}
-                  </select>
-                </label>
-              }
-              return <label className="data-table-mobile-field" key={column.id}>
-                <span>{label}</span>
-                <Input value={(column.getFilterValue() ?? '') as string} onChange={(event) => column.setFilterValue(event.target.value || undefined)} placeholder={`Cari ${label.toLocaleLowerCase('id-ID')}`} />
-              </label>
-            })}
-          </div>
-          <SheetFooter className="data-table-mobile-sheet-footer">
-            <Button type="button" variant="outline" onClick={resetFilters}>Reset filter</Button>
-            <Button type="button" onClick={() => setMobileControlsOpen(false)}>Tampilkan {filteredCount} baris</Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>}
     </div>
   )
 }

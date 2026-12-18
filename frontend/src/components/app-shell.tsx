@@ -6,6 +6,7 @@ import {
   BriefcaseBusiness,
   ClipboardList,
   ClipboardClock,
+  ClipboardCheck,
   Download,
   HandCoins,
   Info,
@@ -166,6 +167,9 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
         <span className="nav-group-label">Aktivitas</span>
         {menuAccess?.phVisits !== false && <NavLink to="/collection/hapus-buku/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Rekap kunjungan PH">
           <ClipboardClock size={18} /> <span className="nav-label">Rekap kunjungan PH</span>
+        </NavLink>}
+        {menuAccess?.phVisits !== false && <NavLink to="/collection/hapus-buku/laporan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Laporan PH per KC">
+          <ClipboardCheck size={18} /> <span className="nav-label">Laporan PH per KC</span>
         </NavLink>}
         {canViewCreditVisits && <NavLink to="/collection/kredit/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Rekap Kunjungan Kredit">
           <ClipboardClock size={18} /> <span className="nav-label">Rekap Kunjungan Kredit</span>

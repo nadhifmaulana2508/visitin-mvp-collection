@@ -16,6 +16,7 @@ const HomeSummaryPage = appContext?.accountHandle?.mappedPh === true ? MappedPhD
 const AccountHandlePage = lazy(() => import('@/pages/account-handle-page').then((module) => ({ default: module.AccountHandlePage })))
 const CollectionPhListPage = lazy(() => import('@/pages/collection-ph-list-page').then((module) => ({ default: module.CollectionPhListPage })))
 const CollectionPhVisitRecapPage = lazy(() => import('@/pages/collection-ph-visit-pages').then((module) => ({ default: module.CollectionPhVisitRecapPage })))
+const CollectionPhReportPage = lazy(() => import('@/pages/collection-ph-report-page').then((module) => ({ default: module.CollectionPhReportPage })))
 const CollectionPhMappingProgressPage = lazy(() => import('@/pages/collection-ph-mapping-progress-page').then((module) => ({ default: module.CollectionPhMappingProgressPage })))
 const CollectionPhMappingAccountsPage = lazy(() => import('@/pages/collection-ph-mapping-progress-page').then((module) => ({ default: module.CollectionPhMappingAccountsPage })))
 const CollectionPhDebtorDetailPage = lazy(() => import('@/pages/collection-ph-visit-pages').then((module) => ({ default: module.CollectionPhDebtorDetailPage })))
@@ -169,6 +170,7 @@ function App() {
               <Route path="account-handle/ph/:account" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhDebtorDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />
               <Route path="account-handle" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><AccountHandlePage /></Suspense></AccountHandleGuard>} />
               <Route path="collection/hapus-buku/kunjungan" element={<GuardedMenu menu="phVisits"><Suspense fallback={<RouteLoading />}><CollectionPhVisitRecapPage /></Suspense></GuardedMenu>} />
+              <Route path="collection/hapus-buku/laporan" element={<GuardedMenu menu="phVisits"><Suspense fallback={<RouteLoading />}><CollectionPhReportPage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/progres-mapping/:employeeId" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingAccountsPage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/progres-mapping" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingProgressPage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/:account/kunjungan/new" element={<VisitCreateErrorBoundary><GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage /></Suspense></GuardedMenu></VisitCreateErrorBoundary>} />
