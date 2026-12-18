@@ -1543,10 +1543,22 @@
   .data-table-mobile-controls-trigger { display: inline-flex; min-height: 38px; align-items: center; gap: 7px; margin-left: auto; font-size: 12px; }
   .data-table-mobile-controls-trigger > span { display: inline-grid; min-width: 18px; height: 18px; place-items: center; border-radius: 999px; padding: 0 4px; color: var(--primary-foreground); background: var(--primary); font-size: 10px; }
   .data-table-standard[data-mobile-card-view="true"] .credit-table-wrap { display: none; }
-  .data-table-mobile-cards { display: grid; gap: 0; padding: 2px 12px; }
-  .data-table-mobile-cards > [role="listitem"] + [role="listitem"] { border-top: 1px solid var(--border); }
+  .data-table-mobile-cards { display: grid; gap: 9px; padding: 10px 12px; }
+  .data-table-mobile-cards > [role="listitem"] { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+  .data-table-mobile-card { display: grid; min-width: 0; gap: 10px; padding: 12px; }
+  .data-table-mobile-card-heading { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 9px; }
+  .data-table-mobile-card-title { display: grid; min-width: 0; flex: 1; gap: 3px; color: var(--foreground); font-size: 14px; line-height: 1.4; }
+  .data-table-mobile-card-title > button { max-width: 100%; }
+  .data-table-mobile-card-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 5px; }
+  .data-table-mobile-card-actions [data-slot="button"] { min-height: 34px; }
+  .data-table-mobile-card-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; margin: 0; border-top: 1px solid var(--border); padding-top: 9px; }
+  .data-table-mobile-card-details > div { display: grid; min-width: 0; align-content: start; gap: 3px; }
+  .data-table-mobile-card-details dt { color: var(--muted-foreground); font-size: 10px; }
+  .data-table-mobile-card-details dd { min-width: 0; margin: 0; overflow-wrap: anywhere; color: var(--foreground); font-size: 12px; line-height: 1.4; }
+  .data-table-mobile-card-details dd .credit-table-date { font-size: 11px; }
+  .data-table-mobile-card-details dd .credit-table-person { white-space: normal; }
   .data-table-mobile-empty { display: grid; min-height: 130px; place-items: center; padding: 16px; color: var(--muted-foreground); text-align: center; font-size: 12px; }
-  .credit-mobile-prospect-card { display: grid; gap: 10px; padding: 13px 1px; }
+  .credit-mobile-prospect-card { display: grid; gap: 10px; padding: 12px; }
   .credit-mobile-prospect-heading { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 8px; }
   .credit-mobile-prospect-copy { display: flex; min-width: 0; align-items: flex-start; gap: 9px; }
   .credit-mobile-prospect-copy > svg { flex: 0 0 auto; margin-top: 2px; color: var(--muted-foreground); }
@@ -1561,6 +1573,13 @@
   .credit-mobile-prospect-fields > div > span { color: var(--muted-foreground); font-size: 10px; }
   .credit-mobile-prospect-fields > div > strong { overflow-wrap: anywhere; color: var(--foreground); font-size: 12px; font-weight: 500; line-height: 1.35; }
   .credit-mobile-prospect-assigned { grid-column: 1 / -1; }
+  .credit-mobile-assignment-trigger { width: 100%; min-height: 38px; }
+  .credit-mobile-assignment { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .credit-mobile-assignment > label { color: var(--muted-foreground); font-size: 11px; }
+  .credit-mobile-assignment > select { width: 100%; min-width: 0; min-height: 42px; border: 1px solid var(--border); border-radius: 7px; padding: 0 10px; color: var(--foreground); background: var(--background); font: inherit; font-size: 13px; }
+  .credit-mobile-assignment > small { color: var(--muted-foreground); font-size: 11px; }
+  .credit-mobile-assignment > div:last-child { display: flex; justify-content: flex-end; gap: 7px; }
+  .credit-mobile-assignment > div:last-child [data-slot="button"] { min-height: 38px; }
   .credit-referral-list { padding: 0 13px; }
   .credit-referral-main { align-items: flex-start; gap: 9px; padding: 12px 0; }
   .credit-referral-monogram { width: 33px; height: 33px; flex-basis: 33px; }

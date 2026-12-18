@@ -13,6 +13,8 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 declare module '@tanstack/react-table' {
   interface ColumnMeta<TData extends RowData, TValue> {
     filterVariant?: 'text' | 'select'
+    mobileRole?: 'title' | 'detail' | 'actions' | 'hidden'
+    mobileLabel?: string
   }
 }
 
@@ -132,8 +134,35 @@ type DataTableProps<TData> = {
   onResetExternalFilters?: () => void
   dateFilter?: DataTableDateFilter<TData>
   renderMobileRow?: (row: Row<TData>) => ReactNode
+  mobileCardMode?: 'auto' | 'off'
   renderExpandedRow?: (row: Row<TData>) => ReactNode
   variant?: 'standard' | 'default'
+}
+
+function DefaultMobileCard<TData>({ row }: { row: Row<TData> }) {
+  const cells = row.getVisibleCells().filter((cell) => cell.column.columnDef.meta?.mobileRole !== 'hidden')
+  const isActionsCell = (cell: (typeof cells)[number]) => {
+    const role = cell.column.columnDef.meta?.mobileRole
+    return role === 'actions' || ['action', 'actions', 'aksi'].includes(cell.column.id.toLocaleLowerCase('id-ID'))
+  }
+  const titleCell = cells.find((cell) => cell.column.columnDef.meta?.mobileRole === 'title')
+    ?? cells.find((cell) => !isActionsCell(cell))
+  const actionCells = cells.filter(isActionsCell)
+  const detailCells = cells.filter((cell) => cell !== titleCell && !isActionsCell(cell) && cell.column.columnDef.meta?.mobileRole !== 'title')
+  const labelFor = (cell: (typeof cells)[number]) => cell.column.columnDef.meta?.mobileLabel
+    ?? (typeof cell.column.columnDef.header === 'string' ? cell.column.columnDef.header : cell.column.id)
+
+  return <article className="data-table-mobile-card">
+    {titleCell && <div className="data-table-mobile-card-heading">
+      <div className="data-table-mobile-card-title">{flexRender(titleCell.column.columnDef.cell, titleCell.getContext())}</div>
+      {actionCells.length > 0 && <div className="data-table-mobile-card-actions">{actionCells.map((cell) => <Fragment key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</Fragment>)}</div>}
+    </div>}
+    {detailCells.length > 0 && <dl className="data-table-mobile-card-details">{detailCells.map((cell) => <div key={cell.id}>
+      <dt>{labelFor(cell)}</dt>
+      <dd>{flexRender(cell.column.columnDef.cell, cell.getContext())}</dd>
+    </div>)}</dl>}
+    {!titleCell && actionCells.length > 0 && <div className="data-table-mobile-card-actions">{actionCells.map((cell) => <Fragment key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</Fragment>)}</div>}
+  </article>
 }
 
 export function DataTable<TData>({
@@ -157,6 +186,7 @@ export function DataTable<TData>({
   onResetExternalFilters,
   dateFilter,
   renderMobileRow,
+  mobileCardMode = 'auto',
   renderExpandedRow,
   variant = 'standard',
 }: DataTableProps<TData>) {
@@ -245,19 +275,20 @@ export function DataTable<TData>({
   }
   const currentSort = table.getState().sorting[0]
   const sortValue = currentSort ? `${currentSort.id}:${currentSort.desc ? 'desc' : 'asc'}` : ''
+  const mobileCardsEnabled = variant === 'standard' && mobileCardMode !== 'off'
 
   return (
-    <div data-mobile-card-view={renderMobileRow ? 'true' : undefined} className={cn('min-w-0', variant === 'standard' ? 'data-table-standard' : 'grid gap-3')}>
-      {(toolbar || dateFilter || renderMobileRow) && <div className={variant === 'standard' ? 'data-table-standard-toolbar' : 'data-table-toolbar'}>
+    <div data-mobile-card-view={mobileCardsEnabled ? 'true' : undefined} className={cn('min-w-0', variant === 'standard' ? 'data-table-standard' : 'grid gap-3')}>
+      {(toolbar || dateFilter || mobileCardsEnabled) && <div className={variant === 'standard' ? 'data-table-standard-toolbar' : 'data-table-toolbar'}>
         {(toolbar || dateFilter) && <div className={variant === 'standard' ? 'data-table-standard-toolbar-content' : 'data-table-toolbar-content'}>
           {toolbar}
           {dateFilter && <DateRangeControls value={activeDateRange} onChange={changeDateRange} />}
           {showResetFilters && <button type="button" className="data-table-reset-filters" onClick={resetFilters}><RotateCcw size={14} /><span>Reset filter</span></button>}
         </div>}
-        {renderMobileRow && (mobileFilterColumns.length > 0 || mobileSortColumns.length > 0) && <Button type="button" variant="outline" className="data-table-mobile-controls-trigger" onClick={() => setMobileControlsOpen(true)}><SlidersHorizontal size={15} />Filter & urutkan{activeColumnFilters > 0 && <span>{activeColumnFilters}</span>}</Button>}
+        {mobileCardsEnabled && (mobileFilterColumns.length > 0 || mobileSortColumns.length > 0) && <Button type="button" variant="outline" className="data-table-mobile-controls-trigger" onClick={() => setMobileControlsOpen(true)}><SlidersHorizontal size={15} />Filter & urutkan{activeColumnFilters > 0 && <span>{activeColumnFilters}</span>}</Button>}
       </div>}
-      {renderMobileRow && <div className="data-table-mobile-cards" role="list" aria-label={ariaLabel}>
-        {rows.length ? rows.map((row) => <div role="listitem" key={row.id}>{renderMobileRow(row)}</div>) : <div className="data-table-mobile-empty">{emptyContent ?? emptyMessage}</div>}
+      {mobileCardsEnabled && <div className="data-table-mobile-cards" role="list" aria-label={ariaLabel}>
+        {rows.length ? rows.map((row) => <div role="listitem" key={row.id}>{renderMobileRow ? renderMobileRow(row) : <DefaultMobileCard row={row} />}</div>) : <div className="data-table-mobile-empty">{emptyContent ?? emptyMessage}</div>}
       </div>}
       <div ref={scrollElementRef} className={cn('relative w-full overflow-x-auto', className)} role="region" aria-label={ariaLabel} tabIndex={0}>
         <Table className={variant === 'standard' ? 'data-table-standard-table' : undefined}>
@@ -367,7 +398,7 @@ export function DataTable<TData>({
           <button type="button" className="data-table-standard-page-button" aria-label="Halaman berikutnya" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}><ChevronRight size={16} /></button>
         </div>
       </div>}
-      {renderMobileRow && <Sheet open={mobileControlsOpen} onOpenChange={setMobileControlsOpen}>
+      {mobileCardsEnabled && <Sheet open={mobileControlsOpen} onOpenChange={setMobileControlsOpen}>
         <SheetContent side="bottom" className="data-table-mobile-sheet">
           <SheetHeader className="data-table-mobile-sheet-header">
             <SheetTitle>Filter & urutkan</SheetTitle>

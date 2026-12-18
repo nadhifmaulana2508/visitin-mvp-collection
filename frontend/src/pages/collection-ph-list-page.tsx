@@ -954,6 +954,7 @@ export function CollectionPhListPage() {
               ariaLabel="Daftar rekening Hapus Buku"
               className="ph-desktop-table-wrap"
               variant="standard"
+              mobileCardMode="off"
               headerIcons={{ debtor: FolderKanban, balance: Wallet, amount_call: Coins, payment_status: BadgeCheck, visit_status: MapPin, visit_frequency: Footprints, promise: CalendarDays, office: Building2 }}
               pagination={pagination ? {
                 pageIndex: pagination.page - 1,

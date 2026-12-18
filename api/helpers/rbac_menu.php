@@ -546,7 +546,9 @@ function visitinRbacMenuAccess(PDO $pdo, string $jobPosition, string $unitKerja 
     $profile += ['unit_kerja' => $unitKerja];
     $access = visitinRbacDefaultAccess($jobPosition, $profile);
 
-    // Nilai diterapkan dari scope paling luas ke paling spesifik.
+    // Nilai diterapkan dari baseline Global ke scope yang semakin spesifik.
+    // Reset massal menonaktifkan baseline; Divisi/Jabatan/Pegawai tetap bisa override.
+    $access = visitinRbacApplyGlobalPermissionDenies($pdo, $access);
     if (trim($unitKerja) !== '') {
         $access = array_merge($access, visitinRbacReadScopeAccess($pdo, $unitKerja, '') ?? []);
     }
@@ -557,8 +559,6 @@ function visitinRbacMenuAccess(PDO $pdo, string $jobPosition, string $unitKerja 
         $access = array_merge($access, visitinRbacReadScopeAccess($pdo, '', $jobPosition) ?? []);
     }
     $access = array_merge($access, visitinRbacReadUserAccess($pdo, $employeeId) ?? []);
-    // Blokir Global menjadi keputusan akhir dan mengalahkan semua scope.
-    $access = visitinRbacApplyGlobalPermissionDenies($pdo, $access);
 
     return visitinRbacDerivedMenuAccess($access);
 }

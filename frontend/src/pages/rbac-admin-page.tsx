@@ -17,7 +17,6 @@ import {
   loadRbacBootstrap,
   loadRbacMatrix,
   bulkDenyRbacPermission,
-  restoreGlobalRbacPermission,
   resetRbacUsers,
   saveRbacMatrix,
   type RbacBootstrap,
@@ -99,7 +98,6 @@ export function RbacAdminPage() {
   const [busy, setBusy] = useState<RequestAction>(null)
   const [matrixRevision, setMatrixRevision] = useState(0)
   const [bulkDenyTarget, setBulkDenyTarget] = useState<RbacMenu | null>(null)
-  const [globalAction, setGlobalAction] = useState<'deny' | 'restore'>('deny')
   const [globalDeniedFeatures, setGlobalDeniedFeatures] = useState<string[]>([])
 
   const jobs = bootstrap?.jobs || []
@@ -235,7 +233,6 @@ export function RbacAdminPage() {
   }
 
   function updateFeature(featureKey: string, checked: boolean) {
-    if (globalDeniedFeatures.includes(featureKey)) return
     setPermissions((current) => ({ ...current, [featureKey]: checked }))
     setDirty(true)
     setStatusText('Ada perubahan belum disimpan')
@@ -250,9 +247,7 @@ export function RbacAdminPage() {
   function updateGroup(groupMenusList: RbacMenu[], checked: boolean) {
     setPermissions((current) => {
       const next = { ...current }
-      for (const menu of groupMenusList) {
-        if (!globalDeniedFeatures.includes(menu.feature_key)) next[menu.feature_key] = checked
-      }
+      for (const menu of groupMenusList) next[menu.feature_key] = checked
       return next
     })
     setDirty(true)
@@ -315,18 +310,14 @@ export function RbacAdminPage() {
     }
   }
 
-  async function applyGlobalPermission(menu: RbacMenu) {
+  async function bulkDenyPermission(menu: RbacMenu) {
     setBusy('bulk-delete')
-    const restoring = globalAction === 'restore'
-    setStatusText(`${restoring ? 'Memulihkan' : 'Mencabut'} permission ${menu.feature_label} secara global...`)
+    setStatusText(`Menghapus permission ${menu.feature_label} massal...`)
     try {
-      if (restoring) await restoreGlobalRbacPermission(basePath, menu.feature_key)
-      else await bulkDenyRbacPermission(basePath, menu.feature_key)
+      await bulkDenyRbacPermission(basePath, menu.feature_key)
       setBulkDenyTarget(null)
       setMatrixRevision((current) => current + 1)
-      toast.success(restoring ? `Blokir Global ${menu.feature_label} dipulihkan` : `Permission ${menu.feature_label} dicabut massal`, {
-        description: restoring ? 'Aturan Divisi, Jabatan, dan Pegawai kembali dapat memberikan akses.' : 'Blokir Global mengalahkan pengaturan Divisi, Jabatan, dan Pegawai.',
-      })
+      toast.success(`Permission ${menu.feature_label} direset massal`, { description: 'Akses dapat dinyalakan lagi melalui tab Divisi, Jabatan, atau Pegawai.' })
     } catch (error) {
       setStatusText(errorMessage(error))
       toast.error('Permission gagal dihapus massal', { description: errorMessage(error) })
@@ -353,7 +344,7 @@ export function RbacAdminPage() {
         <CardHeader className="flex flex-row items-start justify-between gap-3 border-b px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <CardTitle className="flex items-center gap-2 text-sm"><ShieldCheck size={16} className="text-primary" /> Atur hak akses</CardTitle>
-        <CardDescription className="mt-1">Prioritas akses: Global → Divisi → Jabatan → Pegawai.</CardDescription>
+        <CardDescription className="mt-1">Reset massal berlaku sekali; akses berikutnya dikelola per divisi, jabatan, atau pegawai.</CardDescription>
           </div>
           <Badge variant={sourceVariant} className="max-w-[46%] shrink-0 truncate" title={statusText}>
             {matrixStatus === 'loading' || bootstrapStatus === 'loading' ? <LoaderCircle className="mr-1 animate-spin" /> : dirty ? <AlertCircle className="mr-1" /> : <Check className="mr-1" />}
@@ -423,12 +414,11 @@ export function RbacAdminPage() {
             </div>}
 
             {mode === 'user' && selectedUsers.length > 1 && <div className="rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">Matrix pegawai pertama menjadi acuan saat menyimpan ke semua pegawai terpilih.</div>}
-            <div className="rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">{mode === 'global' ? 'Aturan Global menjadi keputusan tertinggi. Saat permission dicabut di sini, Divisi, Jabatan, dan Pegawai tidak dapat mengaktifkannya sampai blokir Global dipulihkan.' : scopeNotes[mode]}</div>
-            {mode !== 'global' && globalDeniedFeatures.length > 0 && <div className="rounded-md border-l-2 border-destructive/60 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-muted-foreground">Sebagian permission diblokir Global dan tidak bisa diubah dari scope ini. Pulihkan permission tersebut di tab Global terlebih dahulu.</div>}
+            <div className="rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">{mode === 'global' ? 'Hapus massal menonaktifkan permission yang sedang tersimpan di semua pegawai, jabatan, dan divisi. Setelah reset, akses bisa diberikan lagi dari scope mana pun.' : scopeNotes[mode]}</div>
 
             <div className="overflow-hidden rounded-lg border border-border/70 bg-card">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-2 text-xs text-muted-foreground">
-                <span>{matrixStatus === 'ready' ? mode === 'global' ? `${globalDeniedFeatures.length}/${menus.length} permission dicabut massal` : `${enabledCount}/${menus.length} menu aktif` : matrixStatus === 'loading' ? 'Memuat akses...' : 'Akses menu'}</span>
+                <span>{matrixStatus === 'ready' ? mode === 'global' ? `${globalDeniedFeatures.length}/${menus.length} default permission direset` : `${enabledCount}/${menus.length} menu aktif` : matrixStatus === 'loading' ? 'Memuat akses...' : 'Akses menu'}</span>
                 <Badge variant="outline">{matrixStatus === 'ready' ? sourceLabel(source) : matrixStatus === 'error' ? 'Gagal dimuat' : ' '}</Badge>
               </div>
               <div className="max-h-[min(58vh,540px)] overflow-auto" aria-busy={matrixStatus === 'loading'}>
@@ -454,7 +444,7 @@ export function RbacAdminPage() {
                     {matrixStatus === 'error' && <TableRow><TableCell colSpan={mode === 'global' ? 4 : 5} className="h-28 text-center"><div className="grid justify-items-center gap-2 text-sm text-muted-foreground"><span>{matrixError}</span><Button size="sm" variant="outline" onClick={retry}><RotateCcw size={13} /> Coba lagi</Button></div></TableCell></TableRow>}
                     {matrixStatus === 'idle' && <TableRow><TableCell colSpan={mode === 'global' ? 4 : 5} className="h-28 text-center text-sm text-muted-foreground">{statusText}</TableCell></TableRow>}
                     {matrixStatus === 'ready' && groupedMenus.map(([group, groupItems]) => {
-                      const availableGroupItems = groupItems.filter((menu) => !globalDeniedFeatures.includes(menu.feature_key))
+                      const availableGroupItems = groupItems
                       const enabledInGroup = availableGroupItems.filter((menu) => permissions[menu.feature_key]).length
                       const groupChecked: boolean | 'indeterminate' = enabledInGroup === availableGroupItems.length && availableGroupItems.length > 0 ? true : enabledInGroup > 0 ? 'indeterminate' : false
                       return <Fragment key={group}>
@@ -474,10 +464,10 @@ export function RbacAdminPage() {
                           <TableCell className="font-medium">{menu.feature_label}</TableCell>
                           <TableCell className="text-muted-foreground">{menu.module_name}</TableCell>
                           {mode === 'global' ? <>
-                            <TableCell className="text-center">{globalDeniedFeatures.includes(menu.feature_key) ? <Badge variant="destructive">Dicabut massal</Badge> : <Badge variant="outline">Normal</Badge>}</TableCell>
-                            <TableCell className="text-center"><Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[10px]" disabled={isBusy || matrixStatus !== 'ready'} onClick={() => { setGlobalAction(globalDeniedFeatures.includes(menu.feature_key) ? 'restore' : 'deny'); setBulkDenyTarget(menu) }} title={globalDeniedFeatures.includes(menu.feature_key) ? `Pulihkan blokir Global ${menu.feature_label}.` : `Cabut permission ${menu.feature_label} dari semua scope.`}>{globalDeniedFeatures.includes(menu.feature_key) ? <><RotateCcw size={12} /> Pulihkan Global</> : <><Trash2 size={12} /> Hapus massal</>}</Button></TableCell>
+                            <TableCell className="text-center">{globalDeniedFeatures.includes(menu.feature_key) ? <Badge variant="secondary">Default direset</Badge> : <Badge variant="outline">Default awal</Badge>}</TableCell>
+                            <TableCell className="text-center"><Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[10px] text-destructive hover:bg-destructive/5 hover:text-destructive" disabled={isBusy || matrixStatus !== 'ready'} onClick={() => setBulkDenyTarget(menu)} title={`Reset permission ${menu.feature_label} di semua scope.`}><Trash2 size={12} /> Hapus massal</Button></TableCell>
                           </> : <>
-                            <TableCell className="text-center">{globalDeniedFeatures.includes(menu.feature_key) ? <Badge variant="destructive">Diblokir Global</Badge> : <Checkbox checked={Boolean(permissions[menu.feature_key])} onCheckedChange={(checked) => updateFeature(menu.feature_key, checked === true)} aria-label={`Akses ${menu.feature_label}`} />}</TableCell>
+                            <TableCell className="text-center"><Checkbox checked={Boolean(permissions[menu.feature_key])} onCheckedChange={(checked) => updateFeature(menu.feature_key, checked === true)} aria-label={`Akses ${menu.feature_label}`} /></TableCell>
                             <TableCell className="text-center">{menu.feature_key === phMappingFeature && <Checkbox checked={mappingActions.can_delete} onCheckedChange={(checked) => updateMappingAction('can_delete', checked === true)} aria-label="Hak hapus mapping PH" />}</TableCell>
                             <TableCell className="text-center">{menu.feature_key === phMappingFeature && <Checkbox checked={mappingActions.can_export} onCheckedChange={(checked) => updateMappingAction('can_export', checked === true)} aria-label="Hak ekspor mapping PH" />}</TableCell>
                           </>}
@@ -493,13 +483,13 @@ export function RbacAdminPage() {
             <Dialog open={bulkDenyTarget !== null} onOpenChange={(open) => !isBusy && !open && setBulkDenyTarget(null)}>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>{globalAction === 'restore' ? `Pulihkan blokir Global ${bulkDenyTarget?.feature_label}?` : `Hapus permission ${bulkDenyTarget?.feature_label} secara massal?`}</DialogTitle>
-                  <DialogDescription>{globalAction === 'restore' ? <>Blokir Global untuk <strong>{bulkDenyTarget?.feature_label}</strong> akan dihapus. Aturan Divisi, Jabatan, Pegawai, dan default kembali menentukan akses.</> : <>Permission <strong>{bulkDenyTarget?.feature_label}</strong> akan dinonaktifkan untuk semua orang. Aturan Global mengalahkan Divisi, Jabatan, dan Pegawai sampai blokir ini dipulihkan.</>}</DialogDescription>
+                  <DialogTitle>Reset permission {bulkDenyTarget?.feature_label} untuk semua scope?</DialogTitle>
+                  <DialogDescription>Permission <strong>{bulkDenyTarget?.feature_label}</strong> yang tersimpan di Pegawai, Jabatan, dan Divisi akan dinonaktifkan. Setelah reset ini, kamu bisa mengatur pemberian akses lagi dari masing-masing tab.</DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                   <DialogClose asChild><Button type="button" variant="outline" disabled={isBusy}>Batal</Button></DialogClose>
-                  <Button type="button" variant={globalAction === 'restore' ? 'default' : 'destructive'} disabled={isBusy || !bulkDenyTarget} onClick={() => bulkDenyTarget && void applyGlobalPermission(bulkDenyTarget)}>
-                    {busy === 'bulk-delete' ? <LoaderCircle size={14} className="animate-spin" /> : globalAction === 'restore' ? <RotateCcw size={14} /> : <Trash2 size={14} />} {globalAction === 'restore' ? 'Pulihkan Global' : 'Hapus massal'}
+                  <Button type="button" variant="destructive" disabled={isBusy || !bulkDenyTarget} onClick={() => bulkDenyTarget && void bulkDenyPermission(bulkDenyTarget)}>
+                    {busy === 'bulk-delete' ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />} Hapus massal
                   </Button>
                 </DialogFooter>
               </DialogContent>

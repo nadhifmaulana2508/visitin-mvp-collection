@@ -144,11 +144,6 @@ if (str_starts_with($action, 'rbac_')) {
                 $controller->bulkDenyPermission(readJsonBody());
                 break;
 
-            case 'rbac_global_permission_restore':
-                if ($request_method !== 'POST') sendResponse(405, 'Method harus POST', null);
-                $controller->restoreGlobalPermission(readJsonBody());
-                break;
-
             default:
                 sendResponse(404, 'Endpoint RBAC tidak ditemukan.', null);
         }

@@ -579,8 +579,10 @@ export function CreditWorkflowPage() {
       externalFilterActive={!isAgenda && Boolean(search.trim())}
       onResetExternalFilters={!isAgenda ? () => setSearch('') : undefined}
       dateFilter={dateFilter}
-      renderMobileRow={isReferralList ? (row) => {
+      renderMobileRow={!isAgenda ? (row) => {
         const item = row.original
+        const canAssignItem = isAssignment && canAssign && item.workflow_status === 'MENUNGGU_PENUGASAN'
+        const isChoosingAo = canAssignItem && assignmentId === item.id
         return <article className="credit-mobile-prospect-card">
           <div className="credit-mobile-prospect-heading">
             <div className="credit-mobile-prospect-copy"><FolderKanban size={17} aria-hidden="true" /><span><strong>{item.customer_name}</strong><small>{item.business_summary || 'Usaha atau pekerjaan belum dicatat'}</small></span></div>
@@ -592,6 +594,14 @@ export function CreditWorkflowPage() {
             <div><span>Penginput</span><strong>{item.referrer_name || '—'}</strong></div>
             <div className="credit-mobile-prospect-assigned"><span>AO pengelola</span><strong>{item.assigned_name || 'Belum ditugaskan'}</strong></div>
           </div>
+          {canAssignItem && (isChoosingAo ? <div className="credit-mobile-assignment">
+            {aoLoading ? <span className="credit-inline-loading"><LoaderCircle size={14} className="credit-spinner" /> Memuat AO cabang…</span> : <>
+              <label htmlFor={`mobile-assignment-ao-${item.id}`}>Teruskan ke AO Kredit di {item.nama_kantor || item.kode_kantor}</label>
+              <select id={`mobile-assignment-ao-${item.id}`} value={assignmentAo} onChange={(event) => setAssignmentAo(event.target.value)} aria-label={`Pilih AO untuk ${item.customer_name}`}><option value="">Pilih AO Kredit</option>{aoList.map((ao) => <option key={ao.employee_id} value={ao.employee_id}>{ao.full_name}</option>)}</select>
+              {aoList.length === 0 && <small>Belum ada AO Kredit aktif di cabang ini.</small>}
+              <div><Button size="sm" onClick={() => void submitAssignment(item)} disabled={saving || aoLoading || !assignmentAo}>Teruskan</Button><Button size="sm" variant="outline" onClick={() => setAssignmentId(null)} disabled={saving}>Batal</Button></div>
+            </>}
+          </div> : canAssignItem && <Button type="button" className="credit-mobile-assignment-trigger" variant="outline" size="sm" onClick={() => void openAssignment(item)}>Pilih AO</Button>)}
         </article>
       } : undefined}
       className="credit-table-wrap"

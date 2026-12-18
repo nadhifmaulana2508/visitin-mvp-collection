@@ -214,6 +214,7 @@ export function AccountHandlePage() {
               ariaLabel="Daftar rekening Hapus Buku"
               className="account-handle-table"
               paginationClassName="account-handle-pagination"
+              mobileCardMode="off"
               pagination={pagination ? {
                 pageIndex: pagination.page - 1,
                 pageSize: 25,

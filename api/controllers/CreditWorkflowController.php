@@ -51,6 +51,17 @@ class CreditWorkflowController
         if (visitinRbacIsAdmin($user) && visitinRbacReadUserAccess($this->db, $employeeId) === null) {
             $access = visitinRbacGrantAllMenuAccess($access);
             $access = visitinRbacApplyGlobalPermissionDenies($this->db, $access);
+            $unitKerja = trim((string)($user['unit_kerja'] ?? ''));
+            $jobPosition = trim((string)($user['job_position'] ?? ''));
+            if ($unitKerja !== '') {
+                $access = array_merge($access, visitinRbacReadScopeAccess($this->db, $unitKerja, '') ?? []);
+            }
+            if (visitinRbacIsBranchOfficeProfile($user)) {
+                $access = array_merge($access, visitinRbacReadScopeAccess($this->db, visitinRbacAllBranchScopeUnit(), '') ?? []);
+            }
+            if ($jobPosition !== '') {
+                $access = array_merge($access, visitinRbacReadScopeAccess($this->db, '', $jobPosition) ?? []);
+            }
         }
         return $access;
     }

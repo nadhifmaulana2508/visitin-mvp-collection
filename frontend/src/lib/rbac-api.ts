@@ -123,11 +123,3 @@ export function bulkDenyRbacPermission(basePath: string, featureKey: string) {
     body: JSON.stringify({ feature_key: featureKey }),
   })
 }
-
-export function restoreGlobalRbacPermission(basePath: string, featureKey: string) {
-  return request<{ feature_key: string }>(basePath, 'rbac_global_permission_restore', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ feature_key: featureKey }),
-  })
-}
