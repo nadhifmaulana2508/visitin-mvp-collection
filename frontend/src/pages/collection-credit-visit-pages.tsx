@@ -66,24 +66,26 @@ function mapError(error: unknown): { state: RequestState; message: string } {
   return { state: 'error', message: error instanceof Error ? error.message : 'Rekap kunjungan kredit gagal dimuat.' }
 }
 
-function visitHref(id: string) {
-  return `/collection/kredit/kunjungan/${encodeURIComponent(id)}`
+function visitHref(id: string, returnTo: string) {
+  const params = new URLSearchParams({ return_to: returnTo })
+  return `/collection/kredit/kunjungan/${encodeURIComponent(id)}?${params}`
 }
 
 export function CollectionCreditVisitRecapPage() {
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
+  const [searchParams, setSearchParams] = useSearchParams()
   const today = localDate(new Date())
-  const [closingDate, setClosingDate] = useState(defaultClosingDate)
-  const [actualDate, setActualDate] = useState(today)
-  const [korwil, setKorwil] = useState('all')
-  const [office, setOffice] = useState('all')
-  const [actionType, setActionType] = useState('')
-  const [actionCode, setActionCode] = useState('')
-  const [segmentFilter, setSegmentFilter] = useState('')
-  const [search, setSearch] = useState('')
+  const [closingDate, setClosingDate] = useState(searchParams.get('closing_date') || defaultClosingDate())
+  const [actualDate, setActualDate] = useState(searchParams.get('actual_date') || today)
+  const [korwil, setKorwil] = useState(searchParams.get('korwil') || 'all')
+  const [office, setOffice] = useState(searchParams.get('kode_kantor') || 'all')
+  const [actionType, setActionType] = useState(searchParams.get('jenis_tindakan') || '')
+  const [actionCode, setActionCode] = useState(searchParams.get('kode_tindakan') || '')
+  const [segmentFilter, setSegmentFilter] = useState(searchParams.get('segment') || '')
+  const [search, setSearch] = useState(searchParams.get('q') || '')
   const [debouncedSearch, setDebouncedSearch] = useState('')
-  const [page, setPage] = useState(1)
-  const [perPage, setPerPage] = useState(25)
+  const [page, setPage] = useState(Math.max(1, Number(searchParams.get('page')) || 1))
+  const [perPage, setPerPage] = useState(Math.max(1, Number(searchParams.get('per_page')) || 25))
   const [data, setData] = useState<CreditVisitListResponse | null>(null)
   const [state, setState] = useState<RequestState>('loading')
   const [errorMessage, setErrorMessage] = useState('')
@@ -104,6 +106,11 @@ export function CollectionCreditVisitRecapPage() {
     if (debouncedSearch) params.set('q', debouncedSearch)
     return params.toString()
   }, [closingDate, actualDate, page, perPage, office, korwil, actionType, actionCode, segmentFilter, debouncedSearch])
+
+  useEffect(() => {
+    const nextParams = new URLSearchParams(paramsKey)
+    if (nextParams.toString() !== searchParams.toString()) setSearchParams(nextParams, { replace: true })
+  }, [paramsKey, searchParams, setSearchParams])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -151,6 +158,12 @@ export function CollectionCreditVisitRecapPage() {
   }
 
   const pagination = data?.pagination
+  const selectedOffice = data?.offices.find((item) => item.kode_kantor === office)
+  const selectedKorwil = data?.korwils.find((item) => item.key === korwil)
+  const scopeLabel = selectedOffice
+    ? `${selectedOffice.kode_kantor} · ${selectedOffice.nama_kantor}`
+    : selectedKorwil ? selectedKorwil.label : data?.scope.label || 'Cakupan mengikuti akses akun'
+  const recapReturnTo = `/collection/kredit/kunjungan?${paramsKey}`
   return <div className="page-stack ph-visit-recap-page credit-visit-recap-page">
     <div className="ph-visit-recap-summary">
       <SummaryMetric label="Kunjungan" value={data ? countFormatter.format(data.summary.visit_count) : '—'} icon={<MapPin size={15} />} />
@@ -161,7 +174,7 @@ export function CollectionCreditVisitRecapPage() {
     <Card className="panel-card ph-visit-recap-card">
       <CardContent className="ph-visit-recap-content" aria-busy={state === 'loading'}>
         <div className="ph-visit-recap-toolbar">
-          <Badge variant="outline" className="ph-recap-scope">{data?.scope.label || 'Cakupan mengikuti akses akun'}</Badge>
+          <Badge variant="outline" className="ph-recap-scope">{scopeLabel}</Badge>
           <div className="collection-toolbar-actions">
             <CollectionSearchPopover value={search} onChange={(value) => { setSearch(value); setPage(1) }} label="Cari kunjungan kredit" placeholder="Rekening, kantor, AO, atau hasil" />
             <CollectionFiltersPopover
@@ -192,7 +205,7 @@ export function CollectionCreditVisitRecapPage() {
         {state === 'ready' && data && data.items.length > 0 && <>
           <div className="ph-visit-table-wrap"><table className="ph-visit-table"><thead><tr><th>Waktu</th><th>Debitur / rekening</th><th>Status kredit</th><th>Hasil kunjungan</th><th>Lokasi</th><th>Janji bayar terakhir</th><th>Amount collect</th><th>Baki debet actual</th><th>Kantor / AO</th><th>Petugas</th><th /></tr></thead><tbody>{data.items.map((visit) => <tr key={visit.id}>
             <td>{formatDateTime(visit.created_at)}</td>
-            <td><Link to={visitHref(visit.id)} className="ph-visit-debtor-link"><strong>{visit.debtor_name || 'Nama tidak tersedia'}</strong><small>{visit.account} · {visit.branch_code} {visit.branch_name || ''}</small><small className="ph-visit-secondary">{visit.address || 'Alamat belum tersedia'}</small></Link></td>
+            <td><Link to={visitHref(visit.id, recapReturnTo)} className="ph-visit-debtor-link"><strong>{visit.debtor_name || 'Nama tidak tersedia'}</strong><small>{visit.account} · {visit.branch_code} {visit.branch_name || ''}</small><small className="ph-visit-secondary">{visit.address || 'Alamat belum tersedia'}</small></Link></td>
             <td><Badge variant="outline">{visit.segment || '—'}</Badge></td>
             <td><Badge variant="secondary">{visit.action_code || '—'}</Badge><small className="ph-visit-secondary">{visit.action_type || '—'}</small></td>
             <td>{visit.location || '—'}<small className="ph-visit-secondary">Ditemui: {visit.person_met || '—'}</small></td>
@@ -201,9 +214,9 @@ export function CollectionCreditVisitRecapPage() {
             <td><strong>{formatCurrency(visit.baki_debet_actual)}</strong></td>
             <td>{visit.branch_name || visit.branch_code || '—'}<small className="ph-visit-secondary">AO {visit.ao_code || '—'}</small></td>
             <td>{visit.author_name || 'Petugas'}</td>
-            <td><Button asChild variant="ghost" size="icon-sm" aria-label={`Detail kunjungan ${visit.account}`}><Link to={visitHref(visit.id)}><ArrowRight size={15} /></Link></Button></td>
+            <td><Button asChild variant="ghost" size="icon-sm" aria-label={`Detail kunjungan ${visit.account}`}><Link to={visitHref(visit.id, recapReturnTo)}><ArrowRight size={15} /></Link></Button></td>
           </tr>)}</tbody></table></div>
-          <div className="ph-visit-mobile-list">{data.items.map((visit) => <Link to={visitHref(visit.id)} className="ph-visit-mobile-card" key={visit.id}><div><strong>{visit.debtor_name || 'Nama tidak tersedia'}</strong><span>{visit.account} · Kantor {visit.branch_code || '—'}</span></div><div className="ph-visit-mobile-badges"><Badge variant="outline">{visit.segment || '—'}</Badge><Badge variant="secondary">{visit.action_code || 'Kunjungan'}</Badge></div><small>{formatDateTime(visit.created_at)} · {visit.action_type || '—'} · {visit.location || 'Lokasi tidak tersedia'}</small><small>Petugas: {visit.author_name || 'Petugas'}</small><span className="ph-visit-mobile-note">{visit.address || 'Alamat belum tersedia'}</span><div className="ph-visit-mobile-values"><span>Janji terakhir<strong>{formatCurrency(visit.latest_promise_amount)}</strong></span><span>Amount collect<strong>{formatCurrency(visit.amount_collect)}</strong></span><span>Baki debet<strong>{formatCurrency(visit.baki_debet_actual)}</strong></span></div></Link>)}</div>
+          <div className="ph-visit-mobile-list">{data.items.map((visit) => <Link to={visitHref(visit.id, recapReturnTo)} className="ph-visit-mobile-card" key={visit.id}><div><strong>{visit.debtor_name || 'Nama tidak tersedia'}</strong><span>{visit.account} · Kantor {visit.branch_code || '—'}</span></div><div className="ph-visit-mobile-badges"><Badge variant="outline">{visit.segment || '—'}</Badge><Badge variant="secondary">{visit.action_code || 'Kunjungan'}</Badge></div><small>{formatDateTime(visit.created_at)} · {visit.action_type || '—'} · {visit.location || 'Lokasi tidak tersedia'}</small><small>Petugas: {visit.author_name || 'Petugas'}</small><span className="ph-visit-mobile-note">{visit.address || 'Alamat belum tersedia'}</span><div className="ph-visit-mobile-values"><span>Janji terakhir<strong>{formatCurrency(visit.latest_promise_amount)}</strong></span><span>Amount collect<strong>{formatCurrency(visit.amount_collect)}</strong></span><span>Baki debet<strong>{formatCurrency(visit.baki_debet_actual)}</strong></span></div></Link>)}</div>
           <VisitPagination page={pagination?.page || page} totalPages={pagination?.total_pages || 1} total={pagination?.total_rows || 0} onPageChange={setPage} />
         </>}
         {state === 'ready' && data && data.items.length === 0 && <div className="ph-visit-empty"><Search size={19} /><strong>{pagination?.total_rows ? 'Tidak ada kunjungan yang cocok' : 'Belum ada catatan kunjungan kredit'}</strong><p>{pagination?.total_rows ? 'Ubah pencarian atau pilihan filter.' : 'Kunjungan kredit yang disimpan akan tampil di sini.'}</p></div>}

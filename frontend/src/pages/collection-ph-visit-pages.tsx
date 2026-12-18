@@ -501,6 +501,9 @@ export function CollectionPhVisitHistoryPage({ assignedOnly = false }: { assigne
 
 export function CollectionPhVisitDetailPage({ assignedOnly = false }: { assignedOnly?: boolean } = {}) {
   const { account = '', visitId = '' } = useParams()
+  const [detailParams] = useSearchParams()
+  const requestedReturnTo = detailParams.get('return_to') || ''
+  const recapReturnTo = requestedReturnTo.startsWith('/collection/hapus-buku/kunjungan?') ? requestedReturnTo : ''
   const { state, debtor, errorMessage, basePath, rangeQuery } = usePhDebtor(account, assignedOnly)
   const visitQuery = usePhVisitDetail(visitId, assignedOnly)
 
@@ -516,7 +519,7 @@ export function CollectionPhVisitDetailPage({ assignedOnly = false }: { assigned
   const hasCoordinates = typeof visit.latitude === 'number' && typeof visit.longitude === 'number'
   return <div className="page-stack">
     <div className="breadcrumbs"><Link to={assignedOnly ? '/account-handle' : '/collection/hapus-buku'}>{assignedOnly ? 'Account Handle' : 'Hapus Buku'}</Link><ChevronRight size={14} /><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>{debtor.nama_nasabah || debtor.nomor_rekening}</Link><ChevronRight size={14} /><span>Detail kunjungan</span></div>
-    <PageHeader className="history-intro ph-detail-intro" eyebrow={<div className="overline">Hasil kunjungan · {visit.id}</div>} title={actionLabel(visit.actionCode)} description={<>{debtor.nama_nasabah || 'Nama tidak tersedia'} <i>·</i> {debtor.nomor_rekening}</>} actions={<Button asChild variant="outline"><Link to={withRangeQuery(`${accountPath(account, assignedOnly)}/riwayat`, rangeQuery)}><ArrowLeft size={15} /> Riwayat kunjungan</Link></Button>} />
+    <PageHeader className="history-intro ph-detail-intro" eyebrow={<div className="overline">Hasil kunjungan · {visit.id}</div>} title={actionLabel(visit.actionCode)} description={<>{debtor.nama_nasabah || 'Nama tidak tersedia'} <i>·</i> {debtor.nomor_rekening}</>} actions={<Button asChild variant="outline"><Link to={recapReturnTo || withRangeQuery(`${accountPath(account, assignedOnly)}/riwayat`, rangeQuery)}><ArrowLeft size={15} /> {recapReturnTo ? 'Kembali ke rekap' : 'Riwayat kunjungan'}</Link></Button>} />
     <div className="ph-visit-detail-meta"><span><CalendarClock size={15} /> {formatDateTime(visit.createdAt)}</span><Badge variant="outline">Hapus Buku</Badge><Badge variant="secondary">{visit.actionCode}</Badge></div>
     <div className="ph-visit-detail-grid">
       <Card className="panel-card"><CardHeader className="panel-heading"><div><CardTitle>Hasil kunjungan</CardTitle><CardDescription>Ringkasan tindakan dan tindak lanjut.</CardDescription></div></CardHeader>
@@ -945,22 +948,24 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
 
 export function CollectionPhVisitRecapPage() {
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
-  const [search, setSearch] = useState('')
-  const [korwilFilter, setKorwilFilter] = useState('all')
-  const [employeeFilter, setEmployeeFilter] = useState('all')
-  const [officeFilter, setOfficeFilter] = useState('all')
-  const [closingDate, setClosingDate] = useState('2026-11-30')
-  const [actualDate, setActualDate] = useState(() => defaultActualDate('2026-11-30'))
-  const [writeoffYear, setWriteoffYear] = useState('all')
-  const [paymentStatus, setPaymentStatus] = useState('all')
-  const [visitStatus, setVisitStatus] = useState('all')
-  const [promiseAction, setPromiseAction] = useState('all')
-  const [visitFrequency, setVisitFrequency] = useState('all')
-  const [kabupatenFilter, setKabupatenFilter] = useState('all')
-  const [kecamatanFilter, setKecamatanFilter] = useState('all')
-  const [desaFilter, setDesaFilter] = useState('all')
-  const [page, setPage] = useState(1)
-  const [perPage, setPerPage] = useState(25)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialClosingDate = searchParams.get('created') || '2026-11-30'
+  const [search, setSearch] = useState(searchParams.get('q') || '')
+  const [korwilFilter, setKorwilFilter] = useState(searchParams.get('korwil') || 'all')
+  const [employeeFilter, setEmployeeFilter] = useState(searchParams.get('employee_id') || 'all')
+  const [officeFilter, setOfficeFilter] = useState(searchParams.get('kode_kantor') || 'all')
+  const [closingDate, setClosingDate] = useState(initialClosingDate)
+  const [actualDate, setActualDate] = useState(searchParams.get('actual_date') || defaultActualDate(initialClosingDate))
+  const [writeoffYear, setWriteoffYear] = useState(searchParams.get('writeoff_year') || 'all')
+  const [paymentStatus, setPaymentStatus] = useState(searchParams.get('payment_status') || 'all')
+  const [visitStatus, setVisitStatus] = useState(searchParams.get('visit_status') || 'all')
+  const [promiseAction, setPromiseAction] = useState(searchParams.get('promise_action') || 'all')
+  const [visitFrequency, setVisitFrequency] = useState(searchParams.get('visit_frequency') || 'all')
+  const [kabupatenFilter, setKabupatenFilter] = useState(searchParams.get('kabupaten_kota') || 'all')
+  const [kecamatanFilter, setKecamatanFilter] = useState(searchParams.get('kecamatan') || 'all')
+  const [desaFilter, setDesaFilter] = useState(searchParams.get('desa') || 'all')
+  const [page, setPage] = useState(Math.max(1, Number(searchParams.get('page')) || 1))
+  const [perPage, setPerPage] = useState(Math.max(1, Number(searchParams.get('per_page')) || 25))
   const [exporting, setExporting] = useState(false)
   const [state, setState] = useState<VisitRequestState>('loading')
   const [data, setData] = useState<PhVisitListResponse | null>(null)
@@ -981,6 +986,11 @@ export function CollectionPhVisitRecapPage() {
     if (desaFilter !== 'all') params.set('desa', desaFilter)
     return params.toString()
   }, [page, perPage, closingDate, actualDate, search, korwilFilter, employeeFilter, officeFilter, writeoffYear, paymentStatus, visitStatus, promiseAction, visitFrequency, kabupatenFilter, kecamatanFilter, desaFilter])
+
+  useEffect(() => {
+    const nextParams = new URLSearchParams(paramsKey)
+    if (nextParams.toString() !== searchParams.toString()) setSearchParams(nextParams, { replace: true })
+  }, [paramsKey, searchParams, setSearchParams])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -1085,13 +1095,22 @@ export function CollectionPhVisitRecapPage() {
   if (!data) return <PhPageLoading />
 
   const { items, summary, employees, offices, korwils, regions, scope, pagination, amount_call: amountCall } = data
+  const selectedOffice = offices.find((item) => item.kode_kantor === officeFilter)
+  const selectedKorwil = korwils.find((item) => item.key === korwilFilter)
+  const scopeLabel = selectedOffice
+    ? `${selectedOffice.kode_kantor} · ${selectedOffice.nama_kantor}`
+    : selectedKorwil ? selectedKorwil.label : scope.label
+  const recapReturnTo = `/collection/hapus-buku/kunjungan?${paramsKey}`
+  const visitDetailParams = new URLSearchParams(paramsKey)
+  visitDetailParams.set('return_to', recapReturnTo)
+  const visitDetailQuery = visitDetailParams.toString()
 
   return <div className="page-stack ph-visit-recap-page">
     <div className="ph-visit-recap-summary"><SummaryMetric label="Kunjungan / debitur dikunjungi" value={`${countFormatter.format(summary.visit_count)} / ${countFormatter.format(summary.debtor_count)}`} icon={<MapPin size={15} />} /><SummaryMetric label="Petugas" value={countFormatter.format(summary.employee_count)} icon={<UserRound size={15} />} /><SummaryMetric label={`Janji bayar · ${new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(new Date(`${actualDate}T00:00:00`))}`} value={formatPhCurrency(summary.total_promise_amount)} icon={<CalendarClock size={15} />} /><SummaryMetric label="Amount Call" value={amountCall.available ? formatPhCurrency(summary.total_amount_call) : '—'} icon={<Wallet size={15} />} /></div>
     <Card className="panel-card ph-visit-recap-card">
       <CardContent className="ph-visit-recap-content" aria-busy={state === 'loading'}>
         <div className="ph-visit-recap-toolbar">
-          <Badge variant="outline" className="ph-recap-scope">{scope.label}</Badge>
+          <Badge variant="outline" className="ph-recap-scope">{scopeLabel}</Badge>
           <div className="collection-toolbar-actions">
             <CollectionSearchPopover value={search} onChange={updateSearch} label="Cari kunjungan PH" placeholder="Cari debitur, rekening, hasil…" />
             <Button type="button" variant="outline" size="icon" className="collection-toolbar-icon" aria-label="Unduh rekap kunjungan PH sebagai Excel" title="Unduh rekap Excel (.xlsx)" onClick={() => void downloadRecapExcel()} disabled={exporting || state !== 'ready'}>
@@ -1130,11 +1149,11 @@ export function CollectionPhVisitRecapPage() {
         {items.length ? <>
           <div className="ph-visit-table-wrap"><table className="ph-visit-table"><thead><tr><th>Waktu</th><th>Debitur / rekening</th><th>Hasil kunjungan</th><th>Lokasi</th><th>Nominal janji</th><th>Amount Call</th><th>Saldo PH</th><th>Petugas</th></tr></thead><tbody>{items.map((visit) => {
             const address = [visit.address, visit.village, visit.district, visit.regency].filter((value) => value?.trim()).join(', ')
-            return <tr key={visit.id}><td><Link to={visitPath(visit)} className="ph-visit-time-link" aria-label={`Buka riwayat kunjungan ${visit.debtorName}`}>{formatDateTime(visit.createdAt)}</Link></td><td><Link to={accountPath(visit.account)} className="ph-visit-debtor-link"><strong>{visit.debtorName}</strong><small>{visit.account} · {visit.branchCode || '—'}{visit.branchName ? ` ${visit.branchName}` : ''}</small><small className="ph-visit-secondary">{address || 'Alamat belum tersedia'}</small></Link></td><td><Badge variant="secondary">{visit.actionCode}</Badge><small className="ph-visit-secondary">{visit.actionType}</small></td><td>{visit.location}<small className="ph-visit-secondary">Ditemui: {visit.personMet}</small></td><td>{visit.promiseAmount ? formatPhCurrency(visit.promiseAmount) : '—'}{visit.promiseDate && <small className="ph-visit-secondary">Janji: {formatPhDate(visit.promiseDate)}</small>}</td><td>{formatPhCurrency(visit.amountCall)}<small className="ph-visit-secondary">Terakhir: {formatPhDate(visit.lastPaymentDate)}</small></td><td><strong>{formatPhCurrency(visit.phBalance)}</strong></td><td>{visit.author}</td></tr>
+            return <tr key={visit.id}><td><Link to={visitPath(visit, visitDetailQuery)} className="ph-visit-time-link" aria-label={`Buka riwayat kunjungan ${visit.debtorName}`}>{formatDateTime(visit.createdAt)}</Link></td><td><Link to={accountPath(visit.account)} className="ph-visit-debtor-link"><strong>{visit.debtorName}</strong><small>{visit.account} · {visit.branchCode || '—'}{visit.branchName ? ` ${visit.branchName}` : ''}</small><small className="ph-visit-secondary">{address || 'Alamat belum tersedia'}</small></Link></td><td><Badge variant="secondary">{visit.actionCode}</Badge><small className="ph-visit-secondary">{visit.actionType}</small></td><td>{visit.location}<small className="ph-visit-secondary">Ditemui: {visit.personMet}</small></td><td>{visit.promiseAmount ? formatPhCurrency(visit.promiseAmount) : '—'}{visit.promiseDate && <small className="ph-visit-secondary">Janji: {formatPhDate(visit.promiseDate)}</small>}</td><td>{formatPhCurrency(visit.amountCall)}<small className="ph-visit-secondary">Terakhir: {formatPhDate(visit.lastPaymentDate)}</small></td><td><strong>{formatPhCurrency(visit.phBalance)}</strong></td><td>{visit.author}</td></tr>
           })}</tbody></table></div>
           <div className="ph-visit-mobile-list">{items.map((visit) => {
             const address = [visit.address, visit.village, visit.district, visit.regency].filter((value) => value?.trim()).join(', ')
-            return <Link to={visitPath(visit)} className="ph-visit-mobile-card" key={visit.id}><div><strong>{visit.debtorName}</strong><span>{visit.account} · Kantor {visit.branchCode || '—'}</span></div><Badge variant="secondary">{visit.actionCode}</Badge><small>{visit.author} · {visit.actionType} · {visit.location} · {formatDateTime(visit.createdAt)}</small><span className="ph-visit-mobile-note">{address || 'Alamat belum tersedia'}</span><div className="ph-visit-mobile-values"><span>Janji bayar<strong>{formatPhCurrency(visit.promiseAmount)}</strong><small>Janji: {formatPhDate(visit.promiseDate)}</small></span><span>Amount Call<strong>{formatPhCurrency(visit.amountCall)}</strong><small>Terakhir: {formatPhDate(visit.lastPaymentDate)}</small></span><span>Saldo PH<strong>{formatPhCurrency(visit.phBalance)}</strong></span></div></Link>
+            return <Link to={visitPath(visit, visitDetailQuery)} className="ph-visit-mobile-card" key={visit.id}><div><strong>{visit.debtorName}</strong><span>{visit.account} · Kantor {visit.branchCode || '—'}</span></div><Badge variant="secondary">{visit.actionCode}</Badge><small>{visit.author} · {visit.actionType} · {visit.location} · {formatDateTime(visit.createdAt)}</small><span className="ph-visit-mobile-note">{address || 'Alamat belum tersedia'}</span><div className="ph-visit-mobile-values"><span>Janji bayar<strong>{formatPhCurrency(visit.promiseAmount)}</strong><small>Janji: {formatPhDate(visit.promiseDate)}</small></span><span>Amount Call<strong>{formatPhCurrency(visit.amountCall)}</strong><small>Terakhir: {formatPhDate(visit.lastPaymentDate)}</small></span><span>Saldo PH<strong>{formatPhCurrency(visit.phBalance)}</strong></span></div></Link>
           })}</div>
           <VisitPagination page={pagination.page} totalPages={pagination.total_pages} onPageChange={setPage} />
         </> : <div className="ph-visit-empty"><Search size={19} /><strong>{pagination.total_rows ? 'Tidak ada kunjungan yang cocok' : 'Belum ada catatan kunjungan PH'}</strong><p>{pagination.total_rows ? 'Ubah pencarian atau pilihan filter.' : 'Kunjungan yang disimpan pada rekening PH akan tampil di sini.'}</p>{!pagination.total_rows && <Button asChild variant="outline"><Link to="/collection/hapus-buku"><Plus size={15} /> Pilih rekening PH</Link></Button>}</div>}
