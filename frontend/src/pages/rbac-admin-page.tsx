@@ -280,6 +280,7 @@ export function RbacAdminPage() {
       await saveRbacMatrix(basePath, payload)
       setDirty(false)
       setMatrixRevision((current) => current + 1)
+      setBootstrapRevision((current) => current + 1)
       toast.success(mode === 'user'
         ? 'Override pegawai tersimpan'
         : mode === 'division'
@@ -301,6 +302,7 @@ export function RbacAdminPage() {
     try {
       await resetRbacUsers(basePath, selectedUsers)
       setMatrixRevision((current) => current + 1)
+      setBootstrapRevision((current) => current + 1)
       toast.success('Override dihapus; akses kembali mengikuti jabatan dan divisi')
     } catch (error) {
       setStatusText(errorMessage(error))
@@ -317,6 +319,7 @@ export function RbacAdminPage() {
       await bulkDenyRbacPermission(basePath, menu.feature_key)
       setBulkDenyTarget(null)
       setMatrixRevision((current) => current + 1)
+      setBootstrapRevision((current) => current + 1)
       toast.success(`Permission ${menu.feature_label} direset massal`, { description: 'Akses dapat dinyalakan lagi melalui tab Divisi, Jabatan, atau Pegawai.' })
     } catch (error) {
       setStatusText(errorMessage(error))
@@ -426,10 +429,11 @@ export function RbacAdminPage() {
                   <TableHeader className="sticky top-0 z-10 bg-muted/95 backdrop-blur [&_tr]:border-border/70">
                     <TableRow className="hover:bg-transparent">
                       {mode === 'global' ? <>
-                        <TableHead className="w-[44%] text-xs text-muted-foreground">Fitur / permission</TableHead>
-                        <TableHead className="w-[24%] text-xs text-muted-foreground">Kelompok</TableHead>
-                        <TableHead className="w-[17%] text-center text-xs text-muted-foreground">Status global</TableHead>
-                        <TableHead className="w-[15%] text-center text-xs text-muted-foreground">Aksi</TableHead>
+                        <TableHead className="w-[39%] text-xs text-muted-foreground">Fitur / permission</TableHead>
+                        <TableHead className="w-[21%] text-xs text-muted-foreground">Kelompok</TableHead>
+                        <TableHead className="w-[16%] text-center text-xs text-muted-foreground">Status global</TableHead>
+                        <TableHead className="w-[14%] text-center text-xs text-muted-foreground">Aksi</TableHead>
+                        <TableHead className="w-[10%] text-center text-xs text-muted-foreground">Pegawai dapat akses</TableHead>
                       </> : <>
                         <TableHead className="w-[42%] text-xs text-muted-foreground">Fitur / tindakan</TableHead>
                         <TableHead className="w-[27%] text-xs text-muted-foreground">Kelompok</TableHead>
@@ -440,9 +444,9 @@ export function RbacAdminPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {matrixStatus === 'loading' && <TableRow><TableCell colSpan={mode === 'global' ? 4 : 5} className="h-28 text-center text-muted-foreground"><LoaderCircle size={16} className="mr-2 inline animate-spin" /> Memuat matrix akses...</TableCell></TableRow>}
-                    {matrixStatus === 'error' && <TableRow><TableCell colSpan={mode === 'global' ? 4 : 5} className="h-28 text-center"><div className="grid justify-items-center gap-2 text-sm text-muted-foreground"><span>{matrixError}</span><Button size="sm" variant="outline" onClick={retry}><RotateCcw size={13} /> Coba lagi</Button></div></TableCell></TableRow>}
-                    {matrixStatus === 'idle' && <TableRow><TableCell colSpan={mode === 'global' ? 4 : 5} className="h-28 text-center text-sm text-muted-foreground">{statusText}</TableCell></TableRow>}
+                    {matrixStatus === 'loading' && <TableRow><TableCell colSpan={5} className="h-28 text-center text-muted-foreground"><LoaderCircle size={16} className="mr-2 inline animate-spin" /> Memuat matrix akses...</TableCell></TableRow>}
+                    {matrixStatus === 'error' && <TableRow><TableCell colSpan={5} className="h-28 text-center"><div className="grid justify-items-center gap-2 text-sm text-muted-foreground"><span>{matrixError}</span><Button size="sm" variant="outline" onClick={retry}><RotateCcw size={13} /> Coba lagi</Button></div></TableCell></TableRow>}
+                    {matrixStatus === 'idle' && <TableRow><TableCell colSpan={5} className="h-28 text-center text-sm text-muted-foreground">{statusText}</TableCell></TableRow>}
                     {matrixStatus === 'ready' && groupedMenus.map(([group, groupItems]) => {
                       const availableGroupItems = groupItems
                       const enabledInGroup = availableGroupItems.filter((menu) => permissions[menu.feature_key]).length
@@ -451,7 +455,7 @@ export function RbacAdminPage() {
                         <TableRow key={`group-${group}`} className="border-border/60 bg-muted/45 hover:bg-muted/45">
                           {mode === 'global' ? <>
                             <TableCell><div className="grid"><strong className="text-xs">{group}</strong><small className="text-[10px] text-muted-foreground">{groupItems.length} permission</small></div></TableCell>
-                            <TableCell /><TableCell /><TableCell />
+                            <TableCell /><TableCell /><TableCell /><TableCell />
                           </> : <>
                             <TableCell><div className="flex items-center gap-2"><Checkbox checked={groupChecked} disabled={!availableGroupItems.length} onCheckedChange={(checked) => updateGroup(groupItems, checked === true)} aria-label={`Pilih semua fitur ${group}`} /><span className="grid"><strong className="text-xs">{group}</strong><small className="text-[10px] text-muted-foreground">{groupItems.length} fitur</small></span></div></TableCell>
                             <TableCell />
@@ -466,6 +470,7 @@ export function RbacAdminPage() {
                           {mode === 'global' ? <>
                             <TableCell className="text-center">{globalDeniedFeatures.includes(menu.feature_key) ? <Badge variant="secondary">Default direset</Badge> : <Badge variant="outline">Default awal</Badge>}</TableCell>
                             <TableCell className="text-center"><Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[10px] text-destructive hover:bg-destructive/5 hover:text-destructive" disabled={isBusy || matrixStatus !== 'ready'} onClick={() => setBulkDenyTarget(menu)} title={`Reset permission ${menu.feature_label} di semua scope.`}><Trash2 size={12} /> Hapus massal</Button></TableCell>
+                            <TableCell className="text-center"><Badge variant="outline" title={`${bootstrap?.permission_counts?.[menu.feature_key] ?? 0} dari ${users.length} pegawai aktif`}>{bootstrap?.permission_counts?.[menu.feature_key] ?? 0} pegawai</Badge></TableCell>
                           </> : <>
                             <TableCell className="text-center"><Checkbox checked={Boolean(permissions[menu.feature_key])} onCheckedChange={(checked) => updateFeature(menu.feature_key, checked === true)} aria-label={`Akses ${menu.feature_label}`} /></TableCell>
                             <TableCell className="text-center">{menu.feature_key === phMappingFeature && <Checkbox checked={mappingActions.can_delete} onCheckedChange={(checked) => updateMappingAction('can_delete', checked === true)} aria-label="Hak hapus mapping PH" />}</TableCell>
@@ -474,7 +479,7 @@ export function RbacAdminPage() {
                         </TableRow>)}
                       </Fragment>
                     })}
-                    {matrixStatus === 'ready' && !menus.length && <TableRow><TableCell colSpan={mode === 'global' ? 4 : 5} className="h-28 text-center text-sm text-muted-foreground">Belum ada menu yang dapat diatur.</TableCell></TableRow>}
+                    {matrixStatus === 'ready' && !menus.length && <TableRow><TableCell colSpan={5} className="h-28 text-center text-sm text-muted-foreground">Belum ada menu yang dapat diatur.</TableCell></TableRow>}
                   </TableBody>
                 </Table>
               </div>

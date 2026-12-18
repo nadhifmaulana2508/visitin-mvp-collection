@@ -64,6 +64,67 @@ class RbacController
         return $permissions;
     }
 
+    private function effectivePermissionCounts(array $users): array
+    {
+        $catalog = visitinRbacCatalog();
+        $counts = array_fill_keys(array_column($catalog, 'feature_key'), 0);
+        if (!$users) return $counts;
+
+        $accessKeysByFeature = [];
+        foreach ($catalog as $menu) $accessKeysByFeature[$menu['feature_key']] = $menu['access_key'];
+
+        $userOverrides = [];
+        $stmt = $this->pdo->query("SELECT up.employee_id, m.feature_key, up.can_view
+            FROM rbac_user_permission up
+            INNER JOIN rbac_menu m ON m.id = up.menu_id
+            WHERE up.is_active = 1 AND m.is_active = 1 AND m.feature_key LIKE 'visitin:%'");
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $feature = (string)$row['feature_key'];
+            $accessKey = $accessKeysByFeature[$feature] ?? null;
+            if ($accessKey !== null) $userOverrides[(string)$row['employee_id']][$accessKey] = (int)$row['can_view'] === 1;
+        }
+
+        $baseAccessByProfile = [];
+        $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
+        foreach ($users as $user) {
+            $employeeId = trim((string)($user['employee_id'] ?? ''));
+            if ($employeeId === '') continue;
+            $profileKey = json_encode([
+                $user['job_position'] ?? '', $user['unit_kerja'] ?? '', $user['group_jabatan'] ?? '',
+                $user['kode_kantor'] ?? '', $user['branch_name'] ?? '', $user['access_korwil'] ?? '',
+            ], JSON_UNESCAPED_UNICODE);
+            if (!isset($baseAccessByProfile[$profileKey])) {
+                $baseAccessByProfile[$profileKey] = visitinRbacMenuAccess(
+                    $this->pdo,
+                    (string)($user['job_position'] ?? ''),
+                    (string)($user['unit_kerja'] ?? ''),
+                    '',
+                    $user
+                );
+            }
+            $access = $baseAccessByProfile[$profileKey];
+            $override = $userOverrides[$employeeId] ?? [];
+            if ($employeeId === $actorId && visitinRbacIsAdmin($this->actor) && !$override) {
+                $access = visitinRbacGrantAllMenuAccess($access);
+                $access = visitinRbacApplyGlobalPermissionDenies($this->pdo, $access);
+                if (trim((string)($user['unit_kerja'] ?? '')) !== '') {
+                    $access = array_merge($access, visitinRbacReadScopeAccess($this->pdo, (string)$user['unit_kerja'], '') ?? []);
+                }
+                if (visitinRbacIsBranchOfficeProfile($user)) {
+                    $access = array_merge($access, visitinRbacReadScopeAccess($this->pdo, visitinRbacAllBranchScopeUnit(), '') ?? []);
+                }
+                if (trim((string)($user['job_position'] ?? '')) !== '') {
+                    $access = array_merge($access, visitinRbacReadScopeAccess($this->pdo, '', (string)$user['job_position']) ?? []);
+                }
+            }
+            $access = visitinRbacDerivedMenuAccess(array_merge($access, $override));
+            foreach ($catalog as $menu) {
+                if (!empty($access[$menu['access_key']])) $counts[$menu['feature_key']]++;
+            }
+        }
+        return $counts;
+    }
+
     private function mappingActionPermissions(array $input): array
     {
         $all = $input['action_permissions'] ?? [];
@@ -218,12 +279,14 @@ class RbacController
                 'sort_order' => $menu['sort_order'],
             ];
         }, visitinRbacCatalog());
+        $permissionCounts = $this->effectivePermissionCounts($users);
 
         sendResponse(200, 'Matrix akses menu berhasil dimuat.', [
             'menus' => $menus,
             'jobs' => $jobs,
             'divisions' => $divisions,
             'users' => $users,
+            'permission_counts' => $permissionCounts,
         ]);
     }
 

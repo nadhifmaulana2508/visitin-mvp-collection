@@ -19,6 +19,7 @@ export type RbacBootstrap = {
   jobs: string[]
   divisions: string[]
   users: RbacUser[]
+  permission_counts?: Record<string, number>
 }
 
 export type RbacPermission = {
