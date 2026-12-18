@@ -36,6 +36,7 @@ function describeMetadata(metadata: Record<string, unknown> | null) {
     const menuLabels: Record<string, string> = {
       'visitin:page:home': 'Dashboard',
       'visitin:page:ph_visits': 'Rekap PH',
+      'visitin:page:ph_report': 'Laporan PH per KC',
       'visitin:page:hapus_buku': 'Hapus Buku',
       'visitin:page:collection_be': 'BE 180+',
       'visitin:page:collection_fe': 'FE >30',

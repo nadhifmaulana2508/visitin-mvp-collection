@@ -201,6 +201,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
             error_log('Visitin React menu access lookup failed: ' . $error->getMessage());
             $menuAccess = array_merge($menuAccess, [
                 'can_access_ph_visits' => false,
+                'can_access_ph_report' => false,
                 'can_access_ph_mapping_progress' => false,
                 'can_access_hapus_buku' => false,
                 'can_access_be' => false,
@@ -273,6 +274,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
             'creditWorkspace' => !$isAuditLogRoute && !empty($menuAccess['can_access_credit_workspace']),
             'dashboard' => !$isAuditLogRoute && !empty($menuAccess['can_access_home']),
             'phVisits' => !$isAuditLogRoute && !empty($menuAccess['can_access_ph_visits']),
+            'phReport' => !$isAuditLogRoute && !empty($menuAccess['can_access_ph_report']),
             'phMappingProgress' => !$isAuditLogRoute && !empty($menuAccess['can_access_ph_mapping_progress']),
             'collection' => [
                 'hapus-buku' => !$isAuditLogRoute && !empty($menuAccess['can_access_hapus_buku']),

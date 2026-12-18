@@ -16,6 +16,7 @@ function visitinRbacCatalog(): array
         ['feature_key' => 'visitin:workspace:credit', 'feature_label' => 'Kredit', 'page_slug' => null, 'module_name' => 'Sidebar lvl 1', 'sort_order' => 2, 'access_key' => 'can_access_credit_workspace'],
         ['feature_key' => 'visitin:page:home', 'feature_label' => 'Dashboard', 'page_slug' => 'home', 'module_name' => 'Ruang kerja', 'sort_order' => 10, 'access_key' => 'can_access_home'],
         ['feature_key' => 'visitin:page:ph_visits', 'feature_label' => 'Rekap Kunjungan PH', 'page_slug' => 'collection/hapus-buku/kunjungan', 'module_name' => 'Aktivitas', 'sort_order' => 20, 'access_key' => 'can_access_ph_visits'],
+        ['feature_key' => 'visitin:page:ph_report', 'feature_label' => 'Laporan PH per KC', 'page_slug' => 'collection/hapus-buku/laporan', 'module_name' => 'Aktivitas', 'sort_order' => 22, 'access_key' => 'can_access_ph_report'],
         ['feature_key' => 'visitin:page:ph_mapping_progress', 'feature_label' => 'Progres Mapping PH', 'page_slug' => 'collection/hapus-buku/progres-mapping', 'module_name' => 'Aktivitas', 'sort_order' => 25, 'access_key' => 'can_access_ph_mapping_progress'],
         ['feature_key' => 'visitin:page:hapus_buku', 'feature_label' => 'Hapus Buku', 'page_slug' => 'collection/hapus-buku', 'module_name' => 'Penagihan', 'sort_order' => 30, 'access_key' => 'can_access_hapus_buku'],
         ['feature_key' => 'visitin:page:collection_be', 'feature_label' => 'BE · 180+ hari', 'page_slug' => 'collection/be', 'module_name' => 'Penagihan', 'sort_order' => 40, 'access_key' => 'can_access_be'],
@@ -147,6 +148,7 @@ function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): arr
         // office or Korwil scope server-side.
         'can_access_hapus_buku' => $isDeveloper || $isLeader || $isAoRemedial,
         'can_access_ph_visits' => $isDeveloper || $isLeader || $isAoRemedial,
+        'can_access_ph_report' => $isDeveloper || $isLeader || $isAoRemedial,
         'can_access_ph_mapping_progress' => $isDeveloper || $isLeader || $isHeadOfficeScope || $isKorwilScope,
         'can_delete_ph_mapping' => false,
         'can_export_ph_mapping' => false,
@@ -320,7 +322,7 @@ function visitinRbacEnsureSchema(PDO $pdo): void
 
     // Bump this key when the static menu catalog changes; syncing it on every
     // API request creates needless writes and serializes otherwise independent reads.
-    $catalogVersion = 'visitin_menu_catalog_v4';
+    $catalogVersion = 'visitin_menu_catalog_v5';
     $catalogCheck = $pdo->prepare(
         'SELECT 1 FROM visitin_rbac_migration WHERE migration_key = :migration_key LIMIT 1'
     );
@@ -357,6 +359,46 @@ function visitinRbacEnsureSchema(PDO $pdo): void
     }
 
     visitinRbacMigrateLegacyMenuAccess($pdo);
+    visitinRbacMigratePhReportPermissions($pdo);
+}
+
+function visitinRbacMigratePhReportPermissions(PDO $pdo): void
+{
+    $migrationKey = 'ph_report_permissions_v1';
+    $check = $pdo->prepare('SELECT 1 FROM visitin_rbac_migration WHERE migration_key = :migration_key LIMIT 1');
+    $check->execute(['migration_key' => $migrationKey]);
+    if ($check->fetchColumn()) return;
+
+    $pdo->beginTransaction();
+    try {
+        $claim = $pdo->prepare('INSERT IGNORE INTO visitin_rbac_migration (migration_key) VALUES (:migration_key)');
+        $claim->execute(['migration_key' => $migrationKey]);
+        if ($claim->rowCount() === 1) {
+            $menuIds = $pdo->prepare('SELECT id FROM rbac_menu WHERE feature_key = :feature_key LIMIT 1');
+            $menuIds->execute(['feature_key' => 'visitin:page:ph_visits']);
+            $visitsMenuId = $menuIds->fetchColumn();
+            $menuIds->execute(['feature_key' => 'visitin:page:ph_report']);
+            $reportMenuId = $menuIds->fetchColumn();
+            if ($visitsMenuId !== false && $reportMenuId !== false) {
+                $copyRolePermissions = $pdo->prepare('INSERT IGNORE INTO rbac_jabatan_permission
+                    (unit_kerja, job_position, group_jabatan, kode_kantor, menu_id, can_view, can_create, can_update, can_delete, can_export, is_active, updated_by)
+                    SELECT source.unit_kerja, source.job_position, source.group_jabatan, source.kode_kantor, :report_menu_id,
+                        source.can_view, 0, 0, 0, 0, source.is_active, source.updated_by
+                    FROM rbac_jabatan_permission source WHERE source.menu_id = :visits_menu_id');
+                $copyRolePermissions->execute(['report_menu_id' => $reportMenuId, 'visits_menu_id' => $visitsMenuId]);
+
+                $copyUserPermissions = $pdo->prepare('INSERT IGNORE INTO rbac_user_permission
+                    (employee_id, menu_id, can_view, can_create, can_update, can_delete, can_export, is_active, updated_by)
+                    SELECT source.employee_id, :report_menu_id, source.can_view, 0, 0, 0, 0, source.is_active, source.updated_by
+                    FROM rbac_user_permission source WHERE source.menu_id = :visits_menu_id');
+                $copyUserPermissions->execute(['report_menu_id' => $reportMenuId, 'visits_menu_id' => $visitsMenuId]);
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
 }
 
 function visitinRbacMigrateLegacyMenuAccess(PDO $pdo): void

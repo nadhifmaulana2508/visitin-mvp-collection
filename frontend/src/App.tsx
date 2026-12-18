@@ -78,7 +78,7 @@ function RouteLoading() {
   return <div className="route-loading" role="status">Memuat tampilan…</div>
 }
 
-type MenuKey = 'dashboard' | 'phVisits' | 'phMappingProgress' | 'hapus-buku' | 'be' | 'fe' | 'sc'
+type MenuKey = 'dashboard' | 'phVisits' | 'phReport' | 'phMappingProgress' | 'hapus-buku' | 'be' | 'fe' | 'sc'
 
 function canAccessMenu(menu: MenuKey) {
   const access = appContext?.menuAccess
@@ -86,6 +86,7 @@ function canAccessMenu(menu: MenuKey) {
   if (access.collectionWorkspace === false) return false
   if (menu === 'dashboard') return access.dashboard !== false
   if (menu === 'phVisits') return access.phVisits !== false
+  if (menu === 'phReport') return access.phReport !== false
   if (menu === 'phMappingProgress') return access.phMappingProgress !== false
   return access.collection?.[menu] !== false
 }
@@ -94,6 +95,7 @@ function firstAccessiblePath() {
   if (appContext?.menuAccess?.collectionWorkspace !== false && canAccessMenu('dashboard')) return '/'
   if (appContext?.menuAccess?.collectionWorkspace !== false && appContext?.accountHandle?.ph === true) return '/account-handle'
   if (canAccessMenu('phVisits')) return '/collection/hapus-buku/kunjungan'
+  if (canAccessMenu('phReport')) return '/collection/hapus-buku/laporan'
   if (canAccessMenu('phMappingProgress')) return '/collection/hapus-buku/progres-mapping'
   for (const line of ['hapus-buku', 'be', 'fe', 'sc'] as const) {
     if (canAccessMenu(line)) return `/collection/${line}`
@@ -170,7 +172,7 @@ function App() {
               <Route path="account-handle/ph/:account" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhDebtorDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />
               <Route path="account-handle" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><AccountHandlePage /></Suspense></AccountHandleGuard>} />
               <Route path="collection/hapus-buku/kunjungan" element={<GuardedMenu menu="phVisits"><Suspense fallback={<RouteLoading />}><CollectionPhVisitRecapPage /></Suspense></GuardedMenu>} />
-              <Route path="collection/hapus-buku/laporan" element={<GuardedMenu menu="phVisits"><Suspense fallback={<RouteLoading />}><CollectionPhReportPage /></Suspense></GuardedMenu>} />
+              <Route path="collection/hapus-buku/laporan" element={<GuardedMenu menu="phReport"><Suspense fallback={<RouteLoading />}><CollectionPhReportPage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/progres-mapping/:employeeId" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingAccountsPage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/progres-mapping" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingProgressPage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/:account/kunjungan/new" element={<VisitCreateErrorBoundary><GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage /></Suspense></GuardedMenu></VisitCreateErrorBoundary>} />

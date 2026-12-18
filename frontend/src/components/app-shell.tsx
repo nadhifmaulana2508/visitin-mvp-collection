@@ -130,6 +130,7 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
   const auditLogOnly = appContext?.auditLogOnly === true
   const visibleCollectionLinks = collectionLinks.filter(({ line }) => menuAccess?.collection?.[line] !== false)
   const canViewCreditVisits = !menuAccess?.collection || ['be', 'fe', 'sc'].some((line) => menuAccess.collection?.[line as 'be' | 'fe' | 'sc'] !== false)
+  const canViewPhReport = menuAccess?.phReport !== false
   const canViewMappingProgress = menuAccess?.phMappingProgress !== false
   const creditAccess = appContext?.creditAccess
   return <>
@@ -163,12 +164,12 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
         </NavLink>}
       </div>}
 
-      {!auditLogOnly && workspace === 'collection' && (menuAccess?.phVisits !== false || canViewCreditVisits || canViewMappingProgress) && <div className="nav-group">
+      {!auditLogOnly && workspace === 'collection' && (menuAccess?.phVisits !== false || canViewPhReport || canViewCreditVisits || canViewMappingProgress) && <div className="nav-group">
         <span className="nav-group-label">Aktivitas</span>
         {menuAccess?.phVisits !== false && <NavLink to="/collection/hapus-buku/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Rekap kunjungan PH">
           <ClipboardClock size={18} /> <span className="nav-label">Rekap kunjungan PH</span>
         </NavLink>}
-        {menuAccess?.phVisits !== false && <NavLink to="/collection/hapus-buku/laporan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Laporan PH per KC">
+        {canViewPhReport && <NavLink to="/collection/hapus-buku/laporan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Laporan PH per KC">
           <ClipboardCheck size={18} /> <span className="nav-label">Laporan PH per KC</span>
         </NavLink>}
         {canViewCreditVisits && <NavLink to="/collection/kredit/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Rekap Kunjungan Kredit">
@@ -295,6 +296,9 @@ function WorkspaceRail({ compact = false, onNavigate }: { compact?: boolean; onN
   const creditAccess = appContext?.creditAccess
   const collectionAvailable = appContext?.menuAccess?.collectionWorkspace !== false && (appContext?.menuAccess?.dashboard !== false
     || Object.values(appContext?.menuAccess?.collection || {}).some((enabled) => enabled !== false)
+    || appContext?.menuAccess?.phVisits !== false
+    || appContext?.menuAccess?.phReport !== false
+    || appContext?.menuAccess?.phMappingProgress !== false
     || appContext?.accountHandle?.ph === true)
   const creditAvailable = appContext?.menuAccess?.creditWorkspace !== false && (creditAccess?.canViewReferrals === true || creditAccess?.canViewPipeline === true)
   const creditTarget = '/credit'
@@ -306,9 +310,11 @@ function WorkspaceRail({ compact = false, onNavigate }: { compact?: boolean; onN
       ? '/account-handle'
       : appContext?.menuAccess?.phVisits !== false
         ? '/collection/hapus-buku/kunjungan'
-        : appContext?.menuAccess?.phMappingProgress !== false
-          ? '/collection/hapus-buku/progres-mapping'
-          : collectionLine ? `/collection/${collectionLine}` : '/no-menu'
+        : appContext?.menuAccess?.phReport !== false
+          ? '/collection/hapus-buku/laporan'
+          : appContext?.menuAccess?.phMappingProgress !== false
+            ? '/collection/hapus-buku/progres-mapping'
+            : collectionLine ? `/collection/${collectionLine}` : '/no-menu'
   const logo = resolvedTheme === 'dark' ? darkVisitinLogo : lightVisitinLogo
   return <nav className={`workspace-rail${compact ? ' workspace-rail-compact' : ''}`} aria-label="Area Visitin">
       {!compact && <Link className="workspace-rail-brand" to={collectionTarget} aria-label="Visitin"><img src={logo} alt="" /></Link>}
@@ -329,6 +335,7 @@ function shouldShowWorkspaceRail() {
     menuAccess?.dashboard !== false
     || Object.values(menuAccess?.collection || {}).some((enabled) => enabled !== false)
     || appContext?.menuAccess?.phVisits !== false
+    || appContext?.menuAccess?.phReport !== false
     || appContext?.menuAccess?.phMappingProgress !== false
     || appContext?.accountHandle?.ph === true
   )

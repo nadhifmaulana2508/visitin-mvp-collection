@@ -28,6 +28,7 @@ $collectionPhActions = [
     'collection_ph_mapping_progress',
     'collection_ph_mapping_progress_export',
     'collection_ph_mapping_accounts',
+    'collection_ph_report_docx',
 ];
 
 if (!in_array($action, $collectionPhActions, true)) {
@@ -47,7 +48,7 @@ $allowedMethods = match ($action) {
     'collection_ph_my_visit_detail', 'collection_ph_my_visit_photo', 'collection_visit_action_catalog', 'collection_ph_visit_list', 'collection_ph_visit_history',
     'collection_ph_visit_detail', 'collection_ph_visit_photo', 'collection_ph_pic_employees',
     'collection_ph_mapping_progress', 'collection_ph_mapping_progress_export', 'collection_ph_mapping_accounts', 'collection_ph_pic_export', 'collection_ph_promise_notifications' => ['GET'],
-    'collection_ph_visit_create', 'collection_ph_my_visit_create', 'collection_ph_pic_assign', 'collection_ph_pic_import', 'collection_ph_pic_delete' => ['POST'],
+    'collection_ph_visit_create', 'collection_ph_my_visit_create', 'collection_ph_pic_assign', 'collection_ph_pic_import', 'collection_ph_pic_delete', 'collection_ph_report_docx' => ['POST'],
     default => [],
 };
 if (!in_array($request_method, $allowedMethods, true)) {
@@ -84,9 +85,15 @@ if ($isAccountHandleAction && $actorEmployeeId === '') {
     sendResponse(401, 'Sesi pengguna tidak memiliki identitas pegawai.', null);
 }
 $requiredAccess = match ($action) {
+    'collection_ph_report_docx' => 'can_access_ph_report',
     'collection_ph_visit_list' => 'can_access_ph_visits',
     'collection_ph_mapping_progress', 'collection_ph_mapping_progress_export', 'collection_ph_mapping_accounts', 'collection_ph_pic_delete' => 'can_access_ph_mapping_progress',
     default => 'can_access_hapus_buku',
+};
+$isReportDataReadAction = match ($action) {
+    'collection_ph_visit_list' => ($_GET['export_xlsx'] ?? '') !== '1',
+    'collection_ph_list', 'collection_ph_mapping_progress' => ($_GET['export_xlsx'] ?? '') !== '1',
+    default => false,
 };
 $requiredFeatureKey = null;
 foreach (visitinRbacCatalog() as $menu) {
@@ -118,7 +125,8 @@ if ($isPtpNotificationAction && !$isAdmin
     }
 }
 if (!$isAccountHandleAction && !$isPtpNotificationAction && empty($access[$requiredAccess])
-    && (!$isAdmin || $requiredFeatureGloballyDenied)) {
+    && (!$isAdmin || $requiredFeatureGloballyDenied)
+    && !($isReportDataReadAction && !empty($access['can_access_ph_report']))) {
     $message = match ($requiredAccess) {
         'can_access_ph_visits' => 'Akun ini belum memiliki akses Rekap Kunjungan PH.',
         'can_access_ph_mapping_progress' => 'Akun ini belum memiliki akses Progres Mapping PH.',
@@ -152,6 +160,10 @@ $accountHandleEmployeeId = $isAdmin ? null : $actorEmployeeId;
 $controller = new CollectionPhController();
 
 switch ($action) {
+    case 'collection_ph_report_docx':
+        require_once __DIR__ . '/../helpers/collection_ph_report_docx.php';
+        collectionPhReportDocx(readJsonBody());
+        break;
     case 'collection_ph_list':
         $controller->list($_GET, $scope);
         break;
