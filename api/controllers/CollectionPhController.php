@@ -13,6 +13,30 @@ class CollectionPhController
         $this->db = Database::getDpk();
     }
 
+    public function regionOptions(array $query, array $scope): void
+    {
+        $officeFilters = $this->resolveOfficeFilters($query, $scope, 'p');
+        $created = $this->queryString($query, 'created', 10);
+        if ($created === '') $created = '2026-11-30';
+        if (!$this->isValidDate($created)) {
+            sendResponse(422, 'Tanggal Created tidak valid.', null);
+        }
+
+        try {
+            $regions = $this->loadRegionOptions(
+                $officeFilters['conditions'],
+                $officeFilters['bindings'],
+                $created,
+                $this->queryString($query, 'kabupaten_kota', 150),
+                $this->queryString($query, 'kecamatan', 150)
+            );
+            sendResponse(200, 'Opsi wilayah PH berhasil dimuat.', ['regions' => $regions]);
+        } catch (Throwable $error) {
+            error_log('Collection PH region options failed: ' . $error->getMessage());
+            sendResponse(500, 'Opsi wilayah PH gagal dimuat.', null);
+        }
+    }
+
     public function mappingProgress(array $query, array $scope): void
     {
         $officeFilters = $this->resolveOfficeFilters($query, $scope, 'p');
@@ -1442,6 +1466,11 @@ class CollectionPhController
             sendResponse(422, 'Parameter fast tidak valid.', null);
         }
         $fastMode = $fastInput === '1';
+        $includeSummaryInput = $this->queryString($query, 'include_summary', 1);
+        if (!in_array($includeSummaryInput, ['', '0', '1'], true)) {
+            sendResponse(422, 'Parameter include_summary tidak valid.', null);
+        }
+        $includeSummary = $includeSummaryInput !== '0';
         $search = $query['q'] ?? '';
         if (!is_string($search)) {
             sendResponse(422, 'Parameter pencarian tidak valid.', null);
@@ -1698,45 +1727,17 @@ class CollectionPhController
         $promiseRangeEnd = $promiseTargetsOnly === '1' ? $promiseMonthEnd : $visitEnd;
 
         try {
-            $picEmployeeConditions = [
-                ...$officeFilters['conditions'],
-                'p.is_current = 1',
-                'p.created = :ph_pic_employees_created',
-                'pic.employee_id IS NOT NULL',
-            ];
-            $picEmployeeBindings = $officeFilters['bindings'] + [':ph_pic_employees_created' => $created];
-            if ($assignedEmployeeId !== null) {
-                $picEmployeeConditions[] = 'pic.employee_id = :ph_pic_employees_assigned_id';
-                $picEmployeeBindings[':ph_pic_employees_assigned_id'] = $assignedEmployeeId;
-            }
-            $picEmployeesQuery = $this->db->prepare(
-                'SELECT pic.employee_id, MAX(pic.employee_name) AS employee_name,
-                        MAX(pic.employee_job_position) AS job_position, COUNT(*) AS assigned_count
-                 FROM collection_ph_unhandled p
-                 INNER JOIN collection_ph_debtor_pic pic
-                   ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening
-                 WHERE ' . implode(' AND ', $picEmployeeConditions) . '
-                 GROUP BY pic.employee_id ORDER BY employee_name ASC'
-            );
-            $picEmployeesQuery->execute($picEmployeeBindings);
-            $picEmployees = array_map(static fn(array $employee): array => [
-                'employee_id' => (string) $employee['employee_id'],
-                'employee_name' => (string) ($employee['employee_name'] ?? ''),
-                'job_position' => (string) ($employee['job_position'] ?? ''),
-                'assigned_count' => (int) ($employee['assigned_count'] ?? 0),
-            ], $picEmployeesQuery->fetchAll(PDO::FETCH_ASSOC));
-
             $amountCallJoin = $amountCall['ready']
                 ? ' LEFT JOIN collection_ph_amount_call_cache_items ac
                       ON ac.cache_key = :ph_amount_call_cache_key
-                     AND ac.kode_kantor COLLATE utf8mb4_unicode_ci = p.kode_kantor COLLATE utf8mb4_unicode_ci
-                     AND ac.no_rekening COLLATE utf8mb4_unicode_ci = p.nomor_rekening COLLATE utf8mb4_unicode_ci'
+                     AND ac.kode_kantor = p.kode_kantor
+                     AND ac.no_rekening = p.nomor_rekening'
                 : '';
             $balanceAmountCallJoin = $balanceAmountCall['ready']
                 ? ' LEFT JOIN collection_ph_amount_call_cache_items ac_balance
                       ON ac_balance.cache_key = :ph_balance_amount_call_cache_key
-                     AND ac_balance.kode_kantor COLLATE utf8mb4_unicode_ci = p.kode_kantor COLLATE utf8mb4_unicode_ci
-                     AND ac_balance.no_rekening COLLATE utf8mb4_unicode_ci = p.nomor_rekening COLLATE utf8mb4_unicode_ci'
+                     AND ac_balance.kode_kantor = p.kode_kantor
+                     AND ac_balance.no_rekening = p.nomor_rekening'
                 : '';
             $amountCallSelect = $amountCall['ready']
                 ? 'COALESCE(ac.amount_call, 0.00) AS amount_call,
@@ -1759,35 +1760,39 @@ class CollectionPhController
                 $countBindings[':ph_balance_amount_call_cache_key'] = $balanceAmountCall['cache_key'];
             }
 
-            $summary = $this->db->prepare(
-                'SELECT COUNT(*) AS total_accounts, ' . ($balanceAmountCall['ready']
-                    ? 'COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac_balance.amount_call, 0.00) END), 0)'
-                    : 'NULL') . ' AS total_saldo_ph, ' . ($amountCall['ready']
-                    ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
-                       COALESCE(SUM(CASE WHEN YEAR(p.tanggal_hapus_buku) <= 2019 THEN COALESCE(ac.amount_call, 0.00) * 0.15 ELSE 0 END), 0.00) AS reward_before_2020,
-                       COALESCE(SUM(CASE WHEN YEAR(p.tanggal_hapus_buku) BETWEEN 2020 AND 2023 THEN COALESCE(ac.amount_call, 0.00) * 0.125 ELSE 0 END), 0.00) AS reward_2020_2023,
-                       COALESCE(SUM(CASE WHEN YEAR(p.tanggal_hapus_buku) BETWEEN 2024 AND 2026 THEN COALESCE(ac.amount_call, 0.00) * 0.10 ELSE 0 END), 0.00) AS reward_2024_2026,
-                       COALESCE(SUM(COALESCE(ac.amount_call, 0.00) * CASE
-                           WHEN YEAR(p.tanggal_hapus_buku) <= 2019 THEN 0.15
-                           WHEN YEAR(p.tanggal_hapus_buku) BETWEEN 2020 AND 2023 THEN 0.125
-                           WHEN YEAR(p.tanggal_hapus_buku) BETWEEN 2024 AND 2026 THEN 0.10
-                           ELSE 0 END), 0.00) AS total_estimated_reward'
-                    : 'NULL AS total_amount_call, NULL AS reward_before_2020, NULL AS reward_2020_2023,
-                       NULL AS reward_2024_2026, NULL AS total_estimated_reward') . '
-                 ' . $joinedFrom .
-                ($summaryConditions ? ' WHERE ' . implode(' AND ', $summaryConditions) : '')
-            );
-            $summaryBindingsWithAmount = $summaryBindings;
-            if ($amountCall['ready']) {
-                $summaryBindingsWithAmount[':ph_amount_call_cache_key'] = $amountCall['cache_key'];
+            $summary = null;
+            if ($includeSummary) {
+                $summaryQuery = $this->db->prepare(
+                    'SELECT COUNT(*) AS total_accounts, ' . ($balanceAmountCall['ready']
+                        ? 'COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac_balance.amount_call, 0.00) END), 0)'
+                        : 'NULL') . ' AS total_saldo_ph, ' . ($amountCall['ready']
+                        ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
+                           COALESCE(SUM(CASE WHEN YEAR(p.tanggal_hapus_buku) <= 2019 THEN COALESCE(ac.amount_call, 0.00) * 0.15 ELSE 0 END), 0.00) AS reward_before_2020,
+                           COALESCE(SUM(CASE WHEN YEAR(p.tanggal_hapus_buku) BETWEEN 2020 AND 2023 THEN COALESCE(ac.amount_call, 0.00) * 0.125 ELSE 0 END), 0.00) AS reward_2020_2023,
+                           COALESCE(SUM(CASE WHEN YEAR(p.tanggal_hapus_buku) BETWEEN 2024 AND 2026 THEN COALESCE(ac.amount_call, 0.00) * 0.10 ELSE 0 END), 0.00) AS reward_2024_2026,
+                           COALESCE(SUM(COALESCE(ac.amount_call, 0.00) * CASE
+                               WHEN YEAR(p.tanggal_hapus_buku) <= 2019 THEN 0.15
+                               WHEN YEAR(p.tanggal_hapus_buku) BETWEEN 2020 AND 2023 THEN 0.125
+                               WHEN YEAR(p.tanggal_hapus_buku) BETWEEN 2024 AND 2026 THEN 0.10
+                               ELSE 0 END), 0.00) AS total_estimated_reward'
+                        : 'NULL AS total_amount_call, NULL AS reward_before_2020, NULL AS reward_2020_2023,
+                           NULL AS reward_2024_2026, NULL AS total_estimated_reward') . '
+                     ' . $joinedFrom .
+                    ($summaryConditions ? ' WHERE ' . implode(' AND ', $summaryConditions) : '')
+                );
+                $summaryBindingsWithAmount = $summaryBindings;
+                if ($amountCall['ready']) {
+                    $summaryBindingsWithAmount[':ph_amount_call_cache_key'] = $amountCall['cache_key'];
+                }
+                if ($balanceAmountCall['ready']) {
+                    $summaryBindingsWithAmount[':ph_balance_amount_call_cache_key'] = $balanceAmountCall['cache_key'];
+                }
+                $summaryQuery->execute($summaryBindingsWithAmount);
+                $summary = $summaryQuery->fetch(PDO::FETCH_ASSOC) ?: [];
             }
-            if ($balanceAmountCall['ready']) {
-                $summaryBindingsWithAmount[':ph_balance_amount_call_cache_key'] = $balanceAmountCall['cache_key'];
-            }
-            $summary->execute($summaryBindingsWithAmount);
-            $summary = $summary->fetch(PDO::FETCH_ASSOC);
-            $totalRows = (int) ($summary['total_accounts'] ?? 0);
-            if ($search !== '') {
+
+            $totalRows = $includeSummary ? (int) ($summary['total_accounts'] ?? 0) : 0;
+            if (!$includeSummary || $search !== '') {
                 $count = $this->db->prepare('SELECT COUNT(*)' . $joinedFrom . $where);
                 $count->execute($countBindings);
                 $totalRows = (int) $count->fetchColumn();
@@ -1877,7 +1882,7 @@ class CollectionPhController
 
             sendResponse(200, 'Daftar PH berhasil dimuat.', [
                 'items' => array_map([$this, 'mapPhDebtor'], $rows->fetchAll(PDO::FETCH_ASSOC)),
-                'summary' => [
+                'summary' => $summary === null ? null : [
                     'total_accounts' => (int) ($summary['total_accounts'] ?? 0),
                     'total_saldo_ph' => $summary['total_saldo_ph'] === null
                         ? null
@@ -1904,7 +1909,6 @@ class CollectionPhController
                 ],
                 'offices' => $officeFilters['offices'],
                 'korwils' => $officeFilters['korwils'],
-                'pic_employees' => $picEmployees,
                 'filters' => [
                     'created' => $created,
                     'actual_date' => $actualDate,

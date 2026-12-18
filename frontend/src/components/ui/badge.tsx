@@ -46,3 +46,42 @@ function Badge({
 }
 
 export { Badge, badgeVariants }
+
+type PillBadgeTone = "neutral" | "info" | "warning" | "success" | "danger"
+type PillBadgeSize = "sm" | "md"
+
+const pillBadgeToneClass: Record<PillBadgeTone, string> = {
+  neutral: "pill-badge-neutral",
+  info: "pill-badge-info",
+  warning: "pill-badge-warning",
+  success: "pill-badge-success",
+  danger: "pill-badge-danger",
+}
+
+function PillBadge({
+  className,
+  tone = "neutral",
+  size = "sm",
+  icon,
+  children,
+  ...props
+}: React.ComponentProps<"span"> & {
+  tone?: PillBadgeTone
+  size?: PillBadgeSize
+  icon?: React.ReactNode
+}) {
+  return (
+    <span
+      data-slot="pill-badge"
+      data-tone={tone}
+      data-size={size}
+      className={cn("pill-badge", pillBadgeToneClass[tone], className)}
+      {...props}
+    >
+      {icon && <span className="pill-badge-icon" aria-hidden="true">{icon}</span>}
+      {children}
+    </span>
+  )
+}
+
+export { PillBadge }

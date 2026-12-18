@@ -2,6 +2,9 @@
 
 Frontend React + Vite dengan komponen shadcn/ui. PHP tetap menangani SSO, sesi, dan API. Spesifikasi UI MVP 1 ada di [`../docs/product/PRD-UI-Penagihan.md`](../docs/product/PRD-UI-Penagihan.md).
 
+Untuk tabel standar reusable di halaman baru, gunakan [`VisitinTable`](../docs/product/VISITIN-TABLE-STANDARD.md) (`@/components/data-table`).
+Untuk ringkasan KPI reusable di halaman baru, gunakan [`VisitinKpis`](../docs/product/VISITIN-KPI-STANDARD.md) (`@/components/visitin-kpis`).
+
 ## Preview UI
 
 ```powershell

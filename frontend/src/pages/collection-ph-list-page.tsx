@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { ColumnDef } from '@tanstack/react-table'
 import { Link } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Save, Search, ShieldCheck, ShieldX, TriangleAlert, Upload, UserRoundCog, X } from 'lucide-react'
+import { BadgeCheck, Building2, CalendarDays, Coins, Download, FileSpreadsheet, Footprints, FolderKanban, MapPin, Save, Search, ShieldCheck, ShieldX, TriangleAlert, Upload, UserRoundCog, Wallet, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { DataTable } from '@/components/data-table'
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
 import { CollectionReportToggle, CollectionSearchPopover } from '@/components/collection-toolbar-actions'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
@@ -13,21 +16,21 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { appContext } from '@/lib/app-context'
 import {
   assignPhPics,
   formatPhCurrency as formatCurrency,
   formatPhDate as formatSourceDate,
   importPhPicMappings,
+  loadPhList,
   loadPhPicEmployees,
+  loadPhRegionOptions,
   type PhDebtor,
   type PhListResponse,
   type PhPicEmployee,
   type PhPicImportSkippedEmployee,
 } from '@/lib/collection-ph-api'
 
-type ApiEnvelope = { status: number; message?: string; data?: PhListResponse | null }
 type LoadState = 'loading' | 'ready' | 'error' | 'forbidden' | 'unauthorized' | 'unavailable'
 
 const countFormatter = new Intl.NumberFormat('id-ID')
@@ -239,6 +242,7 @@ function writeoffYearOptions() {
 }
 
 export function CollectionPhListPage() {
+  const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [korwilFilter, setKorwilFilter] = useState('all')
@@ -257,13 +261,6 @@ export function CollectionPhListPage() {
   const [page, setPage] = useState(1)
   const [perPage, setPerPage] = useState(25)
   const [reload, setReload] = useState(0)
-  const [data, setData] = useState<PhListResponse | null>(null)
-  const [officeOptions, setOfficeOptions] = useState<PhListResponse['offices']>([])
-  const [korwilOptions, setKorwilOptions] = useState<PhListResponse['korwils']>([])
-  const [state, setState] = useState<LoadState>('loading')
-  const [errorMessage, setErrorMessage] = useState('')
-  const [amountCallRefreshing, setAmountCallRefreshing] = useState(false)
-  const [amountCallRefreshError, setAmountCallRefreshError] = useState('')
   const [mappingMode, setMappingMode] = useState(false)
   const [selectedAccounts, setSelectedAccounts] = useState<Array<{ kode_kantor: string; nomor_rekening: string }>>([])
   const [assignmentOpen, setAssignmentOpen] = useState(false)
@@ -281,6 +278,7 @@ export function CollectionPhListPage() {
   const [mappingImportSaving, setMappingImportSaving] = useState(false)
   const [mappingExporting, setMappingExporting] = useState(false)
   const [mappingImportProgress, setMappingImportProgress] = useState(0)
+  const [filterOpen, setFilterOpen] = useState(false)
 
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
   const canManagePhMapping = appContext?.canManagePhMapping === true
@@ -291,108 +289,119 @@ export function CollectionPhListPage() {
     return () => window.clearTimeout(timer)
   }, [search])
 
+  const canLoadQuickly = paymentStatus === 'all'
+  const params = useMemo(() => {
+    const value = new URLSearchParams({ page: String(page), per_page: String(perPage) })
+    value.set('lightweight', '1')
+    value.set('created', createdFilter)
+    value.set('actual_date', actualDate)
+    value.set('payment_status', paymentStatus)
+    value.set('pic_status', picStatus)
+    value.set('writeoff_year', writeoffYear)
+    value.set('visit_status', visitStatus)
+    value.set('promise_action', promiseAction)
+    value.set('visit_frequency', visitFrequency)
+    if (kabupatenFilter !== 'all') value.set('kabupaten_kota', kabupatenFilter)
+    if (kecamatanFilter !== 'all') value.set('kecamatan', kecamatanFilter)
+    if (desaFilter !== 'all') value.set('desa', desaFilter)
+    if (korwilFilter !== 'all') value.set('korwil', korwilFilter)
+    if (debouncedSearch) value.set('q', debouncedSearch)
+    if (officeFilter !== 'all') value.set('kode_kantor', officeFilter)
+    return value
+  }, [actualDate, createdFilter, debouncedSearch, desaFilter, kabupatenFilter, kecamatanFilter, korwilFilter, officeFilter, page, paymentStatus, perPage, picStatus, promiseAction, visitFrequency, visitStatus, writeoffYear])
+  const summaryParams = useMemo(() => {
+    const value = new URLSearchParams(params)
+    value.delete('page')
+    value.delete('per_page')
+    return value
+  }, [params])
+  const summaryKey = ['collection', 'ph-list-summary', basePath, reload, summaryParams.toString()]
+  const cachedSummary = queryClient.getQueryData<PhListResponse['summary']>(summaryKey)
+  const includeSummary = page === 1 || !cachedSummary
+  const pageParams = useMemo(() => {
+    const value = new URLSearchParams(params)
+    value.set('include_summary', includeSummary ? '1' : '0')
+    return value
+  }, [includeSummary, params])
+  const quickParams = useMemo(() => {
+    const value = new URLSearchParams(pageParams)
+    if (canLoadQuickly) {
+      value.set('fast', '1')
+    }
+    return value
+  }, [canLoadQuickly, pageParams])
+  const completeParams = pageParams
+  const quickQuery = useQuery({
+    queryKey: ['collection', 'ph-list', 'quick', basePath, reload, quickParams.toString()],
+    queryFn: async ({ signal }) => {
+      const result = await loadPhList(basePath, new URLSearchParams(quickParams), signal)
+      return result.summary ? result : { ...result, summary: cachedSummary ?? result.summary }
+    },
+    enabled: canLoadQuickly,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  })
+  const needsAmountRefresh = Boolean(quickQuery.data && (
+    !quickQuery.data.amount_call.available || quickQuery.data.amount_call.stale ||
+    !quickQuery.data.balance_amount_call?.available || quickQuery.data.balance_amount_call?.stale
+  ))
+  const completeQuery = useQuery({
+    queryKey: ['collection', 'ph-list', 'complete', basePath, reload, completeParams.toString()],
+    queryFn: async ({ signal }) => {
+      const result = await loadPhList(basePath, new URLSearchParams(completeParams), signal)
+      return result.summary ? result : { ...result, summary: cachedSummary ?? result.summary }
+    },
+    enabled: !canLoadQuickly || (quickQuery.isSuccess && !quickQuery.isPlaceholderData && needsAmountRefresh),
+    staleTime: 30_000,
+  })
+  const pageData = completeQuery.data ?? (canLoadQuickly ? quickQuery.data : undefined) ?? null
+  const data = pageData && !pageData.summary && cachedSummary ? { ...pageData, summary: cachedSummary } : pageData
+  const officeOptions = data?.offices ?? []
+  const korwilOptions = data?.korwils ?? []
+  const requestError = !data ? (completeQuery.error ?? quickQuery.error) : null
+  const requestErrorStatus = typeof requestError === 'object' && requestError !== null && 'status' in requestError
+    ? Number((requestError as { status?: unknown }).status)
+    : 0
+  const state: LoadState = data ? 'ready'
+    : (canLoadQuickly ? quickQuery.isPending || quickQuery.isFetching : completeQuery.isPending || completeQuery.isFetching) ? 'loading'
+      : requestErrorStatus === 401 ? 'unauthorized'
+        : requestErrorStatus === 403 ? 'forbidden'
+          : requestErrorStatus === 404 ? 'unavailable'
+            : 'error'
+  const errorMessage = requestError instanceof Error
+    ? requestError.message
+    : state === 'forbidden' ? 'Akun ini belum memiliki akses Hapus Buku.'
+      : state === 'unavailable' ? 'Data PH lokal tidak aktif di lingkungan ini.'
+        : 'Daftar PH gagal dimuat. Coba lagi.'
+  const amountCallRefreshing = canLoadQuickly && Boolean(quickQuery.data) && !quickQuery.isPlaceholderData && completeQuery.isFetching && !completeQuery.data
+  const amountCallRefreshError = canLoadQuickly && Boolean(quickQuery.data) && !quickQuery.isPlaceholderData && completeQuery.isError
+    ? completeQuery.error instanceof Error ? completeQuery.error.message : 'Saldo dan rekap belum dapat diperbarui.'
+    : ''
+
   useEffect(() => {
-    const controller = new AbortController()
-    const params = new URLSearchParams({
-      action: 'collection_ph_list',
-      page: String(page),
-      per_page: String(perPage),
-    })
-    params.set('created', createdFilter)
-    params.set('actual_date', actualDate)
-    params.set('payment_status', paymentStatus)
-    params.set('pic_status', picStatus)
-    params.set('writeoff_year', writeoffYear)
-    params.set('visit_status', visitStatus)
-    params.set('promise_action', promiseAction)
-    params.set('visit_frequency', visitFrequency)
-    if (kabupatenFilter !== 'all') params.set('kabupaten_kota', kabupatenFilter)
-    if (kecamatanFilter !== 'all') params.set('kecamatan', kecamatanFilter)
-    if (desaFilter !== 'all') params.set('desa', desaFilter)
-    if (korwilFilter !== 'all') params.set('korwil', korwilFilter)
-    if (debouncedSearch) params.set('q', debouncedSearch)
-    if (officeFilter !== 'all') params.set('kode_kantor', officeFilter)
-    const quickParams = new URLSearchParams(params)
-    const canLoadQuickly = paymentStatus === 'all'
-    if (canLoadQuickly) quickParams.set('lightweight', '1')
+    if (!data || (canLoadQuickly ? quickQuery.isPlaceholderData : completeQuery.isPlaceholderData)) return
+    if (includeSummary && data.summary) queryClient.setQueryData(summaryKey, data.summary)
+    setPaymentStatus((current) => current === data.filters.payment_status ? current : data.filters.payment_status)
+    setPicStatus((current) => current === data.filters.pic_status ? current : data.filters.pic_status)
+    setWriteoffYear((current) => current === data.filters.writeoff_year ? current : data.filters.writeoff_year)
+    setVisitStatus((current) => current === data.filters.visit_status ? current : data.filters.visit_status)
+  }, [canLoadQuickly, completeQuery.isPlaceholderData, data, includeSummary, queryClient, quickQuery.isPlaceholderData, summaryKey])
 
-    async function requestList(queryParams: URLSearchParams): Promise<PhListResponse> {
-      const response = await fetch(`${basePath}/index.php?url=api/index&${queryParams.toString()}`, {
-        method: 'GET',
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-        signal: controller.signal,
-      })
-      let payload: ApiEnvelope
-      try {
-        payload = await response.json() as ApiEnvelope
-      } catch {
-        throw new Error('Respons server tidak dapat dibaca. Muat ulang halaman atau coba lagi.')
-      }
-      if (!response.ok || payload.status !== 200 || !payload.data) {
-        const error = new Error(payload.message || 'Daftar PH gagal dimuat. Coba lagi.') as Error & { status?: number }
-        error.status = response.status
-        throw error
-      }
-      return payload.data
-    }
-
-    function applyListData(nextData: PhListResponse) {
-      setData(nextData)
-      setPaymentStatus(nextData.filters.payment_status)
-      setPicStatus(nextData.filters.pic_status)
-      setWriteoffYear(nextData.filters.writeoff_year)
-      setVisitStatus(nextData.filters.visit_status)
-      setOfficeOptions(nextData.offices)
-      setKorwilOptions(nextData.korwils)
-    }
-
-    setState('loading')
-    setData(null)
-    setErrorMessage('')
-    setAmountCallRefreshing(false)
-    setAmountCallRefreshError('')
-
-    void (async () => {
-      try {
-        const quickData = await requestList(quickParams)
-        if (controller.signal.aborted) return
-        applyListData(quickData)
-        setState('ready')
-        if (!canLoadQuickly) return
-
-        setAmountCallRefreshing(true)
-        try {
-          const completeData = await requestList(params)
-          if (controller.signal.aborted) return
-          applyListData(completeData)
-        } catch (error: unknown) {
-          if (controller.signal.aborted) return
-          setAmountCallRefreshError(error instanceof Error ? error.message : 'Saldo dan rekap belum dapat diperbarui.')
-        } finally {
-          if (!controller.signal.aborted) setAmountCallRefreshing(false)
-        }
-      } catch (error: unknown) {
-        if (error instanceof DOMException && error.name === 'AbortError') return
-        const status = typeof error === 'object' && error !== null && 'status' in error
-          ? Number((error as { status?: unknown }).status)
-          : 0
-        if (status === 401) setState('unauthorized')
-        else if (status === 403) {
-          setState('forbidden')
-          setErrorMessage(error instanceof Error ? error.message : 'Akun ini belum memiliki akses Hapus Buku.')
-        } else if (status === 404) {
-          setState('unavailable')
-          setErrorMessage(error instanceof Error ? error.message : 'Data PH lokal tidak aktif di lingkungan ini.')
-        } else {
-          setErrorMessage(error instanceof Error ? error.message : 'Daftar PH gagal dimuat. Coba lagi.')
-          setState('error')
-        }
-      }
-    })()
-
-    return () => controller.abort()
-  }, [actualDate, basePath, createdFilter, debouncedSearch, desaFilter, kabupatenFilter, kecamatanFilter, korwilFilter, officeFilter, page, paymentStatus, perPage, picStatus, promiseAction, reload, visitFrequency, visitStatus, writeoffYear])
+  const regionParams = useMemo(() => {
+    const value = new URLSearchParams({ created: createdFilter })
+    if (korwilFilter !== 'all') value.set('korwil', korwilFilter)
+    if (officeFilter !== 'all') value.set('kode_kantor', officeFilter)
+    if (kabupatenFilter !== 'all') value.set('kabupaten_kota', kabupatenFilter)
+    if (kecamatanFilter !== 'all') value.set('kecamatan', kecamatanFilter)
+    return value
+  }, [createdFilter, korwilFilter, officeFilter, kabupatenFilter, kecamatanFilter])
+  const regionQuery = useQuery({
+    queryKey: ['collection', 'ph-region-options', basePath, regionParams.toString()],
+    queryFn: ({ signal }) => loadPhRegionOptions(basePath, new URLSearchParams(regionParams), signal),
+    enabled: filterOpen,
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
+  })
 
   useEffect(() => {
     setSelectedAccounts([])
@@ -411,9 +420,14 @@ export function CollectionPhListPage() {
     setEmployeesError('')
     setEmployees([])
     setSelectedEmployeeId('')
-    loadPhPicEmployees(basePath, mappingOfficeCode, createdFilter, controller.signal)
-      .then((response) => setEmployees(response.employees))
+    queryClient.fetchQuery({
+      queryKey: ['collection', 'ph-pic-employees', basePath, mappingOfficeCode, createdFilter, employeeReload],
+      queryFn: ({ signal }) => loadPhPicEmployees(basePath, mappingOfficeCode, createdFilter, signal),
+      staleTime: 5 * 60_000,
+    })
+      .then((response) => { if (!controller.signal.aborted) setEmployees(response.employees) })
       .catch((error: unknown) => {
+        if (controller.signal.aborted) return
         if (error instanceof DOMException && error.name === 'AbortError') return
         setEmployeesError(error instanceof Error ? error.message : 'Daftar pegawai kantor gagal dimuat.')
       })
@@ -422,7 +436,7 @@ export function CollectionPhListPage() {
       })
 
     return () => controller.abort()
-  }, [assignmentOpen, basePath, createdFilter, employeeReload, mappingOfficeCode])
+  }, [assignmentOpen, basePath, createdFilter, employeeReload, mappingOfficeCode, queryClient])
 
   const pagination = data?.pagination
   const firstResult = pagination && pagination.total_rows > 0
@@ -482,7 +496,7 @@ export function CollectionPhListPage() {
     setPage(1)
   }
 
-  function toggleSelection(debtor: PhDebtor, checked: boolean) {
+  const toggleSelection = useCallback((debtor: PhDebtor, checked: boolean) => {
     const officeCode = debtor.kode_kantor || ''
     if (!officeCode) {
       toast.error('Kode kantor rekening ini tidak tersedia.')
@@ -502,7 +516,7 @@ export function CollectionPhListPage() {
       if (checked) return exists ? current : [...current, { kode_kantor: officeCode, nomor_rekening: debtor.nomor_rekening }]
       return current.filter((account) => account.kode_kantor !== officeCode || account.nomor_rekening !== debtor.nomor_rekening)
     })
-  }
+  }, [mappingOfficeCode, selectedAccounts, toast])
 
   function cancelMappingSelection() {
     setSelectedAccounts([])
@@ -624,6 +638,39 @@ export function CollectionPhListPage() {
     }
   }
 
+  const tableColumns = useMemo<ColumnDef<PhDebtor>[]>(() => [
+    { id: 'debtor', accessorKey: 'nama_nasabah', header: mappingMode ? 'Pilih · Debitur / rekening' : 'Debitur / rekening', cell: ({ row }) => {
+      const debtor = row.original
+      return <div className="ph-debtor-cell-inner">
+        {mappingMode && <Checkbox
+          className="ph-debtor-checkbox"
+          checked={selectedAccounts.some((account) => account.kode_kantor === debtor.kode_kantor && account.nomor_rekening === debtor.nomor_rekening)}
+          disabled={Boolean(mappingOfficeCode && mappingOfficeCode !== debtor.kode_kantor)}
+          aria-label={`Pilih rekening ${debtor.nomor_rekening}`}
+          onCheckedChange={(checked) => toggleSelection(debtor, checked === true)}
+        />}
+        <div className="ph-debtor-cell-details">
+          <Link className="ph-debtor-link" to={debtorDetailHref(debtor.nomor_rekening, createdFilter, actualDate)}>
+            <strong>{debtor.nama_nasabah || 'Nama tidak tersedia'}</strong>
+            <span>{debtor.nomor_rekening}</span>
+          </Link>
+          {debtor.nomor_rekening_lama && <small>Rekening lama: {debtor.nomor_rekening_lama}</small>}
+          {debtor.alamat && <small className="ph-debtor-address" title={debtor.alamat}>{debtor.alamat}</small>}
+        </div>
+      </div>
+    } },
+    { id: 'balance', accessorKey: 'saldo_hapus_buku', header: 'Plafond / Saldo PH', cell: ({ row }) => <div className="ph-dual-balance"><span>Plafond<strong>{formatCurrency(row.original.plafond)}</strong></span><span>Saldo PH<strong>{formatCurrency(row.original.saldo_ph)}</strong></span></div> },
+    { id: 'amount_call', accessorKey: 'amount_call', header: 'Amount Collect', cell: ({ row }) => <><strong>{formatCurrency(row.original.amount_call ?? null)}</strong><span>Terakhir · {formatSourceDate(row.original.last_payment?.transaction_date ?? null)}</span></> },
+    { id: 'payment_status', accessorKey: 'payment_status', header: 'Status bayar', cell: ({ row }) => <Badge variant="outline" className={`status-badge ${row.original.payment_status === 'paid' ? 'status-promise' : row.original.payment_status === 'unpaid' ? 'status-followup' : 'status-done'}`}>{paymentStatusLabel(row.original.payment_status)}</Badge> },
+    { id: 'visit_status', accessorKey: 'last_visit_status', header: 'Status kunjungan', cell: ({ row }) => <><strong>{visitStatusLabel(row.original.last_visit_status)}</strong><span>{row.original.last_visit_code || 'Belum ada kunjungan'}{row.original.last_visit_at ? ` · ${formatSourceDate(row.original.last_visit_at.slice(0, 10))}` : ''}</span></> },
+    { id: 'visit_frequency', accessorKey: 'visit_frequency', header: 'Kunjungan', cell: ({ row }) => `${countFormatter.format(row.original.visit_frequency || 0)}×` },
+    { id: 'promise', accessorKey: 'last_promise_code', header: 'Janji terakhir', cell: ({ row }) => <><strong>{row.original.last_promise_code || '-'}</strong><span>{formatSourceDate(row.original.last_promise_at?.slice(0, 10) ?? null)}</span></> },
+    { id: 'office', accessorKey: 'kode_kantor', header: 'Kantor / PIC', cell: ({ row }) => <div className="ph-office-pic">
+      <span>{row.original.nama_kantor ? [row.original.kode_kantor, row.original.nama_kantor].filter(Boolean).join(' · ') : row.original.kode_kantor || '-'}</span>
+      <small title={row.original.pic_employee_name || undefined}>{row.original.pic_employee_name ? `PIC · ${row.original.pic_employee_name}` : 'Belum dipetakan'}</small>
+    </div> },
+  ], [actualDate, createdFilter, mappingMode, mappingOfficeCode, selectedAccounts, toggleSelection])
+
   return (
     <div className="page-stack ph-list-page">
       <Card className="collection-list-card ph-list-card">
@@ -665,11 +712,13 @@ export function CollectionPhListPage() {
                 <FileSpreadsheet size={15} /><span>Excel mapping</span>
               </Button>}
               <CollectionFiltersPopover
+                open={filterOpen}
+                onOpenChange={setFilterOpen}
                 korwils={korwilOptions}
                 offices={officeOptions}
                 korwilValue={korwilFilter}
                 officeValue={officeFilter}
-                additionalActiveCount={Number(createdFilter !== '2026-11-30') + Number(actualDate !== defaultActualDate('2026-11-30')) + Number(perPage !== 25) + Number(writeoffYear !== 'all') + Number(paymentStatus !== 'all') + Number(picStatus !== 'all') + Number(visitStatus !== 'all') + Number(promiseAction !== 'all') + Number(visitFrequency !== 'all') + Number(kabupatenFilter !== 'all') + Number(kecamatanFilter !== 'all') + Number(desaFilter !== 'all')}
+                additionalActiveCount={Number(createdFilter !== '2026-11-30') + Number(actualDate !== defaultActualDate('2026-11-30')) + Number(writeoffYear !== 'all') + Number(paymentStatus !== 'all') + Number(picStatus !== 'all') + Number(visitStatus !== 'all') + Number(promiseAction !== 'all') + Number(visitFrequency !== 'all') + Number(kabupatenFilter !== 'all') + Number(kecamatanFilter !== 'all') + Number(desaFilter !== 'all')}
                 onKorwilChange={updateKorwil}
                 onOfficeChange={updateOffice}
                 onResetAdditional={resetAdditionalFilters}
@@ -785,7 +834,7 @@ export function CollectionPhListPage() {
                       onValueChange={(value) => { setKabupatenFilter(value); setKecamatanFilter('all'); setDesaFilter('all'); setPage(1) }}
                       options={[
                         { value: 'all', label: 'Semua kabupaten / kota' },
-                        ...(data?.regions.kabupaten_kota || []).map((value) => ({ value, label: value })),
+                        ...(regionQuery.data?.kabupaten_kota || []).map((value) => ({ value, label: value })),
                       ]}
                     />
                   </div>
@@ -799,7 +848,7 @@ export function CollectionPhListPage() {
                       disabled={kabupatenFilter === 'all'}
                       options={[
                         { value: 'all', label: 'Semua kecamatan' },
-                        ...(data?.regions.kecamatan || []).map((value) => ({ value, label: value })),
+                        ...(regionQuery.data?.kecamatan || []).map((value) => ({ value, label: value })),
                       ]}
                     />
                   </div>
@@ -813,22 +862,7 @@ export function CollectionPhListPage() {
                       disabled={kabupatenFilter === 'all' || kecamatanFilter === 'all'}
                       options={[
                         { value: 'all', label: 'Semua desa' },
-                        ...(data?.regions.desa || []).map((value) => ({ value, label: value })),
-                      ]}
-                    />
-                  </div>
-                  <div className="collection-office-filter-field">
-                    <Label htmlFor="ph-page-size">Jumlah baris</Label>
-                    <FilterMenuSelect
-                      id="ph-page-size"
-                      ariaLabel="Jumlah baris per halaman"
-                      value={String(perPage)}
-                      onValueChange={updatePerPage}
-                      className="ph-page-size"
-                      options={[
-                        { value: '25', label: '25 baris' },
-                        { value: '50', label: '50 baris' },
-                        { value: '100', label: '100 baris' },
+                        ...(regionQuery.data?.desa || []).map((value) => ({ value, label: value })),
                       ]}
                     />
                   </div>
@@ -866,34 +900,27 @@ export function CollectionPhListPage() {
           </div>}
 
           {state === 'ready' && data && data.items.length > 0 && <>
-            <div className="ph-desktop-table-wrap" role="region" aria-label="Daftar rekening Hapus Buku" tabIndex={0}>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{mappingMode ? 'Pilih · Debitur / rekening' : 'Debitur / rekening'}</TableHead>
-                    <TableHead className="text-right">Plafond / Saldo PH</TableHead>
-                    <TableHead className="text-right">Amount Collect</TableHead>
-                    <TableHead>Status bayar</TableHead>
-                    <TableHead>Status kunjungan</TableHead>
-                    <TableHead className="text-right">Kunjungan</TableHead>
-                    <TableHead>Janji terakhir</TableHead>
-                    <TableHead>Kantor / PIC</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.items.map((debtor) => <PhTableRow
-                    debtor={debtor}
-                    closingDate={createdFilter}
-                    actualDate={actualDate}
-                    selectionMode={mappingMode}
-                    selected={selectedAccounts.some((account) => account.kode_kantor === debtor.kode_kantor && account.nomor_rekening === debtor.nomor_rekening)}
-                    selectionDisabled={Boolean(mappingOfficeCode && mappingOfficeCode !== debtor.kode_kantor)}
-                    onSelect={toggleSelection}
-                    key={debtor.id}
-                  />)}
-                </TableBody>
-              </Table>
-            </div>
+            <DataTable
+              columns={tableColumns}
+              data={data.items}
+              ariaLabel="Daftar rekening Hapus Buku"
+              className="ph-desktop-table-wrap"
+              variant="standard"
+              headerIcons={{ debtor: FolderKanban, balance: Wallet, amount_call: Coins, payment_status: BadgeCheck, visit_status: MapPin, visit_frequency: Footprints, promise: CalendarDays, office: Building2 }}
+              pagination={pagination ? {
+                pageIndex: pagination.page - 1,
+                pageSize: pagination.per_page,
+                pageCount: pagination.total_pages,
+                totalRows: pagination.total_rows,
+                label: `Menampilkan ${countFormatter.format(firstResult)}–${countFormatter.format(lastResult)} dari ${countFormatter.format(pagination.total_rows)}`,
+                pageSizeOptions: [25, 50, 100],
+                onPageChange: (pageIndex) => setPage(pageIndex + 1),
+                onPageSizeChange: (size) => updatePerPage(String(size)),
+              } : undefined}
+              cellClassNames={{ debtor: 'ph-debtor-cell', balance: 'ph-dual-balance-cell', amount_call: 'ph-last-payment-cell ph-amount-collect-cell', visit_status: 'ph-last-payment-cell ph-visit-status-cell', visit_frequency: 'ph-money-cell', promise: 'ph-last-payment-cell', office: 'ph-office-cell' }}
+              headerClassNames={{ balance: 'text-right', amount_call: 'text-right', visit_frequency: 'text-right' }}
+              virtualization={data.items.length >= 100 ? { estimateSize: 64, overscan: 8 } : undefined}
+            />
             <div className="ph-mobile-results">
               {data.items.map((debtor) => <PhMobileCard
                 debtor={debtor}
@@ -922,28 +949,6 @@ export function CollectionPhListPage() {
             onRetry={() => setReload((current) => current + 1)}
           />}
 
-          {state === 'ready' && pagination && pagination.total_rows > 0 && <div className="ph-pagination">
-            <span>Menampilkan {countFormatter.format(firstResult)}–{countFormatter.format(lastResult)} dari {countFormatter.format(pagination.total_rows)}</span>
-            <div className="ph-pagination-actions">
-              <Button
-                type="button"
-                variant="outline"
-                className="ph-page-button"
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
-                disabled={pagination.page <= 1}
-                aria-label="Halaman sebelumnya"
-              ><ChevronLeft size={16} /><span>Sebelumnya</span></Button>
-              <span className="ph-page-indicator">Halaman {pagination.page} dari {pagination.total_pages}</span>
-              <Button
-                type="button"
-                variant="outline"
-                className="ph-page-button"
-                onClick={() => setPage((current) => Math.min(pagination.total_pages, current + 1))}
-                disabled={pagination.page >= pagination.total_pages}
-                aria-label="Halaman berikutnya"
-              ><span>Berikutnya</span><ChevronRight size={16} /></Button>
-            </div>
-          </div>}
         </CardContent>
       </Card>
       <Dialog open={assignmentOpen} onOpenChange={setAssignmentOpen}>
@@ -1044,57 +1049,6 @@ function visitStatusLabel(status: PhDebtor['last_visit_status']) {
   if (status === 'contacted') return 'Contacted'
   if (status === 'non_contacted') return 'Non-contacted'
   return 'Belum ada'
-}
-
-function PhTableRow({
-  debtor,
-  closingDate,
-  actualDate,
-  selectionMode,
-  selected,
-  selectionDisabled,
-  onSelect,
-}: {
-  debtor: PhDebtor
-  closingDate: string
-  actualDate: string
-  selectionMode: boolean
-  selected: boolean
-  selectionDisabled: boolean
-  onSelect: (debtor: PhDebtor, checked: boolean) => void
-}) {
-  const detailHref = debtorDetailHref(debtor.nomor_rekening, closingDate, actualDate)
-  return <TableRow>
-    <TableCell className="ph-debtor-cell">
-      <div className="ph-debtor-cell-inner">
-        {selectionMode && <Checkbox
-          className="ph-debtor-checkbox"
-          checked={selected}
-          disabled={selectionDisabled}
-          aria-label={`Pilih rekening ${debtor.nomor_rekening}`}
-          onCheckedChange={(checked) => onSelect(debtor, checked === true)}
-        />}
-        <div className="ph-debtor-cell-details">
-          <Link className="ph-debtor-link" to={detailHref}>
-            <strong>{debtor.nama_nasabah || 'Nama tidak tersedia'}</strong>
-            <span>{debtor.nomor_rekening}</span>
-          </Link>
-          {debtor.nomor_rekening_lama && <small>Rekening lama: {debtor.nomor_rekening_lama}</small>}
-          {debtor.alamat && <small className="ph-debtor-address" title={debtor.alamat}>{debtor.alamat}</small>}
-        </div>
-      </div>
-    </TableCell>
-    <TableCell className="ph-dual-balance-cell"><div className="ph-dual-balance"><span>Plafond<strong>{formatCurrency(debtor.plafond)}</strong></span><span>Saldo PH<strong>{formatCurrency(debtor.saldo_ph)}</strong></span></div></TableCell>
-    <TableCell className="ph-last-payment-cell ph-amount-collect-cell"><strong>{formatCurrency(debtor.amount_call ?? null)}</strong><span>Terakhir · {formatSourceDate(debtor.last_payment?.transaction_date ?? null)}</span></TableCell>
-    <TableCell><Badge variant="outline" className={`status-badge ${debtor.payment_status === 'paid' ? 'status-promise' : debtor.payment_status === 'unpaid' ? 'status-followup' : 'status-done'}`}>{paymentStatusLabel(debtor.payment_status)}</Badge></TableCell>
-    <TableCell className="ph-last-payment-cell ph-visit-status-cell"><strong>{visitStatusLabel(debtor.last_visit_status)}</strong><span>{debtor.last_visit_code || 'Belum ada kunjungan'}{debtor.last_visit_at ? ` · ${formatSourceDate(debtor.last_visit_at.slice(0, 10))}` : ''}</span></TableCell>
-    <TableCell className="ph-money-cell">{countFormatter.format(debtor.visit_frequency || 0)}×</TableCell>
-    <TableCell className="ph-last-payment-cell"><strong>{debtor.last_promise_code || '-'}</strong><span>{formatSourceDate(debtor.last_promise_at?.slice(0, 10) ?? null)}</span></TableCell>
-    <TableCell className="ph-office-cell"><div className="ph-office-pic">
-      <span>{debtor.nama_kantor ? [debtor.kode_kantor, debtor.nama_kantor].filter(Boolean).join(' · ') : debtor.kode_kantor || '-'}</span>
-      <small title={debtor.pic_employee_name || undefined}>{debtor.pic_employee_name ? `PIC · ${debtor.pic_employee_name}` : 'Belum dipetakan'}</small>
-    </div></TableCell>
-  </TableRow>
 }
 
 function PhMobileCard({

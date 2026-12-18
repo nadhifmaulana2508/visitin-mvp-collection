@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 $collectionPhActions = [
     'collection_ph_list',
+    'collection_ph_region_options',
     'collection_ph_detail',
     'collection_ph_my_accounts',
     'collection_ph_my_account_detail',
@@ -40,7 +41,7 @@ if (!$phDataEnabled) {
 }
 
 $allowedMethods = match ($action) {
-    'collection_ph_list', 'collection_ph_detail', 'collection_ph_my_accounts', 'collection_ph_my_account_detail', 'collection_ph_my_visit_action_catalog', 'collection_ph_my_visit_history',
+    'collection_ph_list', 'collection_ph_region_options', 'collection_ph_detail', 'collection_ph_my_accounts', 'collection_ph_my_account_detail', 'collection_ph_my_visit_action_catalog', 'collection_ph_my_visit_history',
     'collection_ph_my_visit_detail', 'collection_ph_my_visit_photo', 'collection_visit_action_catalog', 'collection_ph_visit_list', 'collection_ph_visit_history',
     'collection_ph_visit_detail', 'collection_ph_visit_photo', 'collection_ph_pic_employees',
     'collection_ph_mapping_progress', 'collection_ph_mapping_accounts', 'collection_ph_pic_export', 'collection_ph_promise_notifications' => ['GET'],
@@ -134,6 +135,9 @@ $controller = new CollectionPhController();
 switch ($action) {
     case 'collection_ph_list':
         $controller->list($_GET, $scope);
+        break;
+    case 'collection_ph_region_options':
+        $controller->regionOptions($_GET, $scope);
         break;
     case 'collection_ph_detail':
         $controller->debtorDetail($_GET, $scope);

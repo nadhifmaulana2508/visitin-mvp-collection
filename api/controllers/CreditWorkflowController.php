@@ -125,10 +125,31 @@ class CreditWorkflowController
                 if ($id !== '') $ids[$id] = true;
             }
         }
-        $names = [];
-        foreach (array_keys($ids) as $id) {
-            $employee = Database::getPegawaiById($id);
-            $names[$id] = $employee['full_name'] ?? $id;
+        $names = array_combine(array_keys($ids), array_keys($ids)) ?: [];
+        $requestHost = parse_url('http://' . trim((string) ($_SERVER['HTTP_HOST'] ?? '')), PHP_URL_HOST);
+        $requestHost = is_string($requestHost) ? strtolower(trim($requestHost, '[]')) : '';
+        $isLocalRequest = in_array($requestHost, ['localhost', '127.0.0.1', '::1'], true);
+        if ($ids && !$isLocalRequest) {
+            try {
+                $host = (string)env('SIMPEG_DB_HOST', env('DB_HOST', 'localhost'));
+                $port = (string)env('SIMPEG_DB_PORT', env('DB_PORT', '3306'));
+                $database = (string)env('SIMPEG_DB_NAME', 'masq2971_simpeg_dummy');
+                $user = (string)env('SIMPEG_DB_USER', env('DB_USER', 'root'));
+                $password = (string)env('SIMPEG_DB_PASS', env('DB_PASS', ''));
+                $simpeg = new PDO("mysql:host={$host};port={$port};dbname={$database};charset=utf8mb4", $user, $password, [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_TIMEOUT => 2,
+                ]);
+                $placeholders = implode(',', array_fill(0, count($ids), '?'));
+                $stmt = $simpeg->prepare("SELECT j.id_peg, p.nama FROM tb_jabatan j INNER JOIN tb_pegawai p ON p.id_peg = j.id_peg WHERE j.status_jab = 'Aktif' AND j.id_peg IN ({$placeholders})");
+                $stmt->execute(array_keys($ids));
+                foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $employee) {
+                    $id = (string)$employee['id_peg'];
+                    $names[$id] = (string)$employee['nama'];
+                }
+            } catch (Throwable $error) {
+                error_log('Visitin credit employee names unavailable: ' . $error->getMessage());
+            }
         }
         foreach ($rows as &$row) {
             $row['referrer_name'] = $names[$row['referrer_id']] ?? $row['referrer_id'];

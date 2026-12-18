@@ -4,7 +4,6 @@ import {
   Archive,
   Bell,
   BriefcaseBusiness,
-  CalendarDays,
   ClipboardList,
   ClipboardClock,
   Download,
@@ -29,6 +28,8 @@ import {
 import { useTheme } from 'next-themes'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
+import { AppBreadcrumb } from '@/components/app-breadcrumb'
+import { creditArea, creditMenuItems } from '@/components/credit-navigation'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -143,22 +144,12 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
       </div>}
 
       {!auditLogOnly && workspace === 'credit' && <div className="nav-group">
-        <span className="nav-group-label">Kredit</span>
-        <NavLink to="/credit" end onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Ringkasan Kredit">
-          <LayoutDashboard size={18} /> <span className="nav-label">Ringkasan</span>
-        </NavLink>
-        {creditAccess?.canViewReferrals && <NavLink to="/credit/referrals" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Referal prospek">
-          <BriefcaseBusiness size={18} /> <span className="nav-label">Referal prospek</span>
-        </NavLink>}
-        {creditAccess?.canViewPipeline && <NavLink to="/credit/pipeline" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Pipeline Kredit">
-          <Landmark size={18} /> <span className="nav-label">Pipeline Kredit</span>
-        </NavLink>}
-        {creditAccess?.isCreditAo && creditAccess?.canViewPipeline && <NavLink to="/credit/agenda" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Agenda AO">
-          <CalendarDays size={18} /> <span className="nav-label">Agenda AO</span>
-        </NavLink>}
-        {creditAccess?.canAssign && <NavLink to="/credit/assignment" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Penugasan AO">
-          <UsersRound size={18} /> <span className="nav-label">Penugasan AO</span>
-        </NavLink>}
+        <span className="nav-group-label">{creditArea.label}</span>
+        {creditMenuItems.filter(({ isVisible }) => isVisible(creditAccess || {})).map(({ label, icon: Icon, path }) => (
+          <NavLink key={path} to={path} end={path === creditArea.path} onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={label}>
+            <Icon size={18} /> <span className="nav-label">{label}</span>
+          </NavLink>
+        ))}
       </div>}
 
       {!auditLogOnly && workspace === 'collection' && (menuAccess?.dashboard !== false || hasAccountHandle) && <div className="nav-group">
@@ -280,16 +271,13 @@ function pageLabel(pathname: string) {
   return { section: 'Visitin', title: 'Collection' }
 }
 
-function Sidebar({ compact = false, collapsed = false, onToggleCollapse, onProfile, onToggleTheme, onReload, onLogout, themeIsDark, loggingOut, profileName, profileRole }: { compact?: boolean; collapsed?: boolean; onToggleCollapse?: () => void } & Omit<SidebarNavigationProps, 'onNavigate'>) {
+function Sidebar({ compact = false, onProfile, onToggleTheme, onReload, onLogout, themeIsDark, loggingOut, profileName, profileRole }: { compact?: boolean } & Omit<SidebarNavigationProps, 'onNavigate'>) {
   const { pathname } = useLocation()
   const workspace = pathname.startsWith('/credit') ? 'credit' : 'collection'
   return (
     <aside className={`app-sidebar${compact ? ' mobile-sidebar' : ''}`}>
       <div className="sidebar-brand-row">
         <div className="sidebar-brand"><Brand workspace={workspace} /></div>
-        {!compact && <Button variant="ghost" size="icon-sm" className="sidebar-collapse-trigger" onClick={onToggleCollapse} aria-expanded={!collapsed} aria-label={collapsed ? 'Buka sidebar' : 'Ciutkan sidebar'} title={collapsed ? 'Buka sidebar' : 'Ciutkan sidebar'}>
-          {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-        </Button>}
       </div>
       <SidebarNavigation onProfile={onProfile} onToggleTheme={onToggleTheme} onReload={onReload} onLogout={onLogout} themeIsDark={themeIsDark} loggingOut={loggingOut} profileName={profileName} profileRole={profileRole} />
     </aside>
@@ -368,7 +356,6 @@ export function AppShell() {
     && pathname !== '/account-handle'
     && pathname !== '/setting_rbac'
     && pathname !== '/audit-log'
-  const currentPage = pageLabel(pathname)
   const displayName = appContext?.user?.name || demoIdentity.name
   const displayRole = appContext?.user?.jobPosition || demoIdentity.jobPosition
   const initials = displayName.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase()
@@ -490,10 +477,13 @@ export function AppShell() {
   return (
     <div className={`app-frame${sidebarCollapsed ? ' sidebar-collapsed' : ''}${pathname.startsWith('/credit') ? ' workspace-credit' : appContext?.auditLogOnly ? ' workspace-audit-only' : ' workspace-collection'}${!appContext?.auditLogOnly && !shouldShowWorkspaceRail() ? ' workspace-rail-hidden' : ''}`}>
       {!appContext?.auditLogOnly && shouldShowWorkspaceRail() && <WorkspaceRail />}
-      <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((value) => !value)} profileName={displayName} profileRole={displayRole} onProfile={() => setProfileOpen(true)} onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} themeIsDark={resolvedTheme === 'dark'} onReload={() => window.location.reload()} onLogout={() => void logout()} loggingOut={loggingOut} />
+      <Sidebar profileName={displayName} profileRole={displayRole} onProfile={() => setProfileOpen(true)} onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} themeIsDark={resolvedTheme === 'dark'} onReload={() => window.location.reload()} onLogout={() => void logout()} loggingOut={loggingOut} />
       <div className="app-main-column">
         <header className="app-topbar">
           <div className="topbar-heading">
+            {!appContext?.auditLogOnly && <Button type="button" variant="ghost" size="icon-sm" className="sidebar-collapse-trigger topbar-sidebar-collapse-trigger" onClick={() => setSidebarCollapsed((value) => !value)} aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed ? 'Buka sidebar' : 'Ciutkan sidebar'} title={sidebarCollapsed ? 'Buka sidebar' : 'Ciutkan sidebar'}>
+              {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            </Button>}
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
                 <Button variant="outline" size="icon" className="mobile-menu-trigger" aria-label="Buka menu"><Menu size={18} /></Button>
@@ -517,8 +507,8 @@ export function AppShell() {
                 />
               </SheetContent>
             </Sheet>
-            <div className="topbar-page-label">
-              <span className="topbar-title">{currentPage.title}</span>
+            <div className="topbar-page-label" aria-label={`Halaman ${pageLabel(pathname).title}`}>
+              <AppBreadcrumb />
             </div>
           </div>
           <div className="topbar-actions">
@@ -559,7 +549,7 @@ export function AppShell() {
             <Badge variant="secondary" className="demo-only-badge">Simulasi</Badge>
           </div>}
           <Outlet />
-          <footer className="app-footer"><span>Visitin {pathname.startsWith('/credit') ? 'Kredit' : 'Collection'}</span><span>{appContext?.auditLogOnly ? 'Waktu Asia/Jakarta (WIB)' : pathname.startsWith('/credit') ? 'Referal dan pipeline kredit' : 'UI MVP 1 · Penagihan'}</span></footer>
+          {!pathname.startsWith('/credit') && <footer className="app-footer"><span>Visitin Collection</span><span>{appContext?.auditLogOnly ? 'Waktu Asia/Jakarta (WIB)' : 'UI MVP 1 · Penagihan'}</span></footer>}
         </main>
       </div>
       <Dialog open={profileOpen} onOpenChange={setProfileOpen}>

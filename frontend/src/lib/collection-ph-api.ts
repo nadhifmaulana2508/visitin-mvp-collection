@@ -97,6 +97,8 @@ export type PhListResponse = {
   pagination: { page: number; per_page: number; total_rows: number; total_pages: number }
 }
 
+export type PhRegionOptions = { kabupaten_kota: string[]; kecamatan: string[]; desa: string[] }
+
 export type PhPicEmployee = {
   employee_id: string
   full_name: string
@@ -294,6 +296,27 @@ export async function loadPhList(
     if (error instanceof DOMException && error.name === 'AbortError') throw error
     if (error instanceof PhApiError) throw error
     throw new PhApiError('Daftar Hapus Buku gagal dimuat. Periksa koneksi lalu coba lagi.')
+  }
+}
+
+export async function loadPhRegionOptions(
+  basePath: string,
+  params: URLSearchParams,
+  signal?: AbortSignal,
+): Promise<PhRegionOptions> {
+  params.set('action', 'collection_ph_region_options')
+  try {
+    const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+      signal,
+    })
+    return (await readPhResponse<{ regions: PhRegionOptions }>(response)).regions
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    if (error instanceof PhApiError) throw error
+    throw new PhApiError('Opsi wilayah PH gagal dimuat. Periksa koneksi lalu coba lagi.')
   }
 }
 

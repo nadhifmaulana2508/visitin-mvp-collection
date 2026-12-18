@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Building2, CalendarClock, Eye, EyeOff, MapPin, Search, Trash2, UsersRound, Wallet, WalletCards } from 'lucide-react'
 import { toast } from 'sonner'
@@ -12,8 +13,8 @@ import { PageHeader } from '@/components/page-header'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { appContext } from '@/lib/app-context'
-import { formatPhCurrency, formatPhDate, type PhListResponse } from '@/lib/collection-ph-api'
-import { deletePhPicMappings, loadPhMappingAccounts, loadPhMappingProgress, type PhMappingOfficeItem, type PhMappingProgressItem, type PhMappingProgressResponse } from '@/lib/collection-ph-mapping-api'
+import { formatPhCurrency, formatPhDate } from '@/lib/collection-ph-api'
+import { deletePhPicMappings, loadPhMappingAccounts, loadPhMappingProgress, type PhMappingOfficeItem, type PhMappingProgressItem } from '@/lib/collection-ph-mapping-api'
 
 const countFormatter = new Intl.NumberFormat('id-ID')
 const defaultClosingDate = '2026-11-30'
@@ -79,6 +80,7 @@ function useSnapshotParams(searchParams: URLSearchParams) {
 
 export function CollectionPhMappingProgressPage() {
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
+  const queryClient = useQueryClient()
   const [searchParams] = useSearchParams()
   const snapshot = useSnapshotParams(searchParams)
   const [created, setCreated] = useState(snapshot.created)
@@ -89,10 +91,6 @@ export function CollectionPhMappingProgressPage() {
   const [mappingStatus, setMappingStatus] = useState<'all' | 'mapped' | 'unmapped'>('all')
   const [pageSize, setPageSize] = useState('25')
   const [page, setPage] = useState(1)
-  const [data, setData] = useState<PhMappingProgressResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [refreshRevision, setRefreshRevision] = useState(0)
   const [deleteTarget, setDeleteTarget] = useState<PhMappingProgressItem | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [summaryVisible, setSummaryVisible] = useState(true)
@@ -100,23 +98,20 @@ export function CollectionPhMappingProgressPage() {
   const [officePage, setOfficePage] = useState(1)
   const canDeleteMapping = appContext?.canManageRbac === true || appContext?.phMappingActions?.canDelete === true
 
-  useEffect(() => {
-    const controller = new AbortController()
+  const progressQuery = useQuery({
+    queryKey: ['collection', 'ph-mapping-progress', basePath, created, actualDate, page, pageSize, office, korwil, employee],
+    queryFn: ({ signal }) => {
     const params = new URLSearchParams({ created, actual_date: actualDate, page: String(page), per_page: pageSize })
     if (office !== 'all') params.set('kode_kantor', office)
     if (korwil !== 'all') params.set('korwil', korwil)
     if (employee !== 'all') params.set('employee_id', employee)
-    setLoading(true)
-    setError('')
-    loadPhMappingProgress(basePath, params, controller.signal)
-      .then((result) => { setData(result); setLoading(false) })
-      .catch((reason: unknown) => {
-        if (reason instanceof DOMException && reason.name === 'AbortError') return
-        setError(reason instanceof Error ? reason.message : 'Progres mapping gagal dimuat.')
-        setLoading(false)
-      })
-    return () => controller.abort()
-  }, [actualDate, basePath, created, employee, office, page, pageSize, korwil, refreshRevision])
+      return loadPhMappingProgress(basePath, params, signal)
+    },
+    placeholderData: keepPreviousData,
+  })
+  const data = progressQuery.data ?? null
+  const loading = progressQuery.isPending
+  const error = progressQuery.error instanceof Error ? progressQuery.error.message : ''
 
   const employeeOptions = data?.employees || []
   const officeItems = data?.office_items || []
@@ -150,7 +145,7 @@ export function CollectionPhMappingProgressPage() {
       setDeleteTarget(null)
       setPage(1)
       setOfficePage(1)
-      setRefreshRevision((current) => current + 1)
+      await queryClient.invalidateQueries({ queryKey: ['collection', 'ph-mapping-progress'] })
       toast.success(`${countFormatter.format(result.deleted_count)} rekening mapping dihapus.`)
     } catch (reason) {
       toast.error(reason instanceof Error ? reason.message : 'Mapping PH gagal dihapus.')
@@ -245,32 +240,26 @@ export function CollectionPhMappingAccountsPage() {
   const { employeeId = '' } = useParams()
   const [searchParams] = useSearchParams()
   const snapshot = useSnapshotParams(searchParams)
-  const [data, setData] = useState<PhListResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState('25')
   const [office, setOffice] = useState(snapshot.office)
   const [korwil, setKorwil] = useState(snapshot.korwil)
 
-  useEffect(() => {
-    const controller = new AbortController()
+  const accountsQuery = useQuery({
+    queryKey: ['collection', 'ph-mapping-accounts', basePath, employeeId, snapshot.created, snapshot.actualDate, page, pageSize, search, office, korwil],
+    queryFn: ({ signal }) => {
     const params = new URLSearchParams({ employee_id: employeeId, created: snapshot.created, actual_date: snapshot.actualDate, page: String(page), per_page: pageSize })
     if (search.trim()) params.set('q', search.trim())
     if (office !== 'all') params.set('kode_kantor', office)
     if (korwil !== 'all') params.set('korwil', korwil)
-    setLoading(true)
-    setError('')
-    loadPhMappingAccounts(basePath, params, controller.signal)
-      .then((result) => { setData(result); setLoading(false) })
-      .catch((reason: unknown) => {
-        if (reason instanceof DOMException && reason.name === 'AbortError') return
-        setError(reason instanceof Error ? reason.message : 'Daftar rekening gagal dimuat.')
-        setLoading(false)
-      })
-    return () => controller.abort()
-  }, [basePath, employeeId, korwil, office, page, pageSize, search, snapshot.actualDate, snapshot.created])
+      return loadPhMappingAccounts(basePath, params, signal)
+    },
+    placeholderData: keepPreviousData,
+  })
+  const data = accountsQuery.data ?? null
+  const loading = accountsQuery.isPending
+  const error = accountsQuery.error instanceof Error ? accountsQuery.error.message : ''
 
   const employeeName = searchParams.get('employee_name') || data?.items[0]?.pic_employee_name || employeeId
   const canOpenAccountDetail = appContext?.menuAccess?.collection?.['hapus-buku'] !== false

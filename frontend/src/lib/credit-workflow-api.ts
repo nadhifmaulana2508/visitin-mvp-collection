@@ -56,6 +56,8 @@ export type CreditWorkflowBootstrap = {
 
 type Envelope<T> = { status: number; message?: string; data?: T | null }
 
+const pendingGetRequests = new Map<string, Promise<unknown>>()
+
 export class CreditWorkflowError extends Error {
   readonly status?: number
 
@@ -69,27 +71,42 @@ export class CreditWorkflowError extends Error {
 async function request<T>(basePath: string, action: string, options?: { query?: Record<string, string>; body?: unknown }) {
   const apiAction = action.startsWith('credit_workflow_') || action.startsWith('master_') ? action : `credit_workflow_${action}`
   const params = new URLSearchParams({ action: apiAction, ...(options?.query || {}) })
-  let response: Response
+  const url = `${basePath.replace(/\/$/, '')}/index.php?url=api/index&${params}`
+  const isGet = !options?.body
+  const pendingRequest = isGet ? pendingGetRequests.get(url) : undefined
+  if (pendingRequest) return pendingRequest as Promise<T>
+
+  const requestPromise = (async () => {
+    let response: Response
+    try {
+      response = await fetch(url, {
+        method: isGet ? 'GET' : 'POST',
+        credentials: 'include',
+        headers: { Accept: 'application/json', ...(!isGet ? { 'Content-Type': 'application/json' } : {}) },
+        body: !isGet ? JSON.stringify(options?.body) : undefined,
+      })
+    } catch {
+      throw new CreditWorkflowError('Layanan referal kredit tidak dapat dihubungi. Periksa koneksi lalu coba lagi.')
+    }
+    let payload: Envelope<T>
+    try {
+      payload = await response.json() as Envelope<T>
+    } catch {
+      throw new CreditWorkflowError('Respons layanan referal kredit tidak dapat dibaca.', response.status)
+    }
+    if (!response.ok || payload.status < 200 || payload.status >= 300 || payload.data === undefined) {
+      throw new CreditWorkflowError(payload.message || 'Permintaan referal kredit gagal.', response.status)
+    }
+    return payload.data as T
+  })()
+
+  if (!isGet) return requestPromise
+  pendingGetRequests.set(url, requestPromise)
   try {
-    response = await fetch(`${basePath.replace(/\/$/, '')}/index.php?url=api/index&${params}`, {
-      method: options?.body ? 'POST' : 'GET',
-      credentials: 'include',
-      headers: { Accept: 'application/json', ...(options?.body ? { 'Content-Type': 'application/json' } : {}) },
-      body: options?.body ? JSON.stringify(options.body) : undefined,
-    })
-  } catch {
-    throw new CreditWorkflowError('Layanan referal kredit tidak dapat dihubungi. Periksa koneksi lalu coba lagi.')
+    return await requestPromise
+  } finally {
+    if (pendingGetRequests.get(url) === requestPromise) pendingGetRequests.delete(url)
   }
-  let payload: Envelope<T>
-  try {
-    payload = await response.json() as Envelope<T>
-  } catch {
-    throw new CreditWorkflowError('Respons layanan referal kredit tidak dapat dibaca.', response.status)
-  }
-  if (!response.ok || payload.status < 200 || payload.status >= 300 || payload.data === undefined) {
-    throw new CreditWorkflowError(payload.message || 'Permintaan referal kredit gagal.', response.status)
-  }
-  return payload.data as T
 }
 
 export async function loadCreditWorkflow(basePath: string): Promise<CreditWorkflowBootstrap> {

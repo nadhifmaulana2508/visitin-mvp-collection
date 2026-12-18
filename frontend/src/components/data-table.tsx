@@ -1,15 +1,114 @@
-import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable, type ColumnDef, type Row, type RowData, type SortingState } from '@tanstack/react-table'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, ListFilter, SlidersHorizontal } from 'lucide-react'
+import { Fragment, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+
+declare module '@tanstack/react-table' {
+  interface ColumnMeta<TData extends RowData, TValue> {
+    filterVariant?: 'text' | 'select'
+  }
+}
 
 export type DataTablePagination = {
   pageIndex: number
   pageSize: number
   pageCount: number
   totalRows?: number
+  label?: string
+  pageSizeOptions?: number[]
+  statusText?: string
   onPageChange: (pageIndex: number) => void
+  onPageSizeChange?: (pageSize: number) => void
+}
+
+export type DataTableClientPagination = {
+  initialPageSize?: number
+  pageSizeOptions?: number[]
+  resultLabel?: string
+  statusText?: string
+}
+
+export type DataTableVirtualization = {
+  estimateSize?: number
+  overscan?: number
+}
+
+export type DataTableDateRange = { preset: 'today' | 'week' | 'month' | '30days' | 'year' | 'custom'; from: string; to: string } | null
+export type DataTableDateFilter<TData> = {
+  getDate: (row: TData) => string | null | undefined
+  defaultPreset?: 'today' | 'week' | 'month' | '30days' | 'year'
+  value?: DataTableDateRange
+  onChange?: (range: DataTableDateRange) => void
+}
+
+function localDateString(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function dateRangeForPreset(preset: NonNullable<DataTableDateRange>['preset'], now = new Date()): DataTableDateRange {
+  const today = localDateString(now)
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  if (preset === 'today') return { preset, from: today, to: today }
+  if (preset === 'week') start.setDate(start.getDate() - ((start.getDay() + 6) % 7))
+  if (preset === 'month') start.setDate(1)
+  if (preset === '30days') start.setDate(start.getDate() - 29)
+  if (preset === 'year') start.setMonth(0, 1)
+  return { preset, from: localDateString(start), to: today }
+}
+
+function DateRangeControls({ value, onChange }: { value: DataTableDateRange; onChange: (range: DataTableDateRange) => void }) {
+  const [open, setOpen] = useState(false)
+  const [customFrom, setCustomFrom] = useState('')
+  const [customTo, setCustomTo] = useState('')
+  const monthLabel = new Intl.DateTimeFormat('id-ID', { month: 'long' }).format(new Date())
+  const presets = [{ id: 'today', label: 'Hari ini' }, { id: 'week', label: 'Minggu ini' }, { id: 'month', label: monthLabel }, { id: '30days', label: '30 hari' }, { id: 'year', label: 'Tahun ini' }] as const
+  return <div className="data-table-date-controls" aria-label="Filter rentang tanggal">
+    <button type="button" className="data-table-date-preset" aria-pressed={!value} onClick={() => onChange(null)}>Semua tanggal</button>
+    {presets.map((preset) => <button type="button" key={preset.id} className="data-table-date-preset" aria-pressed={value?.preset === preset.id} onClick={() => onChange(dateRangeForPreset(preset.id))}>{preset.label}</button>)}
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild><Button type="button" variant="outline" className={`data-table-date-filter${value?.preset === 'custom' ? ' is-active' : ''}`}><CalendarDays size={14} /><span>Custom</span><ChevronDown size={13} /></Button></PopoverTrigger>
+      <PopoverContent align="end" className="data-table-date-popover ring-0">
+        <strong className="data-table-date-popover-title">Rentang tanggal</strong>
+        <div className="data-table-date-custom">
+          <label>Dari<Input type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} aria-label="Tanggal mulai" /></label>
+          <label>Sampai<Input type="date" value={customTo} min={customFrom || undefined} onChange={(event) => setCustomTo(event.target.value)} aria-label="Tanggal akhir" /></label>
+          <Button type="button" size="sm" disabled={!customFrom || !customTo || customTo < customFrom} onClick={() => { onChange({ preset: 'custom', from: customFrom, to: customTo }); setOpen(false) }}>Terapkan</Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  </div>
+}
+
+function ColumnValueOptions({
+  options,
+  selectedValue,
+  onSelect,
+}: {
+  options: string[]
+  selectedValue?: string
+  onSelect: (value?: string) => void
+}) {
+  const [search, setSearch] = useState('')
+  const visibleOptions = options.filter((option) => option.toLocaleLowerCase('id-ID').includes(search.toLocaleLowerCase('id-ID')))
+  return <div className="data-table-filter-options">
+    {options.length > 8 && <Input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari pilihan" aria-label="Cari pilihan filter" />}
+    <div className="data-table-filter-option-list" aria-label="Pilihan filter">
+      <button type="button" className="data-table-filter-option" aria-pressed={!selectedValue} onClick={() => onSelect()}>
+        <span>Semua</span>{!selectedValue && <Check size={15} aria-hidden="true" />}
+      </button>
+      {visibleOptions.map((option) => <button key={option} type="button" className="data-table-filter-option" aria-pressed={selectedValue === option} onClick={() => onSelect(option)}>
+        <span>{option}</span>{selectedValue === option && <Check size={15} aria-hidden="true" />}
+      </button>)}
+      {visibleOptions.length === 0 && <p className="data-table-filter-options-empty">Pilihan tidak ditemukan.</p>}
+    </div>
+  </div>
 }
 
 type DataTableProps<TData> = {
@@ -20,6 +119,19 @@ type DataTableProps<TData> = {
   paginationClassName?: string
   emptyMessage?: string
   pagination?: DataTablePagination
+  clientPagination?: DataTableClientPagination
+  virtualization?: DataTableVirtualization
+  enableSorting?: boolean
+  enableFiltering?: boolean
+  headerIcons?: Record<string, ComponentType<{ size?: number; className?: string }>>
+  headerClassNames?: Record<string, string>
+  cellClassNames?: Record<string, string>
+  emptyContent?: ReactNode
+  toolbar?: ReactNode
+  dateFilter?: DataTableDateFilter<TData>
+  renderMobileRow?: (row: Row<TData>) => ReactNode
+  renderExpandedRow?: (row: Row<TData>) => ReactNode
+  variant?: 'standard' | 'default'
 }
 
 export function DataTable<TData>({
@@ -30,51 +142,182 @@ export function DataTable<TData>({
   paginationClassName,
   emptyMessage = 'Tidak ada data.',
   pagination,
+  clientPagination,
+  virtualization,
+  enableSorting = false,
+  enableFiltering = false,
+  headerIcons,
+  headerClassNames,
+  cellClassNames,
+  emptyContent,
+  toolbar,
+  dateFilter,
+  renderMobileRow,
+  renderExpandedRow,
+  variant = 'standard',
 }: DataTableProps<TData>) {
+  const [sorting, setSorting] = useState<SortingState>([])
+  const [filterColumnId, setFilterColumnId] = useState<string | null>(null)
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false)
+  const [clientPage, setClientPage] = useState({ pageIndex: 0, pageSize: clientPagination?.initialPageSize ?? 10 })
+  const [internalDateRange, setInternalDateRange] = useState<DataTableDateRange>(() => dateRangeForPreset(dateFilter?.defaultPreset ?? 'month'))
+  const activeDateRange = dateFilter ? (dateFilter.value !== undefined ? dateFilter.value : internalDateRange) : null
+  const changeDateRange = (range: DataTableDateRange) => {
+    if (dateFilter?.value === undefined) setInternalDateRange(range)
+    setClientPage((current) => ({ ...current, pageIndex: 0 }))
+    dateFilter?.onChange?.(range)
+  }
+  const dateFilteredData = dateFilter && activeDateRange ? data.filter((item) => {
+    const date = dateFilter.getDate(item)?.slice(0, 10) ?? ''
+    return date >= activeDateRange.from && date <= activeDateRange.to
+  }) : data
   const table = useReactTable({
-    data,
+    data: dateFilteredData,
     columns,
     getCoreRowModel: getCoreRowModel(),
-    ...(pagination ? {
-      manualPagination: true,
-      pageCount: pagination.pageCount,
-      state: { pagination: { pageIndex: pagination.pageIndex, pageSize: pagination.pageSize } },
-      onPaginationChange: (updater) => {
-        const next = typeof updater === 'function'
-          ? updater({ pageIndex: pagination.pageIndex, pageSize: pagination.pageSize })
-          : updater
+    ...(enableFiltering ? { getFilteredRowModel: getFilteredRowModel() } : {}),
+    ...(enableSorting ? { getSortedRowModel: getSortedRowModel() } : {}),
+    ...(clientPagination && !pagination ? { getPaginationRowModel: getPaginationRowModel() } : {}),
+    ...(pagination ? { manualPagination: true, pageCount: pagination.pageCount } : {}),
+    state: {
+      ...(enableSorting ? { sorting } : {}),
+      ...(pagination ? { pagination: { pageIndex: pagination.pageIndex, pageSize: pagination.pageSize } } : clientPagination ? { pagination: clientPage } : {}),
+    },
+    onSortingChange: enableSorting ? setSorting : undefined,
+    onPaginationChange: pagination
+      ? (updater) => {
+        const current = { pageIndex: pagination.pageIndex, pageSize: pagination.pageSize }
+        const next = typeof updater === 'function' ? updater(current) : updater
         pagination.onPageChange(next.pageIndex)
-      },
-    } : {}),
+      }
+      : clientPagination ? (updater) => setClientPage((current) => typeof updater === 'function' ? updater(current) : updater) : undefined,
   })
 
+  const filteredCount = table.getFilteredRowModel().rows.length
+  const rows = table.getRowModel().rows
+  const scrollElementRef = useRef<HTMLDivElement>(null)
+  const rowVirtualizer = useVirtualizer({
+    count: virtualization ? rows.length : 0,
+    getScrollElement: () => scrollElementRef.current,
+    estimateSize: () => virtualization?.estimateSize ?? 62,
+    overscan: virtualization?.overscan ?? 6,
+  })
+  useEffect(() => {
+    if (virtualization) scrollElementRef.current?.scrollTo({ top: 0 })
+  }, [data, pagination?.pageIndex, virtualization])
+  const currentPageIndex = pagination?.pageIndex ?? clientPage.pageIndex
+  const currentPageSize = pagination?.pageSize ?? clientPage.pageSize
+  const pageCount = pagination?.pageCount ?? table.getPageCount()
+  const firstResult = filteredCount ? currentPageIndex * currentPageSize + 1 : 0
+  const lastResult = Math.min(currentPageIndex * currentPageSize + currentPageSize, filteredCount)
+  const mobileFilterColumns = enableFiltering ? table.getAllLeafColumns().filter((column) => column.getCanFilter()) : []
+  const mobileSortColumns = enableSorting ? table.getAllLeafColumns().filter((column) => column.getCanSort()) : []
+  const activeColumnFilters = table.getState().columnFilters.length
+  const headerLabel = (columnId: string) => {
+    const header = table.getColumn(columnId)?.columnDef.header
+    return typeof header === 'string' ? header : columnId
+  }
+  const currentSort = table.getState().sorting[0]
+  const sortValue = currentSort ? `${currentSort.id}:${currentSort.desc ? 'desc' : 'asc'}` : ''
+
   return (
-    <div className="grid min-w-0 gap-3">
-      <div className={cn('relative w-full overflow-x-auto', className)} role="region" aria-label={ariaLabel} tabIndex={0}>
-        <Table>
+    <div data-mobile-card-view={renderMobileRow ? 'true' : undefined} className={cn('min-w-0', variant === 'standard' ? 'data-table-standard' : 'grid gap-3')}>
+      {(toolbar || dateFilter || renderMobileRow) && <div className={variant === 'standard' ? 'data-table-standard-toolbar' : 'data-table-toolbar'}>
+        {(toolbar || dateFilter) && <div className={variant === 'standard' ? 'data-table-standard-toolbar-content' : 'data-table-toolbar-content'}>
+          {toolbar}
+          {dateFilter && <DateRangeControls value={activeDateRange} onChange={changeDateRange} />}
+        </div>}
+        {renderMobileRow && (mobileFilterColumns.length > 0 || mobileSortColumns.length > 0) && <Button type="button" variant="outline" className="data-table-mobile-controls-trigger" onClick={() => setMobileControlsOpen(true)}><SlidersHorizontal size={15} />Filter & urutkan{activeColumnFilters > 0 && <span>{activeColumnFilters}</span>}</Button>}
+      </div>}
+      {renderMobileRow && <div className="data-table-mobile-cards" role="list" aria-label={ariaLabel}>
+        {rows.length ? rows.map((row) => <div role="listitem" key={row.id}>{renderMobileRow(row)}</div>) : <div className="data-table-mobile-empty">{emptyContent ?? emptyMessage}</div>}
+      </div>}
+      <div ref={scrollElementRef} className={cn('relative w-full overflow-x-auto', className)} role="region" aria-label={ariaLabel} tabIndex={0}>
+        <Table className={variant === 'standard' ? 'data-table-standard-table' : undefined}>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => <TableRow key={headerGroup.id}>
-              {headerGroup.headers.map((header) => <TableHead key={header.id}>
-                {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+              {headerGroup.headers.map((header) => <TableHead key={header.id} data-column-id={header.column.id} className={headerClassNames?.[header.column.id]}>
+                {header.isPlaceholder ? null : <span className="data-table-header-content">
+                  {headerIcons?.[header.column.id] && (() => {
+                    const Icon = headerIcons[header.column.id]
+                    return <Icon size={16} className="data-table-header-icon" aria-hidden="true" />
+                  })()}
+                  <span className="data-table-header-label">{flexRender(header.column.columnDef.header, header.getContext())}</span>
+                  {enableSorting && header.column.getCanSort() && <button
+                    type="button"
+                    className="data-table-header-control"
+                    aria-label={`Urutkan ${header.column.id}`}
+                    title={header.column.getIsSorted() === 'asc' ? 'Urutan naik' : header.column.getIsSorted() === 'desc' ? 'Urutan turun' : 'Urutkan'}
+                    onClick={header.column.getToggleSortingHandler()}
+                  >{header.column.getIsSorted() === 'asc' ? <ChevronUp size={14} /> : header.column.getIsSorted() === 'desc' ? <ChevronDown size={14} /> : <ChevronsUpDown size={14} />}</button>}
+                  {enableFiltering && header.column.getCanFilter() && <Popover open={filterColumnId === header.column.id} onOpenChange={(open) => setFilterColumnId(open ? header.column.id : null)}>
+                    <PopoverTrigger asChild>
+                      <button type="button" className={cn('data-table-header-control', header.column.getIsFiltered() && 'is-active')} aria-label={`Filter ${header.column.id}`} title="Filter kolom">
+                        <ListFilter size={14} />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="data-table-filter-popover ring-0">
+                      <div className="data-table-filter-title">Filter {String(header.column.columnDef.header ?? header.column.id)}</div>
+                      {header.column.columnDef.meta?.filterVariant === 'select' ? <ColumnValueOptions
+                        options={[...new Set(table.getCoreRowModel().rows.map((row) => row.getValue(header.column.id)).filter((value) => value != null && value !== '').map(String))].sort((a, b) => a.localeCompare(b, 'id-ID'))}
+                        selectedValue={header.column.getFilterValue() as string | undefined}
+                        onSelect={(value) => {
+                          header.column.setFilterValue(value)
+                          setFilterColumnId(null)
+                        }}
+                      /> : <Input id={`filter-${header.column.id}`} autoFocus value={(header.column.getFilterValue() ?? '') as string} onChange={(event) => header.column.setFilterValue(event.target.value || undefined)} placeholder="Ketik untuk memfilter" />}
+                      {header.column.getIsFiltered() && header.column.columnDef.meta?.filterVariant !== 'select' && <button type="button" className="data-table-filter-clear" onClick={() => header.column.setFilterValue(undefined)}>Hapus filter</button>}
+                    </PopoverContent>
+                  </Popover>}
+                </span>}
               </TableHead>)}
             </TableRow>)}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.length ? table.getRowModel().rows.map((row) => <TableRow key={row.id}>
-              {row.getVisibleCells().map((cell) => <TableCell key={cell.id}>
-                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-              </TableCell>)}
-            </TableRow>) : <TableRow>
-              <TableCell colSpan={Math.max(columns.length, 1)} className="h-24 text-center text-muted-foreground">{emptyMessage}</TableCell>
+            {rows.length ? (virtualization ? <>
+              {rowVirtualizer.getVirtualItems().length > 0 && rowVirtualizer.getVirtualItems()[0].start > 0 && <TableRow aria-hidden="true"><TableCell colSpan={Math.max(columns.length, 1)} className="data-table-virtual-spacer" style={{ height: rowVirtualizer.getVirtualItems()[0].start }} /></TableRow>}
+              {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                const row = rows[virtualRow.index]
+                return <Fragment key={row.id}>
+                  <TableRow data-index={virtualRow.index} ref={rowVirtualizer.measureElement}>
+                    {row.getVisibleCells().map((cell) => <TableCell key={cell.id} data-column-id={cell.column.id} className={cellClassNames?.[cell.column.id]}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>)}
+                  </TableRow>
+                  {renderExpandedRow?.(row)}
+                </Fragment>
+              })}
+              {rowVirtualizer.getTotalSize() > (rowVirtualizer.getVirtualItems().at(-1)?.end ?? 0) && <TableRow aria-hidden="true"><TableCell colSpan={Math.max(columns.length, 1)} className="data-table-virtual-spacer" style={{ height: rowVirtualizer.getTotalSize() - (rowVirtualizer.getVirtualItems().at(-1)?.end ?? 0) }} /></TableRow>}
+            </> : rows.map((row) => <Fragment key={row.id}>
+              <TableRow>
+                {row.getVisibleCells().map((cell) => <TableCell key={cell.id} data-column-id={cell.column.id} className={cellClassNames?.[cell.column.id]}>
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>)}
+              </TableRow>
+              {renderExpandedRow?.(row)}
+            </Fragment>)) : <TableRow>
+              <TableCell colSpan={Math.max(columns.length, 1)} className="data-table-empty">{emptyContent ?? emptyMessage}</TableCell>
             </TableRow>}
           </TableBody>
         </Table>
       </div>
-      {pagination && pagination.pageCount > 0 && <div className={cn('flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground', paginationClassName)}>
-        <span>
+      {pagination && pagination.pageCount > 0 && (variant === 'standard' ? <div className="data-table-standard-footer">
+        <span className="data-table-standard-range">{pagination.label || `Halaman ${pagination.pageIndex + 1} dari ${pagination.pageCount}`}</span>
+        <div className="data-table-standard-footer-controls">
+          {pagination.statusText && <span className="data-table-standard-status"><CheckCircle2 size={14} aria-hidden="true" />{pagination.statusText}</span>}
+          {pagination.onPageSizeChange && <Select value={String(pagination.pageSize)} onValueChange={(value) => pagination.onPageSizeChange?.(Number(value))}>
+            <SelectTrigger className="data-table-standard-page-size" aria-label="Jumlah baris per halaman">{pagination.pageSize} / halaman</SelectTrigger>
+            <SelectContent>{(pagination.pageSizeOptions ?? [10, 25, 50]).map((size) => <SelectItem key={size} value={String(size)}>{size} / halaman</SelectItem>)}</SelectContent>
+          </Select>}
+          <span className="data-table-standard-page-count">{pagination.pageIndex + 1} / {pagination.pageCount}</span>
+          <button type="button" className="data-table-standard-page-button" aria-label="Halaman sebelumnya" disabled={pagination.pageIndex <= 0} onClick={() => pagination.onPageChange(pagination.pageIndex - 1)}><ChevronLeft size={16} /></button>
+          <button type="button" className="data-table-standard-page-button" aria-label="Halaman berikutnya" disabled={pagination.pageIndex + 1 >= pagination.pageCount} onClick={() => pagination.onPageChange(pagination.pageIndex + 1)}><ChevronRight size={16} /></button>
+        </div>
+      </div> : <div className={cn('flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground', paginationClassName)}>
+        <span>{pagination.label || <>
           Halaman {pagination.pageIndex + 1} dari {pagination.pageCount}
           {pagination.totalRows !== undefined ? ` · ${new Intl.NumberFormat('id-ID').format(pagination.totalRows)} data` : ''}
-        </span>
+        </>}</span>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" disabled={pagination.pageIndex <= 0} onClick={() => pagination.onPageChange(pagination.pageIndex - 1)}>
             <ChevronLeft size={15} />Sebelumnya
@@ -83,7 +326,62 @@ export function DataTable<TData>({
             Berikutnya<ChevronRight size={15} />
           </Button>
         </div>
+      </div>)}
+      {clientPagination && <div className="data-table-standard-footer">
+        <span className="data-table-standard-range">Menampilkan {firstResult}–{lastResult} dari {filteredCount} {clientPagination.resultLabel || 'data'}</span>
+        <div className="data-table-standard-footer-controls">
+          {clientPagination.statusText && <span className="data-table-standard-status"><CheckCircle2 size={14} aria-hidden="true" />{clientPagination.statusText}</span>}
+          <Select value={String(currentPageSize)} onValueChange={(value) => table.setPageSize(Number(value))}>
+            <SelectTrigger className="data-table-standard-page-size" aria-label="Jumlah baris per halaman">{currentPageSize} / halaman</SelectTrigger>
+            <SelectContent>{(clientPagination.pageSizeOptions ?? [10, 25, 50]).map((size) => <SelectItem key={size} value={String(size)}>{size} / halaman</SelectItem>)}</SelectContent>
+          </Select>
+          <span className="data-table-standard-page-count">{Math.min(currentPageIndex + 1, Math.max(pageCount, 1))} / {Math.max(pageCount, 1)}</span>
+          <button type="button" className="data-table-standard-page-button" aria-label="Halaman sebelumnya" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}><ChevronLeft size={16} /></button>
+          <button type="button" className="data-table-standard-page-button" aria-label="Halaman berikutnya" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}><ChevronRight size={16} /></button>
+        </div>
       </div>}
+      {renderMobileRow && <Sheet open={mobileControlsOpen} onOpenChange={setMobileControlsOpen}>
+        <SheetContent side="bottom" className="data-table-mobile-sheet">
+          <SheetHeader className="data-table-mobile-sheet-header">
+            <SheetTitle>Filter & urutkan</SheetTitle>
+            <SheetDescription>Atur data yang ditampilkan.</SheetDescription>
+          </SheetHeader>
+          <div className="data-table-mobile-sheet-body">
+            {mobileSortColumns.length > 0 && <label className="data-table-mobile-field">
+              <span>Urutkan berdasarkan</span>
+              <select className="data-table-mobile-select" aria-label="Urutkan berdasarkan" value={sortValue} onChange={(event) => {
+                const [id, direction] = event.target.value.split(':')
+                table.setSorting(id ? [{ id, desc: direction === 'desc' }] : [])
+              }}>
+                <option value="">Urutan awal</option>
+                {mobileSortColumns.map((column) => <Fragment key={column.id}><option value={`${column.id}:asc`}>{headerLabel(column.id)} · A–Z / lama</option><option value={`${column.id}:desc`}>{headerLabel(column.id)} · Z–A / baru</option></Fragment>)}
+              </select>
+            </label>}
+            {mobileFilterColumns.map((column) => {
+              const label = headerLabel(column.id)
+              if (column.columnDef.meta?.filterVariant === 'select') {
+                const options = [...new Set(table.getCoreRowModel().rows.map((row) => row.getValue(column.id)).filter((value) => value != null && value !== '').map(String))].sort((a, b) => a.localeCompare(b, 'id-ID'))
+                return <label className="data-table-mobile-field" key={column.id}>
+                  <span>{label}</span>
+                  <select className="data-table-mobile-select" aria-label={`Filter ${label}`} value={(column.getFilterValue() as string | undefined) ?? ''} onChange={(event) => column.setFilterValue(event.target.value || undefined)}>
+                    <option value="">Semua</option>{options.map((option) => <option key={option} value={option}>{option}</option>)}
+                  </select>
+                </label>
+              }
+              return <label className="data-table-mobile-field" key={column.id}>
+                <span>{label}</span>
+                <Input value={(column.getFilterValue() ?? '') as string} onChange={(event) => column.setFilterValue(event.target.value || undefined)} placeholder={`Cari ${label.toLocaleLowerCase('id-ID')}`} />
+              </label>
+            })}
+          </div>
+          <SheetFooter className="data-table-mobile-sheet-footer">
+            <Button type="button" variant="outline" onClick={() => { table.resetColumnFilters(); table.setSorting([]) }}>Reset kolom</Button>
+            <Button type="button" onClick={() => setMobileControlsOpen(false)}>Tampilkan {filteredCount} baris</Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>}
     </div>
   )
 }
+
+export { DataTable as VisitinTable }

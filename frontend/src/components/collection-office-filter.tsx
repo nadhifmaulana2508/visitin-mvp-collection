@@ -14,6 +14,8 @@ type CollectionOfficeFilterProps = {
   officeValue: string
   additionalActiveCount?: number
   panelClassName?: string
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   children?: ReactNode
   onKorwilChange: (value: string) => void
   onOfficeChange: (value: string) => void
@@ -63,6 +65,8 @@ export function CollectionFiltersPopover({
   officeValue,
   additionalActiveCount = 0,
   panelClassName = '',
+  open,
+  onOpenChange,
   children,
   onKorwilChange,
   onOfficeChange,
@@ -126,7 +130,7 @@ export function CollectionFiltersPopover({
   }
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" className="collection-office-filter-trigger" aria-label="Buka filter" title="Filter">
           <SlidersHorizontal size={14} />

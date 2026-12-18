@@ -15,7 +15,7 @@ $db = Database::getDpk();
 $indexes = [
     'collection_ph_unhandled' => [
         'idx_collection_ph_dashboard_snapshot' => '(`created`, `is_current`, `kode_kantor`, `source_row`)',
-        'idx_collection_ph_mapping_snapshot_account' => '(`created`, `is_current`, `kode_kantor`, `nomor_rekening`)',
+        'idx_collection_ph_snapshot_page' => '(`created`, `is_current`, `source_row`)',
     ],
     'collection_ph_visits' => [
         'idx_collection_ph_visits_dashboard_recent' => '(`created_at`, `id`)',

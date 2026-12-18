@@ -1,16 +1,22 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { CalendarClock, Check, CircleAlert, ClipboardCheck, LoaderCircle, Phone, Search, UserRound, UsersRound, X } from 'lucide-react'
+import type { ColumnDef } from '@tanstack/react-table'
+import { Icon } from '@iconify/react'
+import { ArrowUpRight, Building2, CalendarClock, CalendarDays, Check, CheckCircle2, CircleAlert, ClipboardCheck, FolderKanban, LoaderCircle, Phone, Search, UserRound, UserRoundCog, UsersRound, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
+import { VisitinTable, type DataTableDateRange } from '@/components/data-table'
+import { VisitinKpis } from '@/components/visitin-kpis'
+import { PageHeader } from '@/components/page-header'
+import { PillBadge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { TableCell, TableRow } from '@/components/ui/table'
 import { appContext } from '@/lib/app-context'
+import { lineMdIcons } from '@/lib/line-md-icons'
 import {
   addCreditReferralFollowUp,
   assignCreditReferral,
@@ -30,6 +36,100 @@ import {
 const basePath = appContext?.basePath || ''
 const dateToday = new Date().toLocaleDateString('en-CA')
 
+type ReferralDateRange = NonNullable<DataTableDateRange>
+
+function localDateString(date: Date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function referralDateRange(preset: Exclude<ReferralDateRange['preset'], 'custom'>, now = new Date()): ReferralDateRange {
+  const today = localDateString(now)
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  if (preset === 'today') return { preset, from: today, to: today }
+  if (preset === 'week') {
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7))
+    return { preset, from: localDateString(start), to: today }
+  }
+  if (preset === 'month') return { preset, from: localDateString(new Date(now.getFullYear(), now.getMonth(), 1)), to: today }
+  if (preset === '30days') {
+    start.setDate(start.getDate() - 29)
+    return { preset, from: localDateString(start), to: today }
+  }
+  return { preset: 'year', from: localDateString(new Date(now.getFullYear(), 0, 1)), to: today }
+}
+
+function previousReferralRange(range: ReferralDateRange): { from: string; to: string; label: string } {
+  const from = new Date(`${range.from}T00:00:00`)
+  const shift = (date: Date, days: number) => {
+    const next = new Date(date)
+    next.setDate(next.getDate() + days)
+    return next
+  }
+  if (range.preset === 'today') {
+    const previous = localDateString(shift(from, -1))
+    return { from: previous, to: previous, label: 'kemarin' }
+  }
+  if (range.preset === 'week') {
+    return { from: localDateString(shift(from, -7)), to: localDateString(shift(from, -1)), label: 'minggu lalu' }
+  }
+  if (range.preset === 'month') {
+    const previousMonthStart = new Date(from.getFullYear(), from.getMonth() - 1, 1)
+    const previousMonthEnd = new Date(from.getFullYear(), from.getMonth(), 0)
+    return { from: localDateString(previousMonthStart), to: localDateString(previousMonthEnd), label: 'bulan lalu' }
+  }
+  if (range.preset === '30days') {
+    const previousEnd = shift(from, -1)
+    return { from: localDateString(shift(previousEnd, -29)), to: localDateString(previousEnd), label: '30 hari sebelumnya' }
+  }
+  const previousYear = from.getFullYear() - 1
+  return { from: `${previousYear}-01-01`, to: `${previousYear}-12-31`, label: 'tahun lalu' }
+}
+
+function matchesReferralSearch(item: CreditReferral, search: string) {
+  const query = search.trim().toLocaleLowerCase('id-ID')
+  if (!query) return true
+  const activity = item.updated_at || item.created_at || ''
+  const values = [
+    item.customer_name,
+    item.phone_number,
+    item.business_summary,
+    item.location_note,
+    item.nama_kantor,
+    item.kode_kantor,
+    item.referrer_name,
+    item.referrer_id,
+    item.assigned_name,
+    item.assigned_to,
+    statusText(item),
+    activity,
+    activity.slice(0, 10),
+    formatDate(activity),
+  ]
+  return values.some((value) => String(value ?? '').toLocaleLowerCase('id-ID').includes(query))
+}
+
+function periodComparison(current: number, previous: number, periodLabel: string, lowerIsBetter = false) {
+  const difference = current - previous
+  const percentage = previous === 0 ? null : Math.round((Math.abs(difference) / previous) * 100)
+  const direction = difference > 0 ? 'up' : difference < 0 ? 'down' : 'flat'
+  const icon = <Icon icon={lineMdIcons[direction === 'up' ? 'arrow-up' : direction === 'down' ? 'arrow-down' : 'minus']} />
+  const amount = difference > 0 ? `+${difference}` : `${difference}`
+  const label = difference === 0 ? '0%' : percentage === null ? amount : `${amount} · ${percentage}%`
+  const favorable = difference === 0 || (lowerIsBetter ? difference < 0 : difference > 0)
+  const action = difference === 0 ? 'Tidak berubah' : difference > 0 ? `Naik ${difference}` : `Turun ${Math.abs(difference)}`
+  return {
+    direction,
+    icon,
+    label,
+    context: `vs ${periodLabel}`,
+    title: `${action}${percentage === null || difference === 0 ? '' : ` (${percentage}%)`} dibanding ${periodLabel}`,
+    tone: difference === 0 ? 'neutral' : favorable ? 'positive' : 'negative',
+  } as const
+}
+
 function formatDate(value?: string | null) {
   if (!value) return 'Belum ada'
   const date = new Date(value.replace(' ', 'T'))
@@ -48,8 +148,15 @@ function statusText(item: CreditReferral) {
 }
 
 function StatusBadge({ item }: { item: CreditReferral }) {
-  const isComplete = Boolean(item.final_outcome) || item.workflow_status === 'RAC_TIDAK_LOLOS'
-  return <Badge variant={item.workflow_status === 'PIPELINE' ? 'default' : isComplete ? 'outline' : 'secondary'} className={`credit-status credit-status-${item.workflow_status.toLowerCase()}`}>{statusText(item)}</Badge>
+  const config = {
+    MENUNGGU_PENUGASAN: { tone: 'warning' as const, icon: <Icon icon={lineMdIcons.calendar} /> },
+    FOLLOW_UP_AWAL: { tone: 'info' as const, icon: <Icon icon={lineMdIcons.phone} /> },
+    RAC_TIDAK_LOLOS: { tone: 'danger' as const, icon: <Icon icon={lineMdIcons['alert-circle']} /> },
+    PIPELINE: { tone: 'info' as const, icon: <Icon icon={lineMdIcons.folder} /> },
+    KREDIT_TERJADI: { tone: 'success' as const, icon: <Icon icon={lineMdIcons['briefcase-check-filled']} /> },
+    TIDAK_MENJADI_KREDIT: { tone: 'neutral' as const, icon: <Icon icon={lineMdIcons['briefcase-minus-filled']} /> },
+  }[item.workflow_status]
+  return <PillBadge tone={config.tone} icon={config.icon} className={`credit-status credit-status-${item.workflow_status.toLowerCase()}`}>{statusText(item)}</PillBadge>
 }
 
 function workflowError(error: unknown) {
@@ -63,12 +170,14 @@ export function CreditWorkflowPage() {
   const isAssignment = pathname.startsWith('/credit/assignment')
   const isPipeline = pathname.startsWith('/credit/pipeline')
   const isAgenda = pathname.startsWith('/credit/agenda')
+  const isReferralList = !isOverview && !isAssignment && !isAgenda && !isPipeline
   const [bootstrap, setBootstrap] = useState<CreditWorkflowBootstrap | null>(null)
   const bootstrapCache = useRef<CreditWorkflowBootstrap | null>(null)
   const [items, setItems] = useState<CreditReferral[]>([])
   const [pipelineItems, setPipelineItems] = useState<CreditReferral[]>([])
   const [selected, setSelected] = useState<CreditReferral | null>(null)
   const [search, setSearch] = useState('')
+  const [dateRange, setDateRange] = useState<ReferralDateRange | null>(() => referralDateRange('month'))
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -82,6 +191,7 @@ export function CreditWorkflowPage() {
   const [assignmentAo, setAssignmentAo] = useState('')
   const [aoList, setAoList] = useState<CreditWorkflowAo[]>([])
   const [aoLoading, setAoLoading] = useState(false)
+  const searchKey = isReferralList ? '' : search.trim()
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -108,7 +218,7 @@ export function CreditWorkflowPage() {
         setItems(agenda.items)
         setPipelineItems([])
       } else {
-        const results = await loadCreditReferrals(basePath, isPipeline ? 'pipeline' : 'referrals', search.trim())
+        const results = await loadCreditReferrals(basePath, isPipeline ? 'pipeline' : 'referrals', searchKey)
         setItems(results.items)
         setPipelineItems([])
       }
@@ -117,7 +227,7 @@ export function CreditWorkflowPage() {
     } finally {
       setLoading(false)
     }
-  }, [isOverview, isPipeline, isAgenda, search])
+  }, [isOverview, isPipeline, isAgenda, searchKey])
 
   useEffect(() => { void refresh() }, [refresh])
 
@@ -129,11 +239,40 @@ export function CreditWorkflowPage() {
     setSearchParams(nextParams, { replace: true })
   }, [bootstrap, searchParams, setSearchParams])
 
+  const dateFilteredItems = useMemo(() => {
+    if (!dateRange) return items
+    return items.filter((item) => {
+      const activityDate = (item.updated_at || item.created_at || '').slice(0, 10)
+      return activityDate >= dateRange.from && activityDate <= dateRange.to
+    })
+  }, [items, dateRange])
+  const searchedReferralItems = useMemo(() => {
+    return items.filter((item) => matchesReferralSearch(item, search))
+  }, [items, search])
+  const summaryItems = isReferralList ? dateFilteredItems.filter((item) => matchesReferralSearch(item, search)) : items
+  const comparisonRange = isReferralList && dateRange && dateRange.preset !== 'custom' ? previousReferralRange(dateRange) : null
+  const previousSummaryItems = useMemo(() => {
+    if (!comparisonRange) return []
+    return items.filter((item) => {
+      const activityDate = (item.updated_at || item.created_at || '').slice(0, 10)
+      return activityDate >= comparisonRange.from && activityDate <= comparisonRange.to && matchesReferralSearch(item, search)
+    })
+  }, [items, comparisonRange, search])
   const counts = useMemo(() => ({
-    assigned: items.filter((item) => item.assigned_to).length,
-    waiting: items.filter((item) => item.workflow_status === 'MENUNGGU_PENUGASAN').length,
-    completed: items.filter((item) => item.final_outcome || item.workflow_status === 'RAC_TIDAK_LOLOS').length,
-  }), [items])
+    assigned: summaryItems.filter((item) => item.assigned_to).length,
+    waiting: summaryItems.filter((item) => item.workflow_status === 'MENUNGGU_PENUGASAN').length,
+    completed: summaryItems.filter((item) => item.final_outcome || item.workflow_status === 'RAC_TIDAK_LOLOS').length,
+  }), [summaryItems])
+  const previousCounts = useMemo(() => ({
+    assigned: previousSummaryItems.filter((item) => item.assigned_to).length,
+    waiting: previousSummaryItems.filter((item) => item.workflow_status === 'MENUNGGU_PENUGASAN').length,
+    completed: previousSummaryItems.filter((item) => item.final_outcome || item.workflow_status === 'RAC_TIDAK_LOLOS').length,
+  }), [previousSummaryItems])
+  const kpiTrends = comparisonRange ? {
+    referrals: periodComparison(summaryItems.length, previousSummaryItems.length, comparisonRange.label),
+    assigned: periodComparison(counts.assigned, previousCounts.assigned, comparisonRange.label),
+    action: periodComparison(counts.waiting, previousCounts.waiting, comparisonRange.label, true),
+  } : null
 
   async function openDetail(item: CreditReferral) {
     try {
@@ -258,70 +397,132 @@ export function CreditWorkflowPage() {
     ? items.filter((item) => item.workflow_status === 'MENUNGGU_PENUGASAN')
     : items
   const title = isOverview ? 'Ringkasan Kredit' : isAssignment ? 'Penugasan AO' : isAgenda ? 'Agenda AO' : isPipeline ? 'Pipeline Kredit' : 'Prospek'
+  const description = isOverview
+    ? 'Pantau referal, penugasan AO, dan pipeline kredit sesuai cakupan Anda.'
+    : isAssignment
+      ? 'Pilih AO Kredit di cabang prospek untuk setiap referal yang belum ditugaskan.'
+      : isAgenda
+        ? 'Jadwal tindak lanjut prospek yang menjadi kelolaan Anda, termasuk jadwal yang sudah lewat.'
+        : isPipeline
+          ? 'Prospek yang lolos RAC dan sedang ditindaklanjuti AO sampai hasil akhir.'
+          : 'Input referal dan pantau tindak lanjut prospek sebelum masuk pipeline.'
+  const columns: ColumnDef<CreditReferral, any>[] = isAgenda ? [
+    { accessorFn: (item) => item.agenda_date || '', id: 'schedule', header: 'Jadwal', cell: ({ row }) => <strong>{formatDate(row.original.agenda_date)}</strong> },
+    { accessorFn: (item) => item.agenda_step || 'Follow-up', id: 'follow_up', header: 'Tindak lanjut', cell: ({ row }) => row.original.agenda_step || 'Follow-up' },
+    { accessorKey: 'customer_name', id: 'customer', header: 'Prospek', cell: ({ row }) => <button type="button" className="credit-table-prospect" onClick={() => void openDetail(row.original)}><FolderKanban size={17} aria-hidden="true" /><span><strong>{row.original.customer_name}</strong><small>{row.original.business_summary || 'Usaha atau pekerjaan belum dicatat'}</small></span></button> },
+    { accessorFn: (item) => item.nama_kantor || item.kode_kantor, id: 'branch', header: 'Cabang', filterFn: 'equalsString', meta: { filterVariant: 'select' }, cell: ({ row }) => <span className="credit-table-unit">{row.original.nama_kantor || row.original.kode_kantor}</span> },
+    { accessorFn: (item) => statusText(item), id: 'status', header: 'Status', filterFn: 'equalsString', meta: { filterVariant: 'select' }, cell: ({ row }) => <StatusBadge item={row.original} /> },
+    { id: 'actions', header: 'Aksi', accessorFn: () => '', enableSorting: false, enableColumnFilter: false, cell: ({ row }) => <Button className="credit-table-open-button" size="icon" variant="outline" aria-label={`Buka detail ${row.original.customer_name}`} onClick={() => void openDetail(row.original)}><ArrowUpRight size={15} /></Button> },
+  ] : [
+    { accessorKey: 'customer_name', id: 'customer', header: 'Prospek', cell: ({ row }) => <button type="button" className="credit-table-prospect" onClick={() => void openDetail(row.original)}><FolderKanban size={17} aria-hidden="true" /><span><strong>{row.original.customer_name}</strong><small>{row.original.business_summary || 'Usaha atau pekerjaan belum dicatat'}</small></span></button> },
+    { accessorFn: (item) => item.nama_kantor || item.kode_kantor, id: 'branch', header: 'Cabang', filterFn: 'equalsString', meta: { filterVariant: 'select' }, cell: ({ row }) => <span className="credit-table-unit">{row.original.nama_kantor || row.original.kode_kantor}</span> },
+    { accessorKey: 'referrer_name', id: 'referrer', header: 'Penginput', filterFn: 'equalsString', meta: { filterVariant: 'select' }, cell: ({ row }) => <span className="credit-table-person"><UserRound size={14} />{row.original.referrer_name || '—'}</span> },
+    { accessorFn: (item) => item.assigned_name || 'Belum ditugaskan', id: 'assigned', header: 'AO pengelola', filterFn: 'equalsString', meta: { filterVariant: 'select' }, cell: ({ row }) => <span className="credit-table-person"><UserRoundCog size={14} />{row.original.assigned_name || 'Belum ditugaskan'}</span> },
+    { accessorFn: (item) => statusText(item), id: 'status', header: 'Status', filterFn: 'equalsString', meta: { filterVariant: 'select' }, cell: ({ row }) => <StatusBadge item={row.original} /> },
+    { accessorFn: (item) => item.updated_at || item.created_at || '', id: 'activity', header: 'Aktivitas', cell: ({ row }) => <span className="credit-table-date"><CalendarDays size={14} />{formatDate(row.original.updated_at || row.original.created_at)}</span> },
+    { id: 'actions', header: 'Aksi', accessorFn: () => '', enableSorting: false, enableColumnFilter: false, cell: ({ row }) => <div className="credit-table-actions"><Button className="credit-table-open-button" size="icon" variant="outline" aria-label={`Buka detail ${row.original.customer_name}`} onClick={() => void openDetail(row.original)}><ArrowUpRight size={15} /></Button>{isAssignment && canAssign && row.original.workflow_status === 'MENUNGGU_PENUGASAN' && <Button size="sm" variant="outline" onClick={() => void openAssignment(row.original)}>Pilih AO</Button>}</div> },
+  ]
+  const headerIcons: Record<string, ComponentType<{ size?: number; className?: string }>> = isAgenda ? {
+    schedule: CalendarDays,
+    follow_up: ClipboardCheck,
+    customer: FolderKanban,
+    branch: Building2,
+    status: CheckCircle2,
+    actions: ArrowUpRight,
+  } : {
+    customer: FolderKanban,
+    branch: Building2,
+    referrer: UserRound,
+    assigned: UserRoundCog,
+    status: CheckCircle2,
+    activity: CalendarDays,
+    actions: ArrowUpRight,
+  }
+  const prospectSearch = !isAgenda && <div className="credit-search"><Search size={16} /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={isReferralList ? 'Cari prospek, cabang, penginput, status…' : 'Cari nama atau kontak'} aria-label="Cari prospek" /></div>
+  const tableContent = <>
+    {loadError && <div className="credit-list-state credit-list-error" role="alert"><CircleAlert size={18} /><span>{loadError}</span><Button variant="outline" size="sm" onClick={() => void refresh()}>Coba lagi</Button></div>}
+    <VisitinTable
+      columns={columns}
+      data={loading || loadError ? [] : isReferralList ? searchedReferralItems : visibleItems}
+      ariaLabel={isAgenda ? 'Jadwal tindak lanjut' : isPipeline ? 'Prospek dalam pipeline' : isAssignment ? 'Antrean penugasan AO' : 'Daftar prospek kredit'}
+      toolbar={isReferralList ? prospectSearch : undefined}
+      dateFilter={isReferralList ? { getDate: (item) => item.updated_at || item.created_at, defaultPreset: 'month', value: dateRange, onChange: (range) => setDateRange(range) } : undefined}
+      renderMobileRow={isReferralList ? (row) => {
+        const item = row.original
+        return <article className="credit-mobile-prospect-card">
+          <div className="credit-mobile-prospect-heading">
+            <div className="credit-mobile-prospect-copy"><FolderKanban size={17} aria-hidden="true" /><span><strong>{item.customer_name}</strong><small>{item.business_summary || 'Usaha atau pekerjaan belum dicatat'}</small></span></div>
+            <Button className="credit-table-open-button" size="icon" variant="outline" aria-label={`Buka detail ${item.customer_name}`} onClick={() => void openDetail(item)}><ArrowUpRight size={15} /></Button>
+          </div>
+          <div className="credit-mobile-prospect-status"><StatusBadge item={item} /><span className="credit-table-date"><CalendarDays size={14} />{formatDate(item.updated_at || item.created_at)}</span></div>
+          <div className="credit-mobile-prospect-fields">
+            <div><span>Cabang</span><strong>{item.nama_kantor || item.kode_kantor}</strong></div>
+            <div><span>Penginput</span><strong>{item.referrer_name || '—'}</strong></div>
+            <div className="credit-mobile-prospect-assigned"><span>AO pengelola</span><strong>{item.assigned_name || 'Belum ditugaskan'}</strong></div>
+          </div>
+        </article>
+      } : undefined}
+      className="credit-table-wrap"
+      variant="standard"
+      enableSorting
+      enableFiltering
+      headerIcons={headerIcons}
+      clientPagination={{ initialPageSize: 10, pageSizeOptions: [10, 25, 50], resultLabel: 'prospek', statusText: loading ? 'Memuat dari server' : 'Data diperbarui dari server' }}
+      emptyContent={loading
+        ? <span className="credit-table-empty-loading"><LoaderCircle size={16} className="credit-spinner" />{isAgenda ? 'Memuat agenda…' : 'Memuat prospek…'}</span>
+        : <div className="credit-table-empty-content"><strong>{loadError ? 'Data belum tersedia' : isAgenda ? 'Belum ada jadwal tindak lanjut' : search ? 'Prospek tidak ditemukan' : isPipeline ? 'Belum ada prospek yang lolos RAC' : isAssignment ? 'Tidak ada referal yang menunggu penugasan' : 'Belum ada referal'}</strong><span>{loadError ? 'Coba muat ulang daftar.' : isAgenda ? 'Catat follow-up pada detail prospek dan isi tanggal jadwal berikutnya agar muncul di sini.' : search ? 'Coba kata kunci lain.' : isPipeline ? 'Prospek muncul setelah RAC dinyatakan lolos.' : isAssignment ? 'Referal yang belum memiliki AO akan muncul di sini.' : 'Referal dari pegawai akan muncul di sini.'}</span></div>}
+      renderExpandedRow={(row) => {
+        const item = row.original
+        if (!isAssignment || assignmentId !== item.id) return null
+        return <TableRow><TableCell colSpan={row.getVisibleCells().length}><div className="credit-table-assignment">
+          {aoLoading ? <span className="credit-inline-loading"><LoaderCircle size={14} className="credit-spinner" /> Memuat AO cabang…</span> : <>
+            <span>Teruskan ke AO Kredit di {item.nama_kantor || item.kode_kantor}</span>
+            <select value={assignmentAo} onChange={(event) => setAssignmentAo(event.target.value)} aria-label={`Pilih AO untuk ${item.customer_name}`}><option value="">Pilih AO Kredit</option>{aoList.map((ao) => <option key={ao.employee_id} value={ao.employee_id}>{ao.full_name}</option>)}</select>
+            <Button size="sm" onClick={() => void submitAssignment(item)} disabled={saving || !assignmentAo}>Teruskan</Button>
+            <Button size="sm" variant="ghost" onClick={() => setAssignmentId(null)}>Batal</Button>
+          </>}
+        </div></TableCell></TableRow>
+      }}
+    />
+  </>
+  const referralList = isReferralList ? (
+    <section className="credit-prospect-list">
+      <div className="credit-table-content">{tableContent}</div>
+    </section>
+  ) : (
+    <Card className="credit-referral-list-card">
+      <CardHeader className="credit-list-header">
+        <div><CardTitle>{isAgenda ? 'Jadwal tindak lanjut' : isPipeline ? 'Prospek dalam pipeline' : 'Antrean penugasan'}</CardTitle><CardDescription>{isAgenda ? 'Jadwal berasal dari tanggal follow-up berikutnya yang Anda catat pada detail prospek.' : isPipeline ? 'Klik prospek untuk mencatat follow-up atau hasil akhir.' : 'Referal masuk mengikuti cabang prospek. Pilih AO Kredit aktif dari cabang tersebut.'}</CardDescription></div>
+        {prospectSearch}
+      </CardHeader>
+      <CardContent className="credit-table-content">{tableContent}</CardContent>
+    </Card>
+  )
 
   return <div className="page-stack credit-workflow-page">
-    <div className="credit-workflow-intro">
-      <div>
-        <span className="overline"><span className="overline-mark" />Pemasaran kredit</span>
-        <h1>{title}</h1>
-        <p>{isOverview ? 'Pantau referal, penugasan AO, dan pipeline kredit sesuai cakupan Anda.' : isAssignment ? 'Pilih AO Kredit di cabang prospek untuk setiap referal yang belum ditugaskan.' : isAgenda ? 'Jadwal tindak lanjut prospek yang menjadi kelolaan Anda, termasuk jadwal yang sudah lewat.' : isPipeline ? 'Prospek yang lolos RAC dan sedang ditindaklanjuti AO sampai hasil akhir.' : 'Input referal dan pantau tindak lanjut prospek sebelum masuk pipeline.'}</p>
-      </div>
-    </div>
+    {!isReferralList && <PageHeader
+      className="credit-workflow-header"
+      title={title}
+      description={description}
+    />}
 
-    <div className="credit-workflow-summary" aria-label="Ringkasan prospek">
-      <div className="credit-summary-item"><span className="credit-summary-icon"><UsersRound size={17} /></span><span><small>{isOverview ? 'Prospek sebelum pipeline' : isPipeline ? 'Dalam pipeline' : isAssignment ? 'Menunggu penugasan' : isAgenda ? 'Jadwal AO' : 'Referal ditemukan'}</small><strong>{loading ? '—' : items.length}</strong></span></div>
-      <div className="credit-summary-item"><span className="credit-summary-icon"><UserRound size={17} /></span><span><small>{isAgenda ? 'Terlambat' : isOverview ? 'Pipeline aktif' : 'Sudah ada AO'}</small><strong>{loading ? '—' : isAgenda ? items.filter((item) => Boolean(item.agenda_date && item.agenda_date < dateToday)).length : isOverview ? pipelineItems.filter((item) => !item.final_outcome).length : counts.assigned}</strong></span></div>
-      <div className="credit-summary-item"><span className="credit-summary-icon"><CalendarClock size={17} /></span><span><small>{isAgenda ? 'Jadwal hari ini' : isOverview ? 'Menunggu penugasan' : isPipeline ? 'Hasil akhir' : 'Perlu tindakan'}</small><strong>{loading ? '—' : isAgenda ? items.filter((item) => item.agenda_date === dateToday).length : isOverview || isAssignment ? counts.waiting : isPipeline ? counts.completed : counts.waiting}</strong></span></div>
-    </div>
+    <VisitinKpis
+      ariaLabel="Ringkasan prospek"
+      items={[
+        { label: isOverview ? 'Prospek sebelum pipeline' : isPipeline ? 'Dalam pipeline' : isAssignment ? 'Menunggu penugasan' : isAgenda ? 'Jadwal AO' : 'Referal ditemukan', value: loading ? '—' : summaryItems.length, icon: <UsersRound size={17} />, trend: kpiTrends?.referrals },
+        { label: isAgenda ? 'Terlambat' : isOverview ? 'Pipeline aktif' : 'Sudah ada AO', value: loading ? '—' : isAgenda ? items.filter((item) => Boolean(item.agenda_date && item.agenda_date < dateToday)).length : isOverview ? pipelineItems.filter((item) => !item.final_outcome).length : counts.assigned, icon: <UserRound size={17} />, trend: kpiTrends?.assigned },
+        { label: isAgenda ? 'Jadwal hari ini' : isOverview ? 'Menunggu penugasan' : isPipeline ? 'Hasil akhir' : 'Perlu tindakan', value: loading ? '—' : isAgenda ? items.filter((item) => item.agenda_date === dateToday).length : isOverview || isAssignment ? counts.waiting : isPipeline ? counts.completed : counts.waiting, icon: <CalendarClock size={17} />, trend: kpiTrends?.action },
+      ]}
+    />
 
     {isOverview && <div className="credit-overview-links">
       <Link to="/credit/referrals"><span className="credit-overview-icon"><ClipboardCheck size={18} /></span><span><strong>Prospek</strong><small>Input dan tindak lanjut sebelum RAC</small></span><span className="credit-overview-count">{items.length}</span></Link>
       {canAssign && <Link to="/credit/assignment"><span className="credit-overview-icon"><UsersRound size={18} /></span><span><strong>Penugasan AO</strong><small>Referal yang menunggu AO</small></span><span className="credit-overview-count">{counts.waiting}</span></Link>}
       {canViewPipeline && <Link to="/credit/pipeline"><span className="credit-overview-icon"><CalendarClock size={18} /></span><span><strong>Pipeline Kredit</strong><small>Prospek lolos RAC sampai hasil akhir</small></span><span className="credit-overview-count">{pipelineItems.length}</span></Link>}
     </div>}
-    {!isOverview && !isPipeline && !isAssignment && !isAgenda && <div className="credit-flow-note"><ClipboardCheck size={17} /><p><strong>Alur saat ini</strong><span>Referal ditugaskan ke AO, lalu AO mencatat follow-up awal dan RAC. Prospek yang lolos baru tampil di pipeline.</span></p></div>}
     {isPipeline && !canViewPipeline && <div className="credit-access-note" role="note">Pipeline kredit belum tersedia untuk akun ini.</div>}
 
-    {!isOverview && <Card className="credit-referral-list-card">
-      <CardHeader className="credit-list-header">
-        <div><CardTitle>{isAgenda ? 'Jadwal tindak lanjut' : isPipeline ? 'Prospek dalam pipeline' : isAssignment ? 'Antrean penugasan' : 'Daftar prospek'}</CardTitle><CardDescription>{isAgenda ? 'Jadwal berasal dari tanggal follow-up berikutnya yang Anda catat pada detail prospek.' : isPipeline ? 'Klik prospek untuk mencatat follow-up atau hasil akhir.' : isAssignment ? 'Referal masuk mengikuti cabang prospek. Pilih AO Kredit aktif dari cabang tersebut.' : 'Buka detail prospek untuk melihat status, riwayat follow-up, dan RAC jika Anda AO pengelola.'}</CardDescription></div>
-        {!isAgenda && <div className="credit-search"><Search size={16} /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama atau kontak" aria-label="Cari prospek" /></div>}
-      </CardHeader>
-      <CardContent className="credit-table-content">
-        {loadError && <div className="credit-list-state credit-list-error" role="alert"><CircleAlert size={18} /><span>{loadError}</span><Button variant="outline" size="sm" onClick={() => void refresh()}>Coba lagi</Button></div>}
-        <div className="credit-table-wrap">
-          <Table className="credit-referral-table">
-            <TableHeader><TableRow>
-              {isAgenda ? <><TableHead>Jadwal</TableHead><TableHead>Tindak lanjut</TableHead><TableHead>Prospek</TableHead><TableHead>Cabang</TableHead><TableHead>Status</TableHead><TableHead className="credit-table-action-head">Aksi</TableHead></> : <><TableHead>Prospek</TableHead><TableHead>Cabang</TableHead><TableHead>Penginput</TableHead><TableHead>AO pengelola</TableHead><TableHead>Status</TableHead><TableHead>Aktivitas</TableHead><TableHead className="credit-table-action-head">Aksi</TableHead></>}
-            </TableRow></TableHeader>
-            <TableBody>
-              {loading && <TableRow><TableCell colSpan={isAgenda ? 6 : 7} className="credit-table-state"><LoaderCircle size={16} className="credit-spinner" />{isAgenda ? 'Memuat agenda…' : 'Memuat prospek…'}</TableCell></TableRow>}
-              {!loading && !loadError && visibleItems.length === 0 && <TableRow><TableCell colSpan={isAgenda ? 6 : 7} className="credit-table-state"><strong>{isAgenda ? 'Belum ada jadwal tindak lanjut' : search ? 'Prospek tidak ditemukan' : isPipeline ? 'Belum ada prospek yang lolos RAC' : isAssignment ? 'Tidak ada referal yang menunggu penugasan' : 'Belum ada referal'}</strong><span>{isAgenda ? 'Catat follow-up pada detail prospek dan isi tanggal jadwal berikutnya agar muncul di sini.' : search ? 'Coba kata kunci lain.' : isPipeline ? 'Prospek muncul setelah RAC dinyatakan lolos.' : isAssignment ? 'Referal yang belum memiliki AO akan muncul di sini.' : 'Referal dari pegawai akan muncul di sini.'}</span></TableCell></TableRow>}
-              {!loading && !loadError && visibleItems.map((item) => <Fragment key={item.id}>
-                <TableRow>
-                  {isAgenda ? <><TableCell><strong>{formatDate(item.agenda_date)}</strong></TableCell><TableCell>{item.agenda_step || 'Follow-up'}</TableCell><TableCell><button type="button" className="credit-table-prospect" onClick={() => void openDetail(item)}><strong>{item.customer_name}</strong><small>{item.business_summary || 'Usaha atau pekerjaan belum dicatat'}</small></button></TableCell><TableCell>{item.nama_kantor || item.kode_kantor}</TableCell><TableCell><StatusBadge item={item} /></TableCell><TableCell><Button size="sm" variant="ghost" onClick={() => void openDetail(item)}>Buka</Button></TableCell></> : <><TableCell><button type="button" className="credit-table-prospect" onClick={() => void openDetail(item)}><strong>{item.customer_name}</strong><small>{item.business_summary || 'Usaha atau pekerjaan belum dicatat'}</small></button></TableCell>
-                  <TableCell>{item.nama_kantor || item.kode_kantor}</TableCell>
-                  <TableCell>{item.referrer_name}</TableCell>
-                  <TableCell>{item.assigned_name || 'Belum ditugaskan'}</TableCell>
-                  <TableCell><StatusBadge item={item} /></TableCell>
-                  <TableCell>{formatDate(item.updated_at || item.created_at)}</TableCell>
-                  <TableCell><div className="credit-table-actions"><Button size="sm" variant="ghost" onClick={() => void openDetail(item)}>Detail</Button>{isAssignment && canAssign && item.workflow_status === 'MENUNGGU_PENUGASAN' && <Button size="sm" variant="outline" onClick={() => void openAssignment(item)}>Pilih AO</Button>}</div></TableCell></>}
-                </TableRow>
-                {isAssignment && assignmentId === item.id && <TableRow><TableCell colSpan={7}><div className="credit-table-assignment">
-                  {aoLoading ? <span className="credit-inline-loading"><LoaderCircle size={14} className="credit-spinner" /> Memuat AO cabang…</span> : <>
-                    <span>Teruskan ke AO Kredit di {item.nama_kantor || item.kode_kantor}</span>
-                    <select value={assignmentAo} onChange={(event) => setAssignmentAo(event.target.value)} aria-label={`Pilih AO untuk ${item.customer_name}`}><option value="">Pilih AO Kredit</option>{aoList.map((ao) => <option key={ao.employee_id} value={ao.employee_id}>{ao.full_name}</option>)}</select>
-                    <Button size="sm" onClick={() => void submitAssignment(item)} disabled={saving || !assignmentAo}>Teruskan</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setAssignmentId(null)}>Batal</Button>
-                  </>}
-                </div></TableCell></TableRow>}
-              </Fragment>)}
-            </TableBody>
-          </Table>
-        </div>
-      </CardContent>
-      {!loading && !loadError && visibleItems.length > 0 && <div className="credit-list-footer">Menampilkan hingga {visibleItems.length} prospek</div>}
-    </Card>}
+    {!isOverview && referralList}
 
     <Dialog open={createOpen} onOpenChange={setCreateOpen}>
       <DialogContent className="credit-workflow-dialog">
