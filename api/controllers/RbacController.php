@@ -233,6 +233,15 @@ class RbacController
         $scope = strtolower(trim((string)($input['scope'] ?? 'role')));
         $source = 'default';
 
+        if ($scope === 'global') {
+            $access = array_fill_keys(array_column(visitinRbacCatalog(), 'access_key'), false);
+            sendResponse(200, 'Pengaturan global berhasil dimuat.', [
+                'permissions' => $this->permissionList($access),
+                'source' => 'global',
+                'global_denied_feature_keys' => visitinRbacGloballyDeniedFeatures($this->pdo),
+            ]);
+        }
+
         if ($scope === 'user' || $scope === 'pegawai') {
             $employeeId = $this->selectedValue($input, 'employee_id', 'Pegawai', 50);
             $employee = $this->findEmployee($employeeId);
@@ -266,8 +275,10 @@ class RbacController
 
         if ($scope === 'division' || $scope === 'divisi') {
             $unit = $this->selectedValue($input, 'unit_kerja', 'Divisi');
+            $access = array_fill_keys(array_column(visitinRbacCatalog(), 'access_key'), false);
             $scopeAccess = visitinRbacReadScopeAccess($this->pdo, $unit, '') ?? [];
-            $access = array_merge(array_fill_keys(array_column(visitinRbacCatalog(), 'access_key'), false), $scopeAccess);
+            $access = array_merge($access, $scopeAccess);
+            $access = visitinRbacApplyGlobalPermissionDenies($this->pdo, $access);
             $source = $scopeAccess ? 'divisi' : 'empty';
             sendResponse(200, 'Matrix divisi berhasil dimuat.', [
                 'unit_kerja' => $unit,
@@ -284,6 +295,7 @@ class RbacController
             $access = array_merge($access, $scopeAccess);
             $source = 'jabatan';
         }
+        $access = visitinRbacApplyGlobalPermissionDenies($this->pdo, $access);
         sendResponse(200, 'Hak akses jabatan berhasil dimuat.', [
             'job_position' => $job,
             'permissions' => $this->permissionList($access),
@@ -491,6 +503,27 @@ class RbacController
             'feature_key' => $featureKey,
         ]);
         sendResponse(200, 'Permission dihapus massal untuk semua pegawai.', ['feature_key' => $featureKey]);
+    }
+
+    public function restoreGlobalPermission(array $input): void
+    {
+        $this->requireAdmin();
+        $featureKey = trim((string)($input['feature_key'] ?? ''));
+        $catalogKeys = array_column(visitinRbacCatalog(), 'feature_key');
+        if (!in_array($featureKey, $catalogKeys, true)) {
+            sendResponse(422, 'Permission yang dipilih tidak valid.');
+        }
+        $restore = $this->pdo->prepare('UPDATE rbac_permission_global_deny
+            SET is_active = 0, updated_by = :updated_by, updated_at = CURRENT_TIMESTAMP
+            WHERE feature_key = :feature_key');
+        $restore->execute([
+            'updated_by' => trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? '')),
+            'feature_key' => $featureKey,
+        ]);
+        visitinAuditLogWrite($this->actor, 'rbac.permission_global_restored', 'rbac_permissions', 'all_employees', 'Blokir Global permission dipulihkan', [
+            'feature_key' => $featureKey,
+        ]);
+        sendResponse(200, 'Blokir Global dipulihkan. Akses kembali mengikuti aturan scope.', ['feature_key' => $featureKey]);
     }
 }
 

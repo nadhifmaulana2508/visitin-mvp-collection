@@ -546,9 +546,7 @@ function visitinRbacMenuAccess(PDO $pdo, string $jobPosition, string $unitKerja 
     $profile += ['unit_kerja' => $unitKerja];
     $access = visitinRbacDefaultAccess($jobPosition, $profile);
 
-    // Prioritas: pegawai > jabatan > divisi > default. Pencabutan massal
-    // memblokir akses turunan, tetapi izin scope yang disimpan bisa memberi akses lagi.
-    $access = visitinRbacApplyGlobalPermissionDenies($pdo, $access);
+    // Nilai diterapkan dari scope paling luas ke paling spesifik.
     if (trim($unitKerja) !== '') {
         $access = array_merge($access, visitinRbacReadScopeAccess($pdo, $unitKerja, '') ?? []);
     }
@@ -559,6 +557,8 @@ function visitinRbacMenuAccess(PDO $pdo, string $jobPosition, string $unitKerja 
         $access = array_merge($access, visitinRbacReadScopeAccess($pdo, '', $jobPosition) ?? []);
     }
     $access = array_merge($access, visitinRbacReadUserAccess($pdo, $employeeId) ?? []);
+    // Blokir Global menjadi keputusan akhir dan mengalahkan semua scope.
+    $access = visitinRbacApplyGlobalPermissionDenies($pdo, $access);
 
     return visitinRbacDerivedMenuAccess($access);
 }
