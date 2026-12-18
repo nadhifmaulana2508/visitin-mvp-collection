@@ -66,6 +66,10 @@ function groupMenus(menus: RbacMenu[]) {
   return [...groups.entries()]
 }
 
+function isLocalOnlyCreditAccess(menu: RbacMenu) {
+  return menu.feature_key === 'visitin:workspace:credit' || menu.module_name.trim().toLocaleLowerCase('id') === 'kredit'
+}
+
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Permintaan gagal. Coba lagi.'
 }
@@ -414,9 +418,10 @@ export function RbacAdminPage() {
                     {matrixStatus === 'ready' && groupedMenus.map(([group, groupItems]) => {
                       const enabledInGroup = groupItems.filter((menu) => permissions[menu.feature_key]).length
                       const groupChecked: boolean | 'indeterminate' = enabledInGroup === groupItems.length ? true : enabledInGroup > 0 ? 'indeterminate' : false
+                      const hasLocalOnlyCredit = mode === 'user' && groupItems.some(isLocalOnlyCreditAccess)
                       return <Fragment key={group}>
                         <TableRow key={`group-${group}`} className="border-border/60 bg-muted/45 hover:bg-muted/45">
-                          <TableCell><div className="flex items-center gap-2"><Checkbox checked={groupChecked} onCheckedChange={(checked) => updateGroup(groupItems, checked === true)} aria-label={`Pilih semua fitur ${group}`} /><span className="grid"><strong className="text-xs">{group}</strong><small className="text-[10px] text-muted-foreground">{groupItems.length} fitur</small></span></div></TableCell>
+                          <TableCell><div className="flex items-center gap-2">{!hasLocalOnlyCredit && <Checkbox checked={groupChecked} onCheckedChange={(checked) => updateGroup(groupItems, checked === true)} aria-label={`Pilih semua fitur ${group}`} />}<span className="grid"><strong className="text-xs">{group}</strong><small className="text-[10px] text-muted-foreground">{groupItems.length} fitur</small></span></div></TableCell>
                           <TableCell />
                           <TableCell className="text-center text-xs font-semibold text-muted-foreground">{enabledInGroup}/{groupItems.length}</TableCell>
                           <TableCell />
@@ -425,7 +430,7 @@ export function RbacAdminPage() {
                         {groupItems.map((menu) => <TableRow key={menu.feature_key} className="border-border/50 hover:bg-muted/35">
                           <TableCell className="font-medium">{menu.feature_label}</TableCell>
                           <TableCell className="text-muted-foreground">{menu.module_name}</TableCell>
-                          <TableCell className="text-center"><Checkbox checked={Boolean(permissions[menu.feature_key])} onCheckedChange={(checked) => updateFeature(menu.feature_key, checked === true)} aria-label={`Akses ${menu.feature_label}`} /></TableCell>
+                          <TableCell className="text-center">{mode === 'user' && isLocalOnlyCreditAccess(menu) ? <Badge variant="outline" title="Akses Kredit diatur secara lokal">Lokal</Badge> : <Checkbox checked={Boolean(permissions[menu.feature_key])} onCheckedChange={(checked) => updateFeature(menu.feature_key, checked === true)} aria-label={`Akses ${menu.feature_label}`} />}</TableCell>
                           <TableCell className="text-center">{menu.feature_key === phMappingFeature && <Checkbox checked={mappingActions.can_delete} onCheckedChange={(checked) => updateMappingAction('can_delete', checked === true)} aria-label="Hak hapus mapping PH" />}</TableCell>
                           <TableCell className="text-center">{menu.feature_key === phMappingFeature && <Checkbox checked={mappingActions.can_export} onCheckedChange={(checked) => updateMappingAction('can_export', checked === true)} aria-label="Hak ekspor mapping PH" />}</TableCell>
                         </TableRow>)}
