@@ -30,7 +30,7 @@ function ReportSectionContent({ section }: { section: ReportSection }) {
     const columns = Math.max(...rows.map((row) => row.length))
     const headings = hasTemplateHeader ? rows[0] : columns === 2 ? ['Informasi', 'Rincian'] : Array.from({ length: columns }, (_, i) => `Kolom ${i + 1}`)
     const body = hasTemplateHeader ? rows.slice(1) : rows
-    return <div className="ph-report-table-wrap" key={`t-${index}`}><table className="ph-report-table"><thead><tr>{headings.map((cell, i) => <th key={i}>{cell}</th>)}</tr></thead><tbody>{body.map((row, ri) => <tr key={ri}>{Array.from({ length: columns }, (_, ci) => <td key={ci}>{(row[ci] || '').split('\n').map((part, pi) => <span className="ph-report-cell-line" key={pi}>{part || '\u00a0'}</span>)}</td>)}</tr>)}</tbody></table></div>
+    return <div className="ph-report-table-wrap" key={`t-${index}`}><table className="ph-report-table"><thead><tr>{headings.map((cell, i) => <th key={i}>{cell}</th>)}</tr></thead><tbody>{body.map((row, ri) => <tr key={ri}>{Array.from({ length: columns }, (_, ci) => <td key={ci}>{(row[ci] || '').split(/[\n\u2028]/).map((part, pi) => <span className="ph-report-cell-line" key={pi}>{part || '\u00a0'}</span>)}</td>)}</tr>)}</tbody></table></div>
   })}</div>
 }
 const defaultClosingDate = '2026-11-30'
@@ -124,7 +124,7 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
     if (!distinctRows.length) return emptyText
     const picNames = [...new Set(distinctRows.map((visit) => visit.author))]
     const debtorNames = [...new Set(distinctRows.map((visit) => visit.debtorName))]
-    return `${picNames.join(', ')} mencatat ${count(distinctRows.length)} ${activity} kepada ${count(debtorNames.length)} debitur (${debtorNames.join(', ')}). Rincian: ${distinctRows.map(visitEvidence).join('; ')}.`
+    return `${picNames.join(', ')} mencatat ${count(distinctRows.length)} ${activity} kepada ${count(debtorNames.length)} debitur. Rincian:\u2028${distinctRows.map((visit) => `• ${visitEvidence(visit)}`).join('\u2028')}`
   }
   const communicationVisits = visits.filter((visit) => visit.actionType.toLowerCase() === 'telepon' || /\b(telepon|telp|whatsapp|wa|pesan|sms|menghubungi|hubungi)\b/i.test(visit.note))
   const communicationNarrative = detailsNarrative(communicationVisits, 'komunikasi lanjutan', `Belum ada catatan telepon atau komunikasi lanjutan pada ${dateLabel(actual)}.`)
@@ -133,7 +133,7 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
     ? `${count(promises.length)} debitur mencatat janji pembayaran dengan nominal dan tanggal; total nominal yang tercatat ${money(String(promiseTotal))}. `
     : ''
   const negotiationText = negotiationVisits.length
-    ? `${count(new Set(negotiationVisits.map((visit) => visit.account)).size)} debitur memiliki catatan negosiasi atau komitmen pembayaran.${promiseNarrative}Rincian: ${uniqueVisits(negotiationVisits).map(visitEvidence).join('; ')}.`
+    ? `${count(new Set(negotiationVisits.map((visit) => visit.account)).size)} debitur memiliki catatan negosiasi atau komitmen pembayaran.${promiseNarrative}Rincian:\u2028${uniqueVisits(negotiationVisits).map((visit) => `• ${visitEvidence(visit)}`).join('\u2028')}`
     : `Belum ada catatan negosiasi atau komitmen pembayaran pada ${dateLabel(actual)}.`
   const assetVisits = visits.filter((visit) => ['JJA', 'JJJ'].includes(visit.actionCode.toUpperCase()) || /\b(aset|jaminan|agunan|sumber pembayaran|sumber penghasilan|hasil usaha)\b/i.test(visit.note))
   const assetNarrative = detailsNarrative(assetVisits, 'upaya identifikasi aset atau sumber pembayaran', `Belum ada catatan kode JJA/JJJ atau uraian aset/sumber pembayaran pada ${dateLabel(actual)}.`)
@@ -151,7 +151,7 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
     : data.activePicIds.filter((id) => (visitsByPic.get(id)?.length || 0) >= 5).length
   const B = ['Indikator\tTarget Harian Cabang\tRealisasi\tCapaian / Keterangan', `Jumlah PIC penagihan aktif\t${activeLabel} PIC memiliki mapping rekening PH\t${count(visitors)} PIC mencatat kunjungan\t${picCoverage}`, `Target kunjungan lapangan per PIC\tMinimal 5 kunjungan\t${count(visits.length)} kunjungan oleh ${count(visitors)} PIC\t${target == null ? `${count(reachedVisitTarget)} PIC mencapai minimal 5 kunjungan` : `${count(reachedVisitTarget)} dari ${activeLabel} PIC bermapping mencapai minimal 5 kunjungan`}`, `Total penerimaan PH aktual\tSesuai potensi cabang\t${count(paidCount)} debitur\t${money(totalPaid)} Amount Call pada ${dateLabel(actual)}`, `Total komitmen pembayaran\tDicatat terpisah dari penerimaan\t${count(promises.length)} debitur\t${money(String(promiseTotal))}${nearest ? `; janji terdekat ${dateLabel(nearest.promiseDate || actual)}` : ''}`].join('\n')
   const unmappedAmount = (paidByPic.get('unmapped') || []).reduce((n, d) => n + (Number(d.amount_call || 0) || 0), 0)
-  const C = ['No.\tNama PIC Lapangan\tRealisasi Kunjungan\tKunjungan Produktif\tDebitur Ditindaklanjuti\tPenerimaan PH (Rp)\tKeterangan', ...pics.map((p, i) => `${i + 1}\t${p.name}\t${count(p.rows.length)}\t${count(p.productive)}\t${count(p.debtors)}\t${data.paymentReady && p.receiptAmount > 0 ? `${money(String(p.receiptAmount))}${p.receipts.length ? ` (${count(p.receipts.length)} debitur)` : ''}` : '—'}\t${p.rows.map((v) => `${v.debtorName}: ${v.actionCode}${v.actionType ? ` / ${v.actionType}` : ''}${v.location ? `; lokasi ${v.location}` : ''}${v.personMet ? `; ditemui ${v.personMet}` : ''}${v.note ? `; ${clean(v.note)}` : ''}`).join('; ') || 'Belum ada kunjungan tercatat'}`), ...(paidByPic.get('unmapped')?.length ? [`—\tBelum dipetakan ke PIC\t—\t—\t—\t${data.paymentReady && unmappedAmount > 0 ? money(String(unmappedAmount)) : '—'}\tPenerimaan dari rekening tanpa mapping PIC`] : [])].join('\n')
+  const C = ['No.\tNama PIC Lapangan\tRealisasi Kunjungan\tKunjungan Produktif\tDebitur Ditindaklanjuti\tPenerimaan PH (Rp)\tKeterangan', ...pics.map((p, i) => `${i + 1}\t${p.name}\t${count(p.rows.length)}\t${count(p.productive)}\t${count(p.debtors)}\t${data.paymentReady && p.receiptAmount > 0 ? `${money(String(p.receiptAmount))}${p.receipts.length ? ` (${count(p.receipts.length)} debitur)` : ''}` : '—'}\t${p.rows.map((v) => `• ${v.debtorName}: ${v.actionCode}${v.actionType ? ` / ${v.actionType}` : ''}${v.location ? `; lokasi ${v.location}` : ''}${v.personMet ? `; ditemui ${v.personMet}` : ''}${v.note ? `; ${clean(v.note)}` : ''}`).join('\u2028') || 'Belum ada kunjungan tercatat'}`), ...(paidByPic.get('unmapped')?.length ? [`—\tBelum dipetakan ke PIC\t—\t—\t—\t${data.paymentReady && unmappedAmount > 0 ? money(String(unmappedAmount)) : '—'}\tPenerimaan dari rekening tanpa mapping PIC`] : [])].join('\n')
   const conditionRows = [
     { label: 'Mampu dan bersedia membayar', codes: ['PPK', 'LNS'], explicit: true },
     { label: 'Mampu tetapi belum bersedia membayar', codes: ['PTP', 'PET', 'JJA', 'JJJ'], explicit: true },
@@ -181,7 +181,7 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
       const balances = accounts.map((visit) => Number(visit.phBalance)).filter((value) => Number.isFinite(value))
       const balanceTotal = balances.reduce((total, value) => total + value, 0)
       const balanceText = balances.length ? money(String(balanceTotal)) : '—'
-      const examples = accounts.map((visit) => `${visit.debtorName} (${visit.actionCode})${visit.note ? `: ${clean(visit.note)}` : ''}`).join('; ') || '—'
+      const examples = accounts.map((visit) => `• ${visit.debtorName} (${visit.actionCode})${visit.note ? `: ${clean(visit.note)}` : ''}`).join('\u2028') || '—'
       return `${row.label}\t${count(accounts.length)}\t${balanceText}\t${examples}`
     }),
   ].join('\n')
@@ -231,7 +231,7 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
     ...obstacleNoteRows.map((visit) => `${visit.debtorName}: ${clean(visit.note)}`),
   ])].slice(0, 8)
   const obstacleEvaluation = obstacleGroups.length || obstacleNoteRows.length
-    ? `${obstacleGroups.length ? `Catatan kode Visitin memuat ${obstacleGroups.map((group) => `${count(group.rows.length)} debitur ${group.label}`).join('; ')}. ` : ''}${obstacleNoteRows.length ? `${count(obstacleNoteRows.length)} catatan menyebut kendala atau hambatan. ` : ''}Rincian: ${obstacleDetails.join('; ')}.`
+    ? `${obstacleGroups.length ? `Catatan kode Visitin memuat ${obstacleGroups.map((group) => `${count(group.rows.length)} debitur ${group.label}`).join('; ')}. ` : ''}${obstacleNoteRows.length ? `${count(obstacleNoteRows.length)} catatan menyebut kendala atau hambatan. ` : ''}Rincian:\u2028${obstacleDetails.map((detail) => `• ${detail}`).join('\u2028')}`
     : 'Belum ada kode hasil kunjungan yang menandai debitur tidak ditemukan, tidak kooperatif, atau berkondisi khusus.'
   const G = ['Aspek yang Dievaluasi\tHasil Evaluasi / Analisis Petugas Monitoring', `Kecukupan jumlah PIC dan pembagian wilayah kerja\t${picEvaluation}`, `Pencapaian target kunjungan dan produktivitas PIC\t${productivityEvaluation}`, `Kualitas hasil kunjungan dan tindak lanjut\t${qualityEvaluation}`, `Kesesuaian dokumentasi kunjungan pada aplikasi Visitin\t${photoEvaluation}`, `Efektivitas upaya peningkatan penerimaan PH\t${recoveryEvaluation}`, `Kendala utama yang dihadapi cabang\t${obstacleEvaluation}`].join('\n')
   type Recommendation = { text: string; priority: 'Tinggi' | 'Sedang' | 'Rendah'; order: number }
@@ -242,20 +242,20 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
       const days = daysUntil(promise.promiseDate || actual)
       const dueLabel = days < 0 ? `terlewat ${count(Math.abs(days))} hari` : days === 0 ? 'jatuh tempo hari ini' : `jatuh tempo ${dateLabel(promise.promiseDate || actual)}`
       return `${promise.debtorName} sebesar ${money(promise.promiseAmount)} (${dueLabel})`
-    }).join('; ')
+    }).map((detail) => `• ${detail}`).join('\u2028')
     const urgent = overduePromises.length > 0 || dueTodayPromises.length > 0
     recommendations.push({ text: `PIC agar mengonfirmasi realisasi dan menindaklanjuti komitmen pembayaran berikut: ${details}.`, priority: urgent ? 'Tinggi' : 'Sedang', order: 1 })
   }
   if (target !== null && target > 0 && belowTargetPicIds.length) {
     const severity = reachedRatio !== null && (reachedRatio < 0.5 || visits.length === 0) ? 'Tinggi' : 'Sedang'
-    recommendations.push({ text: `Tingkatkan aktivitas kunjungan PIC yang belum mencapai minimal 5 kunjungan (${belowTargetNames.map((name, index) => `${name}: ${count(visitsByPic.get(belowTargetPicIds[index])?.length || 0)}`).join('; ')}). Konfirmasi juga pembagian wilayah kerja karena datanya belum tercatat pada rekap.`, priority: severity, order: 2 })
+    recommendations.push({ text: `Tingkatkan aktivitas kunjungan PIC yang belum mencapai minimal 5 kunjungan:\u2028${belowTargetNames.map((name, index) => `• ${name}: ${count(visitsByPic.get(belowTargetPicIds[index])?.length || 0)} kunjungan`).join('\u2028')}\u2028Konfirmasi juga pembagian wilayah kerja karena datanya belum tercatat pada rekap.`, priority: severity, order: 2 })
   } else {
     recommendations.push({ text: 'Konfirmasi dan dokumentasikan pembagian wilayah kerja per PIC agar kecukupan sebaran penugasan dapat dievaluasi.', priority: 'Rendah', order: 2 })
   }
   const debtorFollowUpRows = latestVisits.filter((visit) => ['RKS', 'ARA', 'PHD', 'SKP', 'PBD', 'KSS', 'BCN', 'SKT', 'CRA', 'ALM'].includes(visit.actionCode.toUpperCase()) || /\b(kendala|terkendala|menolak|tidak kooperatif|tidak bisa|usaha tutup|alamat salah|rumah kosong|pindah|tidak ditemukan|sulit dihubungi)\b/i.test(visit.note))
   if (debtorFollowUpRows.length) {
-    const debtorDetails = debtorFollowUpRows.map((visit) => `${visit.debtorName} (${visit.actionCode})${visit.note ? `: ${clean(visit.note)}` : ''}`).join('; ')
-    recommendations.push({ text: `Jadwalkan tindak lanjut sesuai kondisi debitur dan verifikasi alamat/status untuk catatan berikut: ${debtorDetails}.`, priority: 'Sedang', order: 3 })
+    const debtorDetails = debtorFollowUpRows.map((visit) => `• ${visit.debtorName} (${visit.actionCode})${visit.note ? `: ${clean(visit.note)}` : ''}`).join('\u2028')
+    recommendations.push({ text: `Jadwalkan tindak lanjut sesuai kondisi debitur dan verifikasi alamat/status untuk catatan berikut:\u2028${debtorDetails}`, priority: 'Sedang', order: 3 })
   }
   const recordIssues: string[] = []
   if (missingPhotoCount > 0) recordIssues.push(`${count(missingPhotoCount)} kunjungan belum memiliki foto`)
@@ -364,17 +364,20 @@ export function CollectionPhReportPage() {
     const byId = new Map(sections.map((section) => [section.id, section]))
     const sectionRows = (id: string) => (byId.get(id)?.text || '').split('\n').map((line) => line.split('\t'))
     const cells: Array<{ table: number; row: number; column: number; text: string }> = []
+    const rowCounts: Record<number, number> = {}
     const addRows = (sectionId: string, table: number, maxDataRows: number, hasHeader = true) => {
       const rows = sectionRows(sectionId)
       const dataRows = hasHeader ? rows.slice(1) : rows
-      if (dataRows.length > maxDataRows) throw new Error(`Bagian ${sectionId.toUpperCase()} memuat ${dataRows.length} baris, sedangkan template hanya menyediakan ${maxDataRows}. Tidak ada data yang diekspor agar tidak ada yang terpotong.`)
+      if (dataRows.length > maxDataRows) rowCounts[table] = dataRows.length
       dataRows.forEach((row, rowIndex) => row.forEach((rawText, column) => {
-        const text = table === 7 && column === 2 && !row[1]?.trim() ? '☐ Tinggi  ☐ Sedang  ☐ Rendah' : rawText.trim() === '—' ? '' : rawText
+      const text = (table === 7 && column === 2 && !row[1]?.trim() ? '☐ Tinggi  ☐ Sedang  ☐ Rendah' : rawText.trim() === '—' ? '' : rawText).replaceAll('\u2028', '\n')
         cells.push({ table, row: rowIndex + 1, column, text })
       }))
     }
     try {
-      sectionRows('a').forEach((row, rowIndex) => {
+      const identityRows = sectionRows('a')
+      if (identityRows.length > 7) rowCounts[0] = identityRows.length
+      identityRows.forEach((row, rowIndex) => {
         const text = (row[1] || '').trim() === '—' ? '' : row[1] || ''
         cells.push({ table: 0, row: rowIndex + 1, column: 1, text: rowIndex === 5 ? '☒ Aplikasi Visitin  ☐ Konfirmasi langsung' : text })
       })
@@ -404,7 +407,7 @@ export function CollectionPhReportPage() {
       const response = await fetch(`${base}/index.php?url=api/index&action=collection_ph_report_docx`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cells, paragraphs, filename }),
+        body: JSON.stringify({ cells, paragraphs, row_counts: rowCounts, filename }),
       })
       if (!response.ok) {
         const problem = await response.json().catch(() => null)

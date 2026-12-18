@@ -15,8 +15,14 @@ function collectionPhReportDocx(array $payload): void
 
     $cells = $payload['cells'] ?? null;
     $paragraphs = $payload['paragraphs'] ?? null;
-    if (!is_array($cells) || !is_array($paragraphs) || count($cells) > 1000) {
+    $rowCounts = $payload['row_counts'] ?? [];
+    if (!is_array($cells) || !is_array($paragraphs) || !is_array($rowCounts) || count($cells) > 5000 || count($rowCounts) > 8) {
         sendResponse(400, 'Data pengisian template tidak valid.', null);
+    }
+    foreach ($rowCounts as $tableIndex => $rowCount) {
+        if (!in_array((int) $tableIndex, range(0, 7), true) || filter_var($rowCount, FILTER_VALIDATE_INT) === false || (int) $rowCount < 1 || (int) $rowCount > 500) {
+            sendResponse(400, 'Jumlah baris tambahan template tidak valid.', null);
+        }
     }
 
     $tempPath = tempnam(sys_get_temp_dir(), 'ph-report-');
@@ -103,6 +109,32 @@ function collectionPhReportDocx(array $payload): void
         if ($properties && $properties->nextSibling) $paragraph->insertBefore($run, $properties->nextSibling);
         else $paragraph->appendChild($run);
     };
+
+    // Tables A–H may need extra data rows. Clone the template's final row so
+    // the document keeps its existing table layout and formatting.
+    $w14Ns = 'http://schemas.microsoft.com/office/word/2010/wordml';
+    foreach ($rowCounts as $tableIndex => $dataRowCount) {
+        $tableIndex = (int) $tableIndex;
+        if (!isset($tables[$tableIndex])) continue;
+        $requiredTotalRows = (int) $dataRowCount + 1; // include the header row
+        $rows = $directChildren($tables[$tableIndex], 'tr');
+        if (!$rows) continue;
+        $styleRow = $rows[count($rows) - 1];
+        while (count($rows) < $requiredTotalRows) {
+            $newRow = $styleRow->cloneNode(true);
+            if (!$newRow instanceof DOMElement) break;
+            foreach ($newRow->getElementsByTagNameNS($wordNs, 'p') as $clonedParagraph) {
+                if (!$clonedParagraph instanceof DOMElement) continue;
+                foreach (['paraId', 'textId'] as $attribute) {
+                    if ($clonedParagraph->hasAttributeNS($w14Ns, $attribute)) {
+                        $clonedParagraph->setAttributeNS($w14Ns, 'w14:' . $attribute, strtoupper(bin2hex(random_bytes(4))));
+                    }
+                }
+            }
+            $tables[$tableIndex]->appendChild($newRow);
+            $rows = $directChildren($tables[$tableIndex], 'tr');
+        }
+    }
 
     foreach ($cells as $cellEntry) {
         if (!is_array($cellEntry)) continue;
