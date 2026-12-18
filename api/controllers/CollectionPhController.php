@@ -122,9 +122,13 @@ class CollectionPhController
             $employees = $employeeOptionsSql->fetchAll(PDO::FETCH_ASSOC);
 
             $countSql = $this->db->prepare(
-                'SELECT COUNT(DISTINCT pic.employee_id)' . $from . $where
+                'SELECT COUNT(DISTINCT pic.employee_id)
+                 FROM collection_ph_unhandled p
+                 INNER JOIN collection_ph_debtor_pic pic
+                    ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening'
+                    . $where
             );
-            $countSql->execute($queryBindings);
+            $countSql->execute($bindings);
             $totalRows = (int) $countSql->fetchColumn();
             $totalPages = max(1, intdiv($totalRows + $perPage - 1, $perPage));
             $page = min($page, $totalPages);

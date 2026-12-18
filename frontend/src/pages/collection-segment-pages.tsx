@@ -1,3 +1,4 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Clock3, MapPin, Plus, Search, ShieldCheck, Wallet } from 'lucide-react'
@@ -109,9 +110,6 @@ export function CollectionSegmentListPage() {
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(25)
   const [summaryOpen, setSummaryOpen] = useState(false)
-  const [data, setData] = useState<CollectionSegmentListResponse | null>(null)
-  const [state, setState] = useState<LoadState>('loading')
-  const [errorMessage, setErrorMessage] = useState('')
   const closingDate = endOfMonth(closingMonth)
 
   useEffect(() => {
@@ -134,24 +132,22 @@ export function CollectionSegmentListPage() {
     return params.toString()
   }, [closingDate, actualDate, basis, paymentStatus, page, limit, debouncedSearch, office, ao])
 
-  useEffect(() => {
-    if (!segment) return
-    const controller = new AbortController()
-    setState('loading')
-    setErrorMessage('')
-    loadCollectionSegment(basePath, segment, new URLSearchParams(paramsKey), controller.signal)
-      .then((result) => {
-        setData(result)
-        setState('ready')
-      })
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === 'AbortError') return
-        const status = error instanceof CollectionSegmentApiError ? error.status : undefined
-        setState(status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' : status === 404 ? 'not-found' : status === 503 ? 'unavailable' : 'error')
-        setErrorMessage(error instanceof Error ? error.message : 'Data Collection gagal dimuat.')
-      })
-    return () => controller.abort()
-  }, [basePath, paramsKey, segment])
+  const segmentQuery = useQuery({
+    queryKey: ['collection', 'segment-list', basePath, segment, paramsKey],
+    queryFn: ({ signal }) => loadCollectionSegment(basePath, segment!, new URLSearchParams(paramsKey), signal),
+    enabled: Boolean(segment),
+    placeholderData: keepPreviousData,
+  })
+  const data: CollectionSegmentListResponse | null = segmentQuery.data ?? null
+  const listError = segmentQuery.error
+  const listErrorStatus = listError instanceof CollectionSegmentApiError ? listError.status : undefined
+  const state: LoadState = data ? 'ready'
+    : segmentQuery.isPending ? 'loading'
+      : listErrorStatus === 401 ? 'unauthorized'
+        : listErrorStatus === 403 ? 'forbidden'
+          : listErrorStatus === 404 ? 'not-found'
+            : listErrorStatus === 503 ? 'unavailable' : 'error'
+  const errorMessage = listError instanceof Error ? listError.message : 'Data Collection gagal dimuat.'
 
   function resetFilters() {
     setClosingMonth(defaultClosingDate().slice(0, 7))
