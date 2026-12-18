@@ -391,20 +391,20 @@ export function RbacAdminPage() {
             {mode === 'user' && selectedUsers.length > 1 && <div className="rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">Matrix pegawai pertama menjadi acuan saat menyimpan ke semua pegawai terpilih.</div>}
             <div className="rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">{scopeNotes[mode]}</div>
 
-            <div className="overflow-hidden rounded-lg border">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
+            <div className="overflow-hidden rounded-lg border border-border/70 bg-card">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-2 text-xs text-muted-foreground">
                 <span>{matrixStatus === 'ready' ? `${enabledCount}/${menus.length} menu aktif` : matrixStatus === 'loading' ? 'Memuat akses...' : 'Akses menu'}</span>
                 <Badge variant="outline">{matrixStatus === 'ready' ? sourceLabel(source) : matrixStatus === 'error' ? 'Gagal dimuat' : ' '}</Badge>
               </div>
               <div className="max-h-[min(58vh,540px)] overflow-auto" aria-busy={matrixStatus === 'loading'}>
-                <Table className="min-w-[760px]">
-                  <TableHeader className="sticky top-0 z-10 bg-muted/95 backdrop-blur">
-                    <TableRow>
-                      <TableHead className="w-[48%]">Fitur / tindakan</TableHead>
-                      <TableHead className="w-[32%]">Kelompok</TableHead>
-                      <TableHead className="w-[20%] text-center">Akses</TableHead>
-                      <TableHead className="text-center">Hapus mapping</TableHead>
-                      <TableHead className="text-center">Ekspor mapping</TableHead>
+                <Table className="min-w-[900px] border-collapse">
+                  <TableHeader className="sticky top-0 z-10 bg-muted/95 backdrop-blur [&_tr]:border-border/70">
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="w-[39%] text-xs text-muted-foreground">Fitur / tindakan</TableHead>
+                      <TableHead className="w-[27%] text-xs text-muted-foreground">Kelompok</TableHead>
+                      <TableHead className="w-[12%] text-center text-xs text-muted-foreground">Akses</TableHead>
+                      <TableHead className="w-[11%] text-center text-xs text-muted-foreground">Hapus mapping</TableHead>
+                      <TableHead className="w-[11%] text-center text-xs text-muted-foreground">Ekspor mapping</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -415,14 +415,14 @@ export function RbacAdminPage() {
                       const enabledInGroup = groupItems.filter((menu) => permissions[menu.feature_key]).length
                       const groupChecked: boolean | 'indeterminate' = enabledInGroup === groupItems.length ? true : enabledInGroup > 0 ? 'indeterminate' : false
                       return <Fragment key={group}>
-                        <TableRow key={`group-${group}`} className="bg-muted/50 hover:bg-muted/50">
+                        <TableRow key={`group-${group}`} className="border-border/60 bg-muted/45 hover:bg-muted/45">
                           <TableCell><div className="flex items-center gap-2"><Checkbox checked={groupChecked} onCheckedChange={(checked) => updateGroup(groupItems, checked === true)} aria-label={`Pilih semua fitur ${group}`} /><span className="grid"><strong className="text-xs">{group}</strong><small className="text-[10px] text-muted-foreground">{groupItems.length} fitur</small></span></div></TableCell>
                           <TableCell />
                           <TableCell className="text-center text-xs font-semibold text-muted-foreground">{enabledInGroup}/{groupItems.length}</TableCell>
                           <TableCell />
                           <TableCell />
                         </TableRow>
-                        {groupItems.map((menu) => <TableRow key={menu.feature_key}>
+                        {groupItems.map((menu) => <TableRow key={menu.feature_key} className="border-border/50 hover:bg-muted/35">
                           <TableCell className="font-medium">{menu.feature_label}</TableCell>
                           <TableCell className="text-muted-foreground">{menu.module_name}</TableCell>
                           <TableCell className="text-center"><Checkbox checked={Boolean(permissions[menu.feature_key])} onCheckedChange={(checked) => updateFeature(menu.feature_key, checked === true)} aria-label={`Akses ${menu.feature_label}`} /></TableCell>
