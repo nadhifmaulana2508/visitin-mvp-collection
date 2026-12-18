@@ -117,7 +117,7 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
         }).join('; ')
       : 'Tidak ada penerimaan tercatat pada tanggal ini.'
     : ''
-  const visitEvidence = (visit: PhVisit) => `${visit.debtorName} — hasil ${visit.actionCode}${visit.location ? `; lokasi ${visit.location}` : ''}${visit.personMet ? `; ditemui ${visit.personMet}` : ''}${visit.note ? `; catatan ${clean(visit.note)}` : ''}${visit.promiseAmount && visit.promiseDate ? `; janji ${money(visit.promiseAmount)} pada ${dateLabel(visit.promiseDate)}` : ''}; PIC ${visit.author}`
+  const visitEvidence = (visit: PhVisit) => `${visit.debtorName} (${visit.actionCode})`
   const uniqueVisits = (rows: PhVisit[]) => [...new Map(rows.map((visit) => [visit.id, visit])).values()]
   const detailsNarrative = (rows: PhVisit[], activity: string, emptyText: string) => {
     const distinctRows = uniqueVisits(rows)
@@ -151,7 +151,7 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
     : data.activePicIds.filter((id) => (visitsByPic.get(id)?.length || 0) >= 5).length
   const B = ['Indikator\tTarget Harian Cabang\tRealisasi\tCapaian / Keterangan', `Jumlah PIC penagihan aktif\t${activeLabel} PIC memiliki mapping rekening PH\t${count(visitors)} PIC mencatat kunjungan\t${picCoverage}`, `Target kunjungan lapangan per PIC\tMinimal 5 kunjungan\t${count(visits.length)} kunjungan oleh ${count(visitors)} PIC\t${target == null ? `${count(reachedVisitTarget)} PIC mencapai minimal 5 kunjungan` : `${count(reachedVisitTarget)} dari ${activeLabel} PIC bermapping mencapai minimal 5 kunjungan`}`, `Total penerimaan PH aktual\tSesuai potensi cabang\t${count(paidCount)} debitur\t${money(totalPaid)} Amount Call pada ${dateLabel(actual)}`, `Total komitmen pembayaran\tDicatat terpisah dari penerimaan\t${count(promises.length)} debitur\t${money(String(promiseTotal))}${nearest ? `; janji terdekat ${dateLabel(nearest.promiseDate || actual)}` : ''}`].join('\n')
   const unmappedAmount = (paidByPic.get('unmapped') || []).reduce((n, d) => n + (Number(d.amount_call || 0) || 0), 0)
-  const C = ['No.\tNama PIC Lapangan\tRealisasi Kunjungan\tKunjungan Produktif\tDebitur Ditindaklanjuti\tPenerimaan PH (Rp)\tKeterangan', ...pics.map((p, i) => `${i + 1}\t${p.name}\t${count(p.rows.length)}\t${count(p.productive)}\t${count(p.debtors)}\t${data.paymentReady && p.receiptAmount > 0 ? `${money(String(p.receiptAmount))}${p.receipts.length ? ` (${count(p.receipts.length)} debitur)` : ''}` : '—'}\t${p.rows.map((v) => `• ${v.debtorName}: ${v.actionCode}${v.actionType ? ` / ${v.actionType}` : ''}${v.location ? `; lokasi ${v.location}` : ''}${v.personMet ? `; ditemui ${v.personMet}` : ''}${v.note ? `; ${clean(v.note)}` : ''}`).join('\u2028') || 'Belum ada kunjungan tercatat'}`), ...(paidByPic.get('unmapped')?.length ? [`—\tBelum dipetakan ke PIC\t—\t—\t—\t${data.paymentReady && unmappedAmount > 0 ? money(String(unmappedAmount)) : '—'}\tPenerimaan dari rekening tanpa mapping PIC`] : [])].join('\n')
+  const C = ['No.\tNama PIC Lapangan\tRealisasi Kunjungan\tKunjungan Produktif\tDebitur Ditindaklanjuti\tPenerimaan PH (Rp)\tKeterangan', ...pics.map((p, i) => `${i + 1}\t${p.name}\t${count(p.rows.length)}\t${count(p.productive)}\t${count(p.debtors)}\t${data.paymentReady && p.receiptAmount > 0 ? `${money(String(p.receiptAmount))}${p.receipts.length ? ` (${count(p.receipts.length)} debitur)` : ''}` : '—'}\t${p.rows.map((v) => `• ${v.debtorName} (${v.actionCode})`).join('\u2028') || 'Belum ada kunjungan tercatat'}`), ...(paidByPic.get('unmapped')?.length ? [`—\tBelum dipetakan ke PIC\t—\t—\t—\t${data.paymentReady && unmappedAmount > 0 ? money(String(unmappedAmount)) : '—'}\tPenerimaan dari rekening tanpa mapping PIC`] : [])].join('\n')
   const conditionRows = [
     { label: 'Mampu dan bersedia membayar', codes: ['PPK', 'LNS'], explicit: true },
     { label: 'Mampu tetapi belum bersedia membayar', codes: ['PTP', 'PET', 'JJA', 'JJJ'], explicit: true },
@@ -181,7 +181,7 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
       const balances = accounts.map((visit) => Number(visit.phBalance)).filter((value) => Number.isFinite(value))
       const balanceTotal = balances.reduce((total, value) => total + value, 0)
       const balanceText = balances.length ? money(String(balanceTotal)) : '—'
-      const examples = accounts.map((visit) => `• ${visit.debtorName} (${visit.actionCode})${visit.note ? `: ${clean(visit.note)}` : ''}`).join('\u2028') || '—'
+      const examples = accounts.map((visit) => `• ${visit.debtorName} (${visit.actionCode})`).join('\u2028') || '—'
       return `${row.label}\t${count(accounts.length)}\t${balanceText}\t${examples}`
     }),
   ].join('\n')
@@ -227,8 +227,8 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
   ].map((group) => ({ ...group, rows: latestVisits.filter((visit) => group.codes.includes(visit.actionCode.toUpperCase())) })).filter((group) => group.rows.length)
   const obstacleNoteRows = latestVisits.filter((visit) => /\b(kendala|terkendala|menolak|tidak kooperatif|tidak bisa|usaha tutup|alamat salah|rumah kosong|pindah|tidak ditemukan|sulit dihubungi)\b/i.test(visit.note))
   const obstacleDetails = [...new Set([
-    ...obstacleGroups.flatMap((group) => group.rows.map((visit) => `${visit.debtorName} (${visit.actionCode})${visit.note ? `: ${clean(visit.note)}` : ''}`)),
-    ...obstacleNoteRows.map((visit) => `${visit.debtorName}: ${clean(visit.note)}`),
+    ...obstacleGroups.flatMap((group) => group.rows.map((visit) => `${visit.debtorName} (${visit.actionCode})`)),
+    ...obstacleNoteRows.map((visit) => `${visit.debtorName} (${visit.actionCode})`),
   ])].slice(0, 8)
   const obstacleEvaluation = obstacleGroups.length || obstacleNoteRows.length
     ? `${obstacleGroups.length ? `Catatan kode Visitin memuat ${obstacleGroups.map((group) => `${count(group.rows.length)} debitur ${group.label}`).join('; ')}. ` : ''}${obstacleNoteRows.length ? `${count(obstacleNoteRows.length)} catatan menyebut kendala atau hambatan. ` : ''}Rincian:\u2028${obstacleDetails.map((detail) => `• ${detail}`).join('\u2028')}`

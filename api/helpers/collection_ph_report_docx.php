@@ -95,7 +95,19 @@ function collectionPhReportDocx(array $payload): void
                 }
             }
         }
-        if ($runProperties instanceof DOMNode) $run->appendChild($runProperties);
+        if (!$runProperties instanceof DOMElement) $runProperties = $document->createElementNS($wordNs, 'w:rPr');
+        foreach (iterator_to_array($runProperties->childNodes) as $property) {
+            if ($property instanceof DOMElement && $property->namespaceURI === $wordNs && in_array($property->localName, ['sz', 'szCs'], true)) {
+                $runProperties->removeChild($property);
+            }
+        }
+        $fontSize = $document->createElementNS($wordNs, 'w:sz');
+        $fontSize->setAttributeNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'w:val', '22');
+        $runProperties->appendChild($fontSize);
+        $complexFontSize = $document->createElementNS($wordNs, 'w:szCs');
+        $complexFontSize->setAttributeNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'w:val', '22');
+        $runProperties->appendChild($complexFontSize);
+        $run->appendChild($runProperties);
         $parts = explode("\n", $text);
         foreach ($parts as $index => $part) {
             if ($index > 0) $run->appendChild($document->createElementNS($wordNs, 'w:br'));
