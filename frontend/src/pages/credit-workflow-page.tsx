@@ -576,6 +576,8 @@ export function CreditWorkflowPage() {
       data={loading || loadError ? EMPTY_CREDIT_REFERRALS : isReferralList ? searchedReferralItems : visibleItems}
       ariaLabel={isAgenda ? 'Jadwal tindak lanjut' : isPipeline ? 'Prospek dalam pipeline' : isAssignment ? 'Antrean penugasan AO' : 'Daftar prospek kredit'}
       toolbar={!isAgenda ? prospectSearch : undefined}
+      externalFilterActive={!isAgenda && Boolean(search.trim())}
+      onResetExternalFilters={!isAgenda ? () => setSearch('') : undefined}
       dateFilter={dateFilter}
       renderMobileRow={isReferralList ? (row) => {
         const item = row.original

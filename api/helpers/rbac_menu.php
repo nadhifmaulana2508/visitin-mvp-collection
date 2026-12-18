@@ -215,7 +215,7 @@ function visitinRbacLegacyAccess(array $row): array
 
 function visitinRbacEnsureSchema(PDO $pdo): void
 {
-    $tableNames = ['rbac_menu', 'rbac_jabatan_permission', 'rbac_user_permission', 'visitin_rbac_migration'];
+    $tableNames = ['rbac_menu', 'rbac_jabatan_permission', 'rbac_user_permission', 'rbac_permission_global_deny', 'visitin_rbac_migration'];
     $tableParameters = [];
     $tableBindings = [];
     foreach ($tableNames as $index => $tableName) {
@@ -285,6 +285,16 @@ function visitinRbacEnsureSchema(PDO $pdo): void
         UNIQUE KEY uq_rbac_user_menu (employee_id, menu_id),
         KEY idx_rbac_user_lookup (employee_id, is_active),
         KEY idx_rbac_user_menu (menu_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS rbac_permission_global_deny (
+        feature_key VARCHAR(120) NOT NULL,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        updated_by VARCHAR(50) NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (feature_key),
+        KEY idx_rbac_global_deny_active (is_active)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS visitin_rbac_migration (
@@ -483,6 +493,34 @@ function visitinRbacReadUserAccess(PDO $pdo, string $employeeId): ?array
     return $access;
 }
 
+function visitinRbacGloballyDeniedFeatures(PDO $pdo): array
+{
+    $stmt = $pdo->query('SELECT feature_key FROM rbac_permission_global_deny WHERE is_active = 1');
+    return array_values(array_unique(array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN))));
+}
+
+function visitinRbacAccessKeyGloballyDenied(PDO $pdo, string $accessKey): bool
+{
+    foreach (visitinRbacCatalog() as $menu) {
+        if ($menu['access_key'] === $accessKey) {
+            return in_array($menu['feature_key'], visitinRbacGloballyDeniedFeatures($pdo), true);
+        }
+    }
+    return false;
+}
+
+function visitinRbacApplyGlobalPermissionDenies(PDO $pdo, array $access): array
+{
+    $deniedFeatures = array_fill_keys(visitinRbacGloballyDeniedFeatures($pdo), true);
+    if (!$deniedFeatures) return $access;
+
+    foreach (visitinRbacCatalog() as $menu) {
+        if (!isset($deniedFeatures[$menu['feature_key']])) continue;
+        $access[$menu['access_key']] = false;
+    }
+    return $access;
+}
+
 function visitinRbacAllBranchScopeUnit(): string
 {
     return '__visitin_all_branches__';
@@ -508,7 +546,9 @@ function visitinRbacMenuAccess(PDO $pdo, string $jobPosition, string $unitKerja 
     $profile += ['unit_kerja' => $unitKerja];
     $access = visitinRbacDefaultAccess($jobPosition, $profile);
 
-    // Prioritas: override pegawai > jabatan > divisi > default berdasarkan jabatan.
+    // Prioritas: pegawai > jabatan > divisi > default. Pencabutan massal
+    // memblokir akses turunan, tetapi izin scope yang disimpan bisa memberi akses lagi.
+    $access = visitinRbacApplyGlobalPermissionDenies($pdo, $access);
     if (trim($unitKerja) !== '') {
         $access = array_merge($access, visitinRbacReadScopeAccess($pdo, $unitKerja, '') ?? []);
     }

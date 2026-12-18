@@ -50,6 +50,7 @@ class CreditWorkflowController
         );
         if (visitinRbacIsAdmin($user) && visitinRbacReadUserAccess($this->db, $employeeId) === null) {
             $access = visitinRbacGrantAllMenuAccess($access);
+            $access = visitinRbacApplyGlobalPermissionDenies($this->db, $access);
         }
         return $access;
     }

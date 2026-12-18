@@ -13,7 +13,7 @@ switch ($action) {
             (string)($actor['employee_id'] ?? $actor['id_peg'] ?? ''),
             $actor
         );
-        if (empty($menuAccess['can_access_sc']) && !visitinRbacIsAdmin($actor)) sendResponse(403, 'Akun ini belum memiliki akses SC.', null);
+        if (empty($menuAccess['can_access_sc']) && (!visitinRbacIsAdmin($actor) || visitinRbacAccessKeyGloballyDenied(Database::getVisitin(), 'can_access_sc'))) sendResponse(403, 'Akun ini belum memiliki akses SC.', null);
         (new AoCreditPortfolioController())->list($_GET);
         break;
 
@@ -29,7 +29,7 @@ switch ($action) {
             (string)($actor['employee_id'] ?? $actor['id_peg'] ?? ''),
             $actor
         );
-        if (empty($menuAccess['can_access_sc']) && !visitinRbacIsAdmin($actor)) sendResponse(403, 'Akun ini belum memiliki akses SC.', null);
+        if (empty($menuAccess['can_access_sc']) && (!visitinRbacIsAdmin($actor) || visitinRbacAccessKeyGloballyDenied(Database::getVisitin(), 'can_access_sc'))) sendResponse(403, 'Akun ini belum memiliki akses SC.', null);
         (new AoCreditPortfolioController())->detail($_GET);
         break;
 
@@ -45,7 +45,7 @@ switch ($action) {
             (string)($actor['employee_id'] ?? $actor['id_peg'] ?? ''),
             $actor
         );
-        if (empty($menuAccess['can_access_sc']) && !visitinRbacIsAdmin($actor)) sendResponse(403, 'Akun ini belum memiliki akses SC.', null);
+        if (empty($menuAccess['can_access_sc']) && (!visitinRbacIsAdmin($actor) || visitinRbacAccessKeyGloballyDenied(Database::getVisitin(), 'can_access_sc'))) sendResponse(403, 'Akun ini belum memiliki akses SC.', null);
         (new AoCreditPortfolioController())->savePipelineTarget(readJsonBody());
         break;
 
@@ -61,7 +61,7 @@ switch ($action) {
             (string)($actor['employee_id'] ?? $actor['id_peg'] ?? ''),
             $actor
         );
-        if (empty($menuAccess['can_access_sc']) && !visitinRbacIsAdmin($actor)) sendResponse(403, 'Akun ini belum memiliki akses SC.', null);
+        if (empty($menuAccess['can_access_sc']) && (!visitinRbacIsAdmin($actor) || visitinRbacAccessKeyGloballyDenied(Database::getVisitin(), 'can_access_sc'))) sendResponse(403, 'Akun ini belum memiliki akses SC.', null);
         (new AoCreditPortfolioController())->saveActivity(readJsonBody());
         break;
 

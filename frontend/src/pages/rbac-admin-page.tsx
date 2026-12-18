@@ -16,7 +16,7 @@ import { appContext } from '@/lib/app-context'
 import {
   loadRbacBootstrap,
   loadRbacMatrix,
-  bulkResetDeleteMappingPermission,
+  bulkDenyRbacPermission,
   resetRbacUsers,
   saveRbacMatrix,
   type RbacBootstrap,
@@ -100,7 +100,8 @@ export function RbacAdminPage() {
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState<RequestAction>(null)
   const [matrixRevision, setMatrixRevision] = useState(0)
-  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
+  const [bulkDenyTarget, setBulkDenyTarget] = useState<RbacMenu | null>(null)
+  const [globalDeniedFeatures, setGlobalDeniedFeatures] = useState<string[]>([])
 
   const jobs = bootstrap?.jobs || []
   const divisions = bootstrap?.divisions || []
@@ -186,6 +187,7 @@ export function RbacAdminPage() {
         setPersistedPermissions(next)
         setMappingActions(nextActions)
         setPersistedMappingActions(nextActions)
+        setGlobalDeniedFeatures(result.global_denied_feature_keys || [])
         setSource(result.source || 'default')
         setDirty(false)
         setMatrixStatus('ready')
@@ -309,16 +311,14 @@ export function RbacAdminPage() {
     }
   }
 
-  async function bulkDeleteMappingPermission() {
+  async function bulkDenyPermission(menu: RbacMenu) {
     setBusy('bulk-delete')
-    setStatusText('Menghapus permission untuk semua pegawai...')
+    setStatusText(`Menghapus permission ${menu.feature_label} untuk semua pegawai...`)
     try {
-      const result = await bulkResetDeleteMappingPermission(basePath)
-      setBulkDeleteOpen(false)
+      await bulkDenyRbacPermission(basePath, menu.feature_key)
+      setBulkDenyTarget(null)
       setMatrixRevision((current) => current + 1)
-      toast.success('Permission hapus mapping dihapus massal', {
-        description: `${result.role_division_rows + result.employee_rows} mapping dicabut. Hak dapat diberikan lagi melalui tab Per Pegawai.`,
-      })
+      toast.success(`Permission ${menu.feature_label} dihapus massal`, { description: 'Pegawai kehilangan permission ini. Permission lain tidak berubah; akses bisa diberikan kembali melalui tab Per Pegawai.' })
     } catch (error) {
       setStatusText(errorMessage(error))
       toast.error('Permission gagal dihapus massal', { description: errorMessage(error) })
@@ -419,12 +419,7 @@ export function RbacAdminPage() {
             <div className="overflow-hidden rounded-lg border border-border/70 bg-card">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-2 text-xs text-muted-foreground">
                 <span>{matrixStatus === 'ready' ? `${enabledCount}/${menus.length} menu aktif` : matrixStatus === 'loading' ? 'Memuat akses...' : 'Akses menu'}</span>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[11px] text-destructive hover:bg-destructive/5 hover:text-destructive" disabled={isBusy || dirty || matrixStatus !== 'ready'} onClick={() => setBulkDeleteOpen(true)} title={dirty ? 'Simpan atau batalkan perubahan sebelum hapus massal.' : 'Cabut hak hapus mapping untuk semua pegawai.'}>
-                    {busy === 'bulk-delete' ? <LoaderCircle size={13} className="animate-spin" /> : <Trash2 size={13} />} Hapus massal
-                  </Button>
-                  <Badge variant="outline">{matrixStatus === 'ready' ? sourceLabel(source) : matrixStatus === 'error' ? 'Gagal dimuat' : ' '}</Badge>
-                </div>
+                <Badge variant="outline">{matrixStatus === 'ready' ? sourceLabel(source) : matrixStatus === 'error' ? 'Gagal dimuat' : ' '}</Badge>
               </div>
               <div className="max-h-[min(58vh,540px)] overflow-auto" aria-busy={matrixStatus === 'loading'}>
                 <Table className="min-w-[900px] border-collapse">
@@ -435,12 +430,13 @@ export function RbacAdminPage() {
                       <TableHead className="w-[12%] text-center text-xs text-muted-foreground">Akses</TableHead>
                       <TableHead className="w-[11%] text-center text-xs text-muted-foreground">Hapus mapping</TableHead>
                       <TableHead className="w-[11%] text-center text-xs text-muted-foreground">Ekspor mapping</TableHead>
+                      <TableHead className="w-[12%] text-center text-xs text-muted-foreground">Aksi</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {matrixStatus === 'loading' && <TableRow><TableCell colSpan={5} className="h-28 text-center text-muted-foreground"><LoaderCircle size={16} className="mr-2 inline animate-spin" /> Memuat matrix akses...</TableCell></TableRow>}
-                    {matrixStatus === 'error' && <TableRow><TableCell colSpan={5} className="h-28 text-center"><div className="grid justify-items-center gap-2 text-sm text-muted-foreground"><span>{matrixError}</span><Button size="sm" variant="outline" onClick={retry}><RotateCcw size={13} /> Coba lagi</Button></div></TableCell></TableRow>}
-                    {matrixStatus === 'idle' && <TableRow><TableCell colSpan={5} className="h-28 text-center text-sm text-muted-foreground">{statusText}</TableCell></TableRow>}
+                    {matrixStatus === 'loading' && <TableRow><TableCell colSpan={6} className="h-28 text-center text-muted-foreground"><LoaderCircle size={16} className="mr-2 inline animate-spin" /> Memuat matrix akses...</TableCell></TableRow>}
+                    {matrixStatus === 'error' && <TableRow><TableCell colSpan={6} className="h-28 text-center"><div className="grid justify-items-center gap-2 text-sm text-muted-foreground"><span>{matrixError}</span><Button size="sm" variant="outline" onClick={retry}><RotateCcw size={13} /> Coba lagi</Button></div></TableCell></TableRow>}
+                    {matrixStatus === 'idle' && <TableRow><TableCell colSpan={6} className="h-28 text-center text-sm text-muted-foreground">{statusText}</TableCell></TableRow>}
                     {matrixStatus === 'ready' && groupedMenus.map(([group, groupItems]) => {
                       const enabledInGroup = groupItems.filter((menu) => permissions[menu.feature_key]).length
                       const groupChecked: boolean | 'indeterminate' = enabledInGroup === groupItems.length ? true : enabledInGroup > 0 ? 'indeterminate' : false
@@ -452,6 +448,7 @@ export function RbacAdminPage() {
                           <TableCell className="text-center text-xs font-semibold text-muted-foreground">{enabledInGroup}/{groupItems.length}</TableCell>
                           <TableCell />
                           <TableCell />
+                          <TableCell />
                         </TableRow>
                         {groupItems.map((menu) => <TableRow key={menu.feature_key} className="border-border/50 hover:bg-muted/35">
                           <TableCell className="font-medium">{menu.feature_label}</TableCell>
@@ -459,24 +456,25 @@ export function RbacAdminPage() {
                           <TableCell className="text-center">{mode === 'user' && isLocalOnlyCreditAccess(menu) ? <Badge variant="outline" title="Akses Kredit diatur secara lokal">Lokal</Badge> : <Checkbox checked={Boolean(permissions[menu.feature_key])} onCheckedChange={(checked) => updateFeature(menu.feature_key, checked === true)} aria-label={`Akses ${menu.feature_label}`} />}</TableCell>
                           <TableCell className="text-center">{menu.feature_key === phMappingFeature && <Checkbox checked={mappingActions.can_delete} onCheckedChange={(checked) => updateMappingAction('can_delete', checked === true)} aria-label="Hak hapus mapping PH" />}</TableCell>
                           <TableCell className="text-center">{menu.feature_key === phMappingFeature && <Checkbox checked={mappingActions.can_export} onCheckedChange={(checked) => updateMappingAction('can_export', checked === true)} aria-label="Hak ekspor mapping PH" />}</TableCell>
+                          <TableCell className="text-center"><div className="grid justify-items-center gap-1"><Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[10px] text-destructive hover:bg-destructive/5 hover:text-destructive" disabled={isBusy || dirty || matrixStatus !== 'ready'} onClick={() => setBulkDenyTarget(menu)} title={`Cabut permission ${menu.feature_label} dari semua pegawai.`}><Trash2 size={12} /> Hapus massal</Button>{globalDeniedFeatures.includes(menu.feature_key) && <small className="text-[9px] text-muted-foreground">Dicabut massal</small>}</div></TableCell>
                         </TableRow>)}
                       </Fragment>
                     })}
-                    {matrixStatus === 'ready' && !menus.length && <TableRow><TableCell colSpan={5} className="h-28 text-center text-sm text-muted-foreground">Belum ada menu yang dapat diatur.</TableCell></TableRow>}
+                    {matrixStatus === 'ready' && !menus.length && <TableRow><TableCell colSpan={6} className="h-28 text-center text-sm text-muted-foreground">Belum ada menu yang dapat diatur.</TableCell></TableRow>}
                   </TableBody>
                 </Table>
               </div>
             </div>
 
-            <Dialog open={bulkDeleteOpen} onOpenChange={(open) => !isBusy && setBulkDeleteOpen(open)}>
+            <Dialog open={bulkDenyTarget !== null} onOpenChange={(open) => !isBusy && !open && setBulkDenyTarget(null)}>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Hapus permission secara massal?</DialogTitle>
-                  <DialogDescription>Hak <strong>Hapus mapping</strong> Progres Mapping PH akan dicabut dari semua pegawai, jabatan, dan divisi. Setelahnya, hak ini bisa diberikan kembali satu per satu melalui tab Per Pegawai.</DialogDescription>
+                  <DialogTitle>Hapus permission {bulkDenyTarget?.feature_label} secara massal?</DialogTitle>
+                  <DialogDescription>Semua pegawai akan kehilangan permission <strong>{bulkDenyTarget?.feature_label}</strong> saja. Permission lain tidak berubah. Akses untuk pegawai tertentu dapat diberikan kembali melalui tab Per Pegawai.</DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                   <DialogClose asChild><Button type="button" variant="outline" disabled={isBusy}>Batal</Button></DialogClose>
-                  <Button type="button" variant="destructive" disabled={isBusy} onClick={() => void bulkDeleteMappingPermission()}>
+                  <Button type="button" variant="destructive" disabled={isBusy || !bulkDenyTarget} onClick={() => bulkDenyTarget && void bulkDenyPermission(bulkDenyTarget)}>
                     {busy === 'bulk-delete' ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />} Hapus massal
                   </Button>
                 </DialogFooter>

@@ -1,6 +1,6 @@
 import { flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable, type ColumnDef, type Row, type RowData, type SortingState } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, ListFilter, SlidersHorizontal } from 'lucide-react'
+import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, ListFilter, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
@@ -128,6 +128,8 @@ type DataTableProps<TData> = {
   cellClassNames?: Record<string, string>
   emptyContent?: ReactNode
   toolbar?: ReactNode
+  externalFilterActive?: boolean
+  onResetExternalFilters?: () => void
   dateFilter?: DataTableDateFilter<TData>
   renderMobileRow?: (row: Row<TData>) => ReactNode
   renderExpandedRow?: (row: Row<TData>) => ReactNode
@@ -151,6 +153,8 @@ export function DataTable<TData>({
   cellClassNames,
   emptyContent,
   toolbar,
+  externalFilterActive = false,
+  onResetExternalFilters,
   dateFilter,
   renderMobileRow,
   renderExpandedRow,
@@ -193,6 +197,15 @@ export function DataTable<TData>({
       : clientPagination ? (updater) => setClientPage((current) => typeof updater === 'function' ? updater(current) : updater) : undefined,
   })
 
+  const resetFilters = () => {
+    table.resetColumnFilters()
+    setFilterColumnId(null)
+    if (pagination && pagination.pageIndex > 0) pagination.onPageChange(0)
+    setClientPage((current) => current.pageIndex === 0 ? current : { ...current, pageIndex: 0 })
+    if (dateFilter) changeDateRange(dateRangeForPreset(dateFilter.defaultPreset ?? 'month'))
+    onResetExternalFilters?.()
+  }
+
   const selectFilterOptions = useMemo(() => new Map(
     table.getAllLeafColumns()
       .filter((column) => column.columnDef.meta?.filterVariant === 'select')
@@ -225,6 +238,7 @@ export function DataTable<TData>({
   const mobileFilterColumns = enableFiltering ? table.getAllLeafColumns().filter((column) => column.getCanFilter()) : []
   const mobileSortColumns = enableSorting ? table.getAllLeafColumns().filter((column) => column.getCanSort()) : []
   const activeColumnFilters = table.getState().columnFilters.length
+  const showResetFilters = activeColumnFilters > 0 || externalFilterActive || Boolean(dateFilter)
   const headerLabel = (columnId: string) => {
     const header = table.getColumn(columnId)?.columnDef.header
     return typeof header === 'string' ? header : columnId
@@ -238,6 +252,7 @@ export function DataTable<TData>({
         {(toolbar || dateFilter) && <div className={variant === 'standard' ? 'data-table-standard-toolbar-content' : 'data-table-toolbar-content'}>
           {toolbar}
           {dateFilter && <DateRangeControls value={activeDateRange} onChange={changeDateRange} />}
+          {showResetFilters && <button type="button" className="data-table-reset-filters" onClick={resetFilters}><RotateCcw size={14} /><span>Reset filter</span></button>}
         </div>}
         {renderMobileRow && (mobileFilterColumns.length > 0 || mobileSortColumns.length > 0) && <Button type="button" variant="outline" className="data-table-mobile-controls-trigger" onClick={() => setMobileControlsOpen(true)}><SlidersHorizontal size={15} />Filter & urutkan{activeColumnFilters > 0 && <span>{activeColumnFilters}</span>}</Button>}
       </div>}
@@ -387,7 +402,7 @@ export function DataTable<TData>({
             })}
           </div>
           <SheetFooter className="data-table-mobile-sheet-footer">
-            <Button type="button" variant="outline" onClick={() => { table.resetColumnFilters(); table.setSorting([]) }}>Reset kolom</Button>
+            <Button type="button" variant="outline" onClick={resetFilters}>Reset filter</Button>
             <Button type="button" onClick={() => setMobileControlsOpen(false)}>Tampilkan {filteredCount} baris</Button>
           </SheetFooter>
         </SheetContent>

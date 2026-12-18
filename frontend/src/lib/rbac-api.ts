@@ -31,6 +31,7 @@ export type RbacPermission = {
 export type RbacMatrix = {
   permissions: RbacPermission[]
   source: string
+  global_denied_feature_keys?: string[]
 }
 
 type ApiEnvelope<T> = {
@@ -115,10 +116,10 @@ export function resetRbacUsers(basePath: string, employeeIds: string[]) {
   })
 }
 
-export function bulkResetDeleteMappingPermission(basePath: string) {
-  return request<{ role_division_rows: number; employee_rows: number }>(basePath, 'rbac_reset_delete_mapping', {
+export function bulkDenyRbacPermission(basePath: string, featureKey: string) {
+  return request<{ feature_key: string }>(basePath, 'rbac_bulk_deny_permission', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({}),
+    body: JSON.stringify({ feature_key: featureKey }),
   })
 }

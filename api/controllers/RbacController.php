@@ -254,11 +254,13 @@ class RbacController
             $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
             if ($source === 'effective' && $employeeId === $actorId && visitinRbacIsAdmin($this->actor)) {
                 $access = visitinRbacGrantAllMenuAccess($access);
+                $access = visitinRbacApplyGlobalPermissionDenies($this->pdo, $access);
             }
             sendResponse(200, 'Akses efektif pegawai berhasil dimuat.', [
                 'employee_id' => $employeeId,
                 'permissions' => $this->permissionList($access),
                 'source' => $source,
+                'global_denied_feature_keys' => visitinRbacGloballyDeniedFeatures($this->pdo),
             ]);
         }
 
@@ -271,6 +273,7 @@ class RbacController
                 'unit_kerja' => $unit,
                 'permissions' => $this->permissionList($access),
                 'source' => $source,
+                'global_denied_feature_keys' => visitinRbacGloballyDeniedFeatures($this->pdo),
             ]);
         }
 
@@ -285,6 +288,7 @@ class RbacController
             'job_position' => $job,
             'permissions' => $this->permissionList($access),
             'source' => $source,
+            'global_denied_feature_keys' => visitinRbacGloballyDeniedFeatures($this->pdo),
         ]);
     }
 
@@ -442,31 +446,39 @@ class RbacController
         sendResponse(200, 'Override dihapus; akses pegawai kembali mengikuti jabatan dan divisi.');
     }
 
-    public function resetDeleteMappingPermission(): void
+    public function bulkDenyPermission(array $input): void
     {
         $this->requireAdmin();
-        $featureKey = 'visitin:page:ph_mapping_progress';
+        $featureKey = trim((string)($input['feature_key'] ?? ''));
+        $catalogKeys = array_column(visitinRbacCatalog(), 'feature_key');
+        if (!in_array($featureKey, $catalogKeys, true)) {
+            sendResponse(422, 'Permission yang dipilih tidak valid.');
+        }
         $menu = $this->pdo->prepare('SELECT id FROM rbac_menu WHERE feature_key = :feature_key LIMIT 1');
         $menu->execute(['feature_key' => $featureKey]);
         $menuId = $menu->fetchColumn();
         if ($menuId === false) {
-            sendResponse(404, 'Fitur Progres Mapping PH tidak ditemukan.');
+            sendResponse(404, 'Permission tidak ditemukan.');
         }
 
         $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
         $this->pdo->beginTransaction();
         try {
-            $scoped = $this->pdo->prepare('UPDATE rbac_jabatan_permission
-                SET can_delete = 0, updated_by = :updated_by
-                WHERE menu_id = :menu_id AND can_delete <> 0');
-            $scoped->execute(['updated_by' => $actorId, 'menu_id' => (int)$menuId]);
-            $scopedRows = $scoped->rowCount();
+            // Clear this one permission from every saved employee, job, and division
+            // mapping. Other permissions on the same menu row remain untouched.
+            $clearView = $this->pdo->prepare('UPDATE rbac_jabatan_permission
+                SET can_view = 0, updated_by = :updated_by
+                WHERE menu_id = :menu_id AND can_view <> 0');
+            $clearView->execute(['updated_by' => $actorId, 'menu_id' => (int)$menuId]);
+            $clearView = $this->pdo->prepare('UPDATE rbac_user_permission
+                SET can_view = 0, updated_by = :updated_by
+                WHERE menu_id = :menu_id AND can_view <> 0');
+            $clearView->execute(['updated_by' => $actorId, 'menu_id' => (int)$menuId]);
 
-            $employees = $this->pdo->prepare('UPDATE rbac_user_permission
-                SET can_delete = 0, updated_by = :updated_by
-                WHERE menu_id = :menu_id AND can_delete <> 0');
-            $employees->execute(['updated_by' => $actorId, 'menu_id' => (int)$menuId]);
-            $employeeRows = $employees->rowCount();
+            $deny = $this->pdo->prepare('INSERT INTO rbac_permission_global_deny (feature_key, is_active, updated_by)
+                VALUES (:feature_key, 1, :updated_by)
+                ON DUPLICATE KEY UPDATE is_active = 1, updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP');
+            $deny->execute(['feature_key' => $featureKey, 'updated_by' => $actorId]);
             $this->pdo->commit();
         } catch (Throwable $error) {
             if ($this->pdo->inTransaction()) {
@@ -475,15 +487,10 @@ class RbacController
             throw $error;
         }
 
-        visitinAuditLogWrite($this->actor, 'rbac.delete_mapping_revoked_bulk', 'rbac_permissions', 'all_employees', 'Hak hapus mapping PH dicabut massal', [
+        visitinAuditLogWrite($this->actor, 'rbac.permission_revoked_bulk', 'rbac_permissions', 'all_employees', 'Permission dicabut massal untuk semua pegawai', [
             'feature_key' => $featureKey,
-            'role_division_rows' => $scopedRows,
-            'employee_rows' => $employeeRows,
         ]);
-        sendResponse(200, 'Hak hapus mapping PH dihapus massal untuk semua pegawai.', [
-            'role_division_rows' => $scopedRows,
-            'employee_rows' => $employeeRows,
-        ]);
+        sendResponse(200, 'Permission dihapus massal untuk semua pegawai.', ['feature_key' => $featureKey]);
     }
 }
 

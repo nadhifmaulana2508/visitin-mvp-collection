@@ -27,7 +27,8 @@ $requiredAccess = match ($segment) {
     default => null,
 };
 if ($requiredAccess === null) sendResponse(400, 'Segment harus ALL, SC, FE, atau BE.', null);
-if (empty($menuAccess[$requiredAccess]) && !visitinRbacIsAdmin($actor)) {
+if (empty($menuAccess[$requiredAccess]) && (!visitinRbacIsAdmin($actor)
+    || visitinRbacAccessKeyGloballyDenied(Database::getVisitin(), $requiredAccess))) {
     sendResponse(403, 'Akun ini belum memiliki akses ke segment ' . $segment . '.', null);
 }
 

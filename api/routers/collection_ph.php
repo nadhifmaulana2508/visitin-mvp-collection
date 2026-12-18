@@ -86,6 +86,16 @@ $requiredAccess = match ($action) {
     'collection_ph_mapping_progress', 'collection_ph_mapping_accounts', 'collection_ph_pic_delete' => 'can_access_ph_mapping_progress',
     default => 'can_access_hapus_buku',
 };
+$requiredFeatureKey = null;
+foreach (visitinRbacCatalog() as $menu) {
+    if ($menu['access_key'] === $requiredAccess) {
+        $requiredFeatureKey = $menu['feature_key'];
+        break;
+    }
+}
+$globallyDeniedFeatures = visitinRbacGloballyDeniedFeatures(Database::getVisitin());
+$requiredFeatureGloballyDenied = $requiredFeatureKey !== null
+    && in_array($requiredFeatureKey, $globallyDeniedFeatures, true);
 if ($isPtpNotificationAction && !$isAdmin
     && empty($access['can_access_hapus_buku'])) {
     if ($actorEmployeeId !== '') {
@@ -105,7 +115,8 @@ if ($isPtpNotificationAction && !$isAdmin
         sendResponse(403, 'Akun ini belum memiliki akses ke pengingat janji PH.', null);
     }
 }
-if (!$isAccountHandleAction && !$isPtpNotificationAction && empty($access[$requiredAccess]) && !$isAdmin) {
+if (!$isAccountHandleAction && !$isPtpNotificationAction && empty($access[$requiredAccess])
+    && (!$isAdmin || $requiredFeatureGloballyDenied)) {
     $message = match ($requiredAccess) {
         'can_access_ph_visits' => 'Akun ini belum memiliki akses Rekap Kunjungan PH.',
         'can_access_ph_mapping_progress' => 'Akun ini belum memiliki akses Progres Mapping PH.',

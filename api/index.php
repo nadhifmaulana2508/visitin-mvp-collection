@@ -139,9 +139,9 @@ if (str_starts_with($action, 'rbac_')) {
                 $controller->resetUsers(readJsonBody());
                 break;
 
-            case 'rbac_reset_delete_mapping':
+            case 'rbac_bulk_deny_permission':
                 if ($request_method !== 'POST') sendResponse(405, 'Method harus POST', null);
-                $controller->resetDeleteMappingPermission();
+                $controller->bulkDenyPermission(readJsonBody());
                 break;
 
             default:
