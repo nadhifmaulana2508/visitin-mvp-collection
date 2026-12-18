@@ -1686,7 +1686,7 @@ class CollectionPhController
         }
         $visitStatus = strtolower($this->queryString($query, 'visit_status', 20));
         if ($visitStatus === '') $visitStatus = 'all';
-        if (!in_array($visitStatus, ['all', 'contacted', 'non_contacted', 'none'], true)) {
+        if (!in_array($visitStatus, ['all', 'contacted', 'non_contacted', 'visited', 'none'], true)) {
             sendResponse(422, 'Filter status kunjungan tidak valid.', null);
         }
         $visitFrequency = $this->queryString($query, 'visit_frequency', 10);
@@ -1704,6 +1704,17 @@ class CollectionPhController
         $promiseTargetsOnly = $this->queryString($query, 'promise_targets', 1);
         if (!in_array($promiseTargetsOnly, ['', '0', '1'], true)) {
             sendResponse(422, 'Parameter target janji bayar tidak valid.', null);
+        }
+        $promiseDueFrom = $this->queryString($query, 'promise_due_from', 10);
+        $promiseDueTo = $this->queryString($query, 'promise_due_to', 10);
+        $hasPromiseDueRange = $promiseDueFrom !== '' || $promiseDueTo !== '';
+        if ($hasPromiseDueRange) {
+            if ($promiseDueFrom === '' || $promiseDueTo === ''
+                || !$this->isValidDate($promiseDueFrom) || !$this->isValidDate($promiseDueTo)
+                || $promiseDueTo < $promiseDueFrom) {
+                sendResponse(422, 'Rentang tanggal janji bayar tidak valid.', null);
+            }
+            $promiseTargetsOnly = '1';
         }
 
         $amountOfficeCodes = array_column($officeFilters['offices'], 'kode_kantor');
@@ -1790,10 +1801,17 @@ class CollectionPhController
             WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN ('PTP', 'PET', 'PPK', 'LNS', 'RES')
                 AND vp.tanggal_janji >= :ph_promise_target_filter_start
                 AND vp.tanggal_janji < :ph_promise_target_filter_end
+                " . ($hasPromiseDueRange ? 'AND vp.created_at < :ph_promise_target_filter_created_before' : '') . "
             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1)";
         if ($promiseTargetsOnly === '1') {
-            $summaryBindings[':ph_promise_target_filter_start'] = $promiseMonthStart;
-            $summaryBindings[':ph_promise_target_filter_end'] = $promiseMonthEnd;
+            $summaryBindings[':ph_promise_target_filter_start'] = $hasPromiseDueRange ? $promiseDueFrom : $promiseMonthStart;
+            $summaryBindings[':ph_promise_target_filter_end'] = $hasPromiseDueRange
+                ? (new DateTimeImmutable($promiseDueTo))->modify('+1 day')->format('Y-m-d')
+                : $promiseMonthEnd;
+            if ($hasPromiseDueRange) {
+                $summaryBindings[':ph_promise_target_filter_created_before'] = (new DateTimeImmutable($actualDate))
+                    ->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+            }
             $summaryConditions[] = $promiseTargetCodeFilter . ' IS NOT NULL';
         }
         if ($promiseAction !== 'all') {
@@ -1807,6 +1825,10 @@ class CollectionPhController
             }
         }
 
+        $lastVisitIdFilter = "(SELECT last_visit.id
+            FROM collection_ph_visits last_visit
+            WHERE last_visit.ph_account_id = p.id
+            ORDER BY last_visit.created_at DESC, last_visit.id DESC LIMIT 1)";
         $lastVisitStatusFilter = "(SELECT action.status_kunjungan
             FROM collection_ph_visits last_visit
             LEFT JOIN collection_visit_action_catalog action
@@ -1814,7 +1836,9 @@ class CollectionPhController
             WHERE last_visit.ph_account_id = p.id
             ORDER BY last_visit.created_at DESC, last_visit.id DESC LIMIT 1)";
         if ($visitStatus === 'none') {
-            $summaryConditions[] = $lastVisitStatusFilter . ' IS NULL';
+            $summaryConditions[] = $lastVisitIdFilter . ' IS NULL';
+        } elseif ($visitStatus === 'visited') {
+            $summaryConditions[] = $lastVisitIdFilter . ' IS NOT NULL';
         } elseif ($visitStatus !== 'all') {
             $summaryConditions[] = $lastVisitStatusFilter . ' = :ph_last_visit_status';
             $summaryBindings[':ph_last_visit_status'] = $visitStatus;
@@ -1856,7 +1880,7 @@ class CollectionPhController
         }
         $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
         $promiseSelectRange = $promiseTargetsOnly === '1'
-            ? 'vp.tanggal_janji >= %s AND vp.tanggal_janji < %s'
+            ? 'vp.tanggal_janji >= %s AND vp.tanggal_janji < %s' . ($hasPromiseDueRange ? ' AND vp.created_at < %s' : '')
             : 'vp.created_at >= %s AND vp.created_at < %s';
         $promiseCodeSelectRange = sprintf($promiseSelectRange,
             ':ph_promise_select_start', ':ph_promise_select_end', ':ph_promise_select_created_before');
@@ -1864,8 +1888,10 @@ class CollectionPhController
             ':ph_promise_date_start', ':ph_promise_date_end', ':ph_promise_date_created_before');
         $promiseAmountSelectRange = sprintf($promiseSelectRange,
             ':ph_promise_amount_start', ':ph_promise_amount_end', ':ph_promise_amount_created_before');
-        $promiseRangeStart = $promiseTargetsOnly === '1' ? $promiseMonthStart : $visitStart;
-        $promiseRangeEnd = $promiseTargetsOnly === '1' ? $promiseMonthEnd : $visitEnd;
+        $promiseRangeStart = $hasPromiseDueRange ? $promiseDueFrom : ($promiseTargetsOnly === '1' ? $promiseMonthStart : $visitStart);
+        $promiseRangeEnd = $hasPromiseDueRange
+            ? (new DateTimeImmutable($promiseDueTo))->modify('+1 day')->format('Y-m-d')
+            : ($promiseTargetsOnly === '1' ? $promiseMonthEnd : $visitEnd);
 
         try {
             $amountCallJoin = $amountCall['ready']
@@ -1949,7 +1975,9 @@ class CollectionPhController
                     $officeFilters['bindings'],
                     $created,
                     $selectedKabupaten,
-                    $selectedKecamatan
+                    $selectedKecamatan,
+                    $assignedEmployeeId !== null,
+                    $assignedEmployeeId
                 );
 
             $rows = $this->db->prepare(
@@ -2008,6 +2036,12 @@ class CollectionPhController
                 ':ph_promise_amount_start' => $promiseRangeStart,
                 ':ph_promise_amount_end' => $promiseRangeEnd,
             ];
+            if ($hasPromiseDueRange) {
+                $promiseCreatedBefore = (new DateTimeImmutable($actualDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+                $rowBindings[':ph_promise_select_created_before'] = $promiseCreatedBefore;
+                $rowBindings[':ph_promise_date_created_before'] = $promiseCreatedBefore;
+                $rowBindings[':ph_promise_amount_created_before'] = $promiseCreatedBefore;
+            }
             if ($amountCall['ready']) {
                 $rowBindings[':ph_amount_call_cache_key'] = $amountCall['cache_key'];
             }
@@ -3064,10 +3098,21 @@ class CollectionPhController
         array $officeBindings,
         string $created,
         string $selectedKabupaten,
-        string $selectedKecamatan
+        string $selectedKecamatan,
+        bool $includeUnscopedKecamatan = false,
+        ?string $assignedEmployeeId = null
     ): array {
         $baseConditions = [...$officeConditions, 'p.is_current = 1', 'p.created = :ph_geo_created'];
         $baseBindings = $officeBindings + [':ph_geo_created' => $created];
+        if ($assignedEmployeeId !== null) {
+            $baseConditions[] = 'EXISTS (
+                SELECT 1 FROM collection_ph_debtor_pic geo_pic
+                WHERE geo_pic.kode_kantor = p.kode_kantor
+                    AND geo_pic.nomor_rekening = p.nomor_rekening
+                    AND geo_pic.employee_id = :ph_geo_assigned_employee
+            )';
+            $baseBindings[':ph_geo_assigned_employee'] = $assignedEmployeeId;
+        }
 
         $kecamatanConditions = $baseConditions;
         $kecamatanBindings = $baseBindings;
@@ -3085,10 +3130,10 @@ class CollectionPhController
 
         return [
             'kabupaten_kota' => $this->distinctRegionValues('kabupaten_kota', $baseConditions, $baseBindings),
-            'kecamatan' => $selectedKabupaten === ''
+            'kecamatan' => $selectedKabupaten === '' && !$includeUnscopedKecamatan
                 ? []
                 : $this->distinctRegionValues('kecamatan', $kecamatanConditions, $kecamatanBindings),
-            'desa' => $selectedKabupaten === '' || $selectedKecamatan === ''
+            'desa' => ($selectedKabupaten === '' && !$includeUnscopedKecamatan) || $selectedKecamatan === ''
                 ? []
                 : $this->distinctRegionValues('desa', $desaConditions, $desaBindings),
         ];

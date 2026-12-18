@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { appContext } from '@/lib/app-context'
+import { requireXlsxBlob } from '@/lib/xlsx-download'
 import {
   assignPhPics,
   formatPhCurrency as formatCurrency,
@@ -584,8 +585,7 @@ export function CollectionPhListPage() {
     setListExporting(true)
     try {
       const params = new URLSearchParams(summaryParams)
-      params.set('action', 'collection_ph_list')
-      params.set('export_xlsx', '1')
+      params.set('action', 'collection_ph_list_export')
       params.set('lightweight', '1')
       params.delete('page')
       params.delete('per_page')
@@ -596,17 +596,9 @@ export function CollectionPhListPage() {
       const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
         method: 'GET',
         credentials: 'include',
-        headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json' },
+        headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
       })
-      if (!response.ok) {
-        let message = 'Ekspor daftar PH gagal dibuat.'
-        try {
-          const payload = await response.json() as { message?: string }
-          if (payload.message) message = payload.message
-        } catch { /* server may return a non-JSON error page */ }
-        throw new Error(message)
-      }
-      const blob = await response.blob()
+      const blob = await requireXlsxBlob(response, 'Ekspor daftar PH gagal dibuat.')
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url

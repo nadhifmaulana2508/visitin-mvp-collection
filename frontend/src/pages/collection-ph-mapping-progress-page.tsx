@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label'
 import { appContext } from '@/lib/app-context'
 import { formatPhCurrency, formatPhDate } from '@/lib/collection-ph-api'
 import { deletePhPicMappings, loadPhMappingAccounts, loadPhMappingProgress, type PhMappingOfficeItem, type PhMappingProgressItem } from '@/lib/collection-ph-mapping-api'
+import { requireXlsxBlob } from '@/lib/xlsx-download'
 
 const countFormatter = new Intl.NumberFormat('id-ID')
 const defaultClosingDate = '2026-11-30'
@@ -163,10 +164,9 @@ export function CollectionPhMappingProgressPage() {
     setExporting(true)
     try {
       const params = new URLSearchParams({
-        action: 'collection_ph_mapping_progress',
+        action: 'collection_ph_mapping_progress_export',
         created,
         actual_date: actualDate,
-        export_xlsx: '1',
         export_view: recapMode,
         mapping_status: mappingStatus,
         include_office_summary: recapMode === 'office' ? '1' : '0',
@@ -177,17 +177,9 @@ export function CollectionPhMappingProgressPage() {
       const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
         method: 'GET',
         credentials: 'include',
-        headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json' },
+        headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
       })
-      if (!response.ok) {
-        let message = 'Ekspor progres mapping gagal dibuat.'
-        try {
-          const payload = await response.json() as { message?: string }
-          if (payload.message) message = payload.message
-        } catch { /* server may return a non-JSON error page */ }
-        throw new Error(message)
-      }
-      const blob = await response.blob()
+      const blob = await requireXlsxBlob(response, 'Ekspor progres mapping gagal dibuat.')
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url

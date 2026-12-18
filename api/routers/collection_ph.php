@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 $collectionPhActions = [
     'collection_ph_list',
+    'collection_ph_list_export',
     'collection_ph_region_options',
     'collection_ph_detail',
     'collection_ph_my_accounts',
@@ -25,6 +26,7 @@ $collectionPhActions = [
     'collection_ph_pic_delete',
     'collection_ph_promise_notifications',
     'collection_ph_mapping_progress',
+    'collection_ph_mapping_progress_export',
     'collection_ph_mapping_accounts',
 ];
 
@@ -41,10 +43,10 @@ if (!$phDataEnabled) {
 }
 
 $allowedMethods = match ($action) {
-    'collection_ph_list', 'collection_ph_region_options', 'collection_ph_detail', 'collection_ph_my_accounts', 'collection_ph_my_account_detail', 'collection_ph_my_visit_action_catalog', 'collection_ph_my_visit_history',
+    'collection_ph_list', 'collection_ph_list_export', 'collection_ph_region_options', 'collection_ph_detail', 'collection_ph_my_accounts', 'collection_ph_my_account_detail', 'collection_ph_my_visit_action_catalog', 'collection_ph_my_visit_history',
     'collection_ph_my_visit_detail', 'collection_ph_my_visit_photo', 'collection_visit_action_catalog', 'collection_ph_visit_list', 'collection_ph_visit_history',
     'collection_ph_visit_detail', 'collection_ph_visit_photo', 'collection_ph_pic_employees',
-    'collection_ph_mapping_progress', 'collection_ph_mapping_accounts', 'collection_ph_pic_export', 'collection_ph_promise_notifications' => ['GET'],
+    'collection_ph_mapping_progress', 'collection_ph_mapping_progress_export', 'collection_ph_mapping_accounts', 'collection_ph_pic_export', 'collection_ph_promise_notifications' => ['GET'],
     'collection_ph_visit_create', 'collection_ph_my_visit_create', 'collection_ph_pic_assign', 'collection_ph_pic_import', 'collection_ph_pic_delete' => ['POST'],
     default => [],
 };
@@ -83,7 +85,7 @@ if ($isAccountHandleAction && $actorEmployeeId === '') {
 }
 $requiredAccess = match ($action) {
     'collection_ph_visit_list' => 'can_access_ph_visits',
-    'collection_ph_mapping_progress', 'collection_ph_mapping_accounts', 'collection_ph_pic_delete' => 'can_access_ph_mapping_progress',
+    'collection_ph_mapping_progress', 'collection_ph_mapping_progress_export', 'collection_ph_mapping_accounts', 'collection_ph_pic_delete' => 'can_access_ph_mapping_progress',
     default => 'can_access_hapus_buku',
 };
 $requiredFeatureKey = null;
@@ -132,8 +134,8 @@ if ($isPhPicMappingAction && !visitinRbacCanManagePhMapping($actor)) {
 if ($action === 'collection_ph_pic_export' && empty($access['can_export_ph_mapping']) && !$isAdmin) {
     sendResponse(403, 'Akun ini belum memiliki hak ekspor mapping PH.', null);
 }
-if ($action === 'collection_ph_mapping_progress'
-    && ($_GET['export_xlsx'] ?? '') === '1'
+if (in_array($action, ['collection_ph_mapping_progress', 'collection_ph_mapping_progress_export'], true)
+    && ($action === 'collection_ph_mapping_progress_export' || ($_GET['export_xlsx'] ?? '') === '1')
     && empty($access['can_export_ph_mapping'])
     && !$isAdmin) {
     sendResponse(403, 'Akun ini belum memiliki hak ekspor progres mapping PH.', null);
@@ -152,6 +154,11 @@ $controller = new CollectionPhController();
 switch ($action) {
     case 'collection_ph_list':
         $controller->list($_GET, $scope);
+        break;
+    case 'collection_ph_list_export':
+        $exportQuery = $_GET;
+        $exportQuery['export_xlsx'] = '1';
+        $controller->list($exportQuery, $scope);
         break;
     case 'collection_ph_region_options':
         $controller->regionOptions($_GET, $scope);
@@ -197,6 +204,11 @@ switch ($action) {
         break;
     case 'collection_ph_mapping_progress':
         $controller->mappingProgress($_GET, $scope);
+        break;
+    case 'collection_ph_mapping_progress_export':
+        $exportQuery = $_GET;
+        $exportQuery['export_xlsx'] = '1';
+        $controller->mappingProgress($exportQuery, $scope);
         break;
     case 'collection_ph_mapping_accounts':
         $controller->mappingAccounts($_GET, $scope);
