@@ -39,12 +39,12 @@ class CollectionPhController
 
     public function mappingProgress(array $query, array $scope): void
     {
-        $officeFilters = $this->resolveOfficeFilters($query, $scope, 'p');
         $closingDate = $this->queryString($query, 'created', 10);
         if ($closingDate === '') $closingDate = '2026-11-30';
         if (!$this->isValidDate($closingDate)) {
             sendResponse(422, 'Tanggal Closing tidak valid.', null);
         }
+        $officeFilters = $this->resolveOfficeFilters($query, $scope, 'p', $closingDate);
         $actualDate = $this->queryString($query, 'actual_date', 10);
         if ($actualDate === '') {
             $actualDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
@@ -58,6 +58,8 @@ class CollectionPhController
         if (!in_array($perPage, [25, 50, 100], true)) {
             sendResponse(422, 'Jumlah baris harus 25, 50, atau 100.', null);
         }
+        $includeOfficeSummary = !array_key_exists('include_office_summary', $query)
+            || $this->queryString($query, 'include_office_summary', 1) === '1';
         $amountOfficeCodes = array_column($officeFilters['offices'], 'kode_kantor');
         if ($officeFilters['selected_office'] !== '') {
             $amountOfficeCodes = [$officeFilters['selected_office']];
@@ -84,8 +86,8 @@ class CollectionPhController
         $amountJoin = $amountCall['ready']
             ? ' LEFT JOIN collection_ph_amount_call_cache_items ac
                   ON ac.cache_key = :mapping_amount_cache_key
-                 AND ac.kode_kantor COLLATE utf8mb4_unicode_ci = p.kode_kantor COLLATE utf8mb4_unicode_ci
-                 AND ac.no_rekening COLLATE utf8mb4_unicode_ci = p.nomor_rekening COLLATE utf8mb4_unicode_ci'
+                 AND ac.kode_kantor = p.kode_kantor
+                 AND ac.no_rekening = p.nomor_rekening'
             : '';
         $visitJoin = ' LEFT JOIN (
                 SELECT ph_account_id, COUNT(*) AS visit_count
@@ -120,16 +122,14 @@ class CollectionPhController
             );
             $employeeOptionsSql->execute($officeFilters['bindings'] + [':mapping_options_closing' => $closingDate]);
             $employees = $employeeOptionsSql->fetchAll(PDO::FETCH_ASSOC);
-
-            $countSql = $this->db->prepare(
-                'SELECT COUNT(DISTINCT pic.employee_id)
-                 FROM collection_ph_unhandled p
-                 INNER JOIN collection_ph_debtor_pic pic
-                    ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening'
-                    . $where
-            );
-            $countSql->execute($bindings);
-            $totalRows = (int) $countSql->fetchColumn();
+            // This query already returns one row per employee, so reuse it for pagination totals.
+            $employeeIdLookup = array_fill_keys(array_map(
+                static fn(array $row): string => (string) $row['id'],
+                $employees
+            ), true);
+            $totalRows = $employeeId === ''
+                ? count($employees)
+                : (isset($employeeIdLookup[$employeeId]) ? 1 : 0);
             $totalPages = max(1, intdiv($totalRows + $perPage - 1, $perPage));
             $page = min($page, $totalPages);
 
@@ -139,8 +139,8 @@ class CollectionPhController
                         ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph'
                 : 'NULL AS total_amount_call, NULL AS total_saldo_ph';
             $summarySql = $this->db->prepare(
-                'SELECT COUNT(DISTINCT p.id) AS total_assigned_accounts,
-                        COUNT(DISTINCT CASE WHEN COALESCE(pv.visit_count, 0) > 0 THEN p.id END) AS visited_accounts,
+                'SELECT COUNT(*) AS total_assigned_accounts,
+                        SUM(CASE WHEN COALESCE(pv.visit_count, 0) > 0 THEN 1 ELSE 0 END) AS visited_accounts,
                         COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count,
                         ' . $amountSummary . $from . $where
             );
@@ -155,10 +155,10 @@ class CollectionPhController
             $rowsSql = $this->db->prepare(
                 'SELECT pic.employee_id, MAX(pic.employee_name) AS employee_name,
                         MAX(pic.employee_job_position) AS employee_job_position,
-                        COUNT(DISTINCT p.id) AS assigned_accounts,
+                        COUNT(*) AS assigned_accounts,
                         COUNT(DISTINCT p.kode_kantor) AS office_count,
                         GROUP_CONCAT(DISTINCT COALESCE(NULLIF(p.nama_kantor, \'\'), CONCAT(\'Kantor \', p.kode_kantor)) SEPARATOR \', \') AS office_names,
-                        COUNT(DISTINCT CASE WHEN COALESCE(pv.visit_count, 0) > 0 THEN p.id END) AS visited_accounts,
+                        SUM(CASE WHEN COALESCE(pv.visit_count, 0) > 0 THEN 1 ELSE 0 END) AS visited_accounts,
                         COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count,
                         ' . rtrim($amountColumns, ',') . $from . $where . '
                  GROUP BY pic.employee_id
@@ -184,71 +184,76 @@ class CollectionPhController
                 ];
             }, $rowsSql->fetchAll(PDO::FETCH_ASSOC));
 
-            $officeAmountColumns = $amountCall['ready']
-                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
-                   COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0
-                        ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph'
-                : 'NULL AS total_amount_call, NULL AS total_saldo_ph';
-            $officeConditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_closing_date'];
-            $officeBindings = $officeFilters['bindings'] + [':mapping_closing_date' => $closingDate];
-            if ($employeeId !== '') {
-                $officeConditions[] = 'pic.employee_id = :mapping_employee_filter';
-                $officeBindings[':mapping_employee_filter'] = $employeeId;
-            }
-            $officeFrom = ' FROM collection_ph_unhandled p
-                LEFT JOIN collection_ph_debtor_pic pic
-                    ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening'
-                . $amountJoin . $visitJoin;
-            $officeWhere = ' WHERE ' . implode(' AND ', $officeConditions);
-            $officeQueryBindings = $officeBindings + [
-                ':mapping_visit_start' => $visitStart,
-                ':mapping_visit_end' => $visitEnd,
-            ];
-            if ($amountCall['ready']) $officeQueryBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
-            $officeRowsSql = $this->db->prepare(
-                'SELECT p.kode_kantor,
-                        MAX(COALESCE(NULLIF(p.nama_kantor, \'\'), CONCAT(\'Kantor \', p.kode_kantor))) AS nama_kantor,
-                        COUNT(DISTINCT CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\' THEN pic.employee_id END) AS employee_count,
-                        COUNT(DISTINCT CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\' THEN p.id END) AS mapped_account_count,
-                        COUNT(DISTINCT p.id) AS nominative_count,
-                        ' . $officeAmountColumns . ',
-                        COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count' . $officeFrom . $officeWhere . '
-                 GROUP BY p.kode_kantor
-                 ORDER BY p.kode_kantor ASC'
-            );
-            $officeRowsSql->execute($officeQueryBindings);
-            $officeItems = array_map(static function (array $row): array {
-                return [
-                    'kode_kantor' => (string) ($row['kode_kantor'] ?? ''),
-                    'nama_kantor' => (string) ($row['nama_kantor'] ?? ''),
-                    'employee_count' => (int) ($row['employee_count'] ?? 0),
-                    'mapped_account_count' => (int) ($row['mapped_account_count'] ?? 0),
-                    'nominative_count' => (int) ($row['nominative_count'] ?? 0),
-                    'total_saldo_ph' => $row['total_saldo_ph'] === null ? null : (string) $row['total_saldo_ph'],
-                    'total_amount_call' => $row['total_amount_call'] === null ? null : (string) $row['total_amount_call'],
-                    'visit_count' => (int) ($row['visit_count'] ?? 0),
-                ];
-            }, $officeRowsSql->fetchAll(PDO::FETCH_ASSOC));
-
-            // Count offices with no mapped employee in the selected closing snapshot.
-            // Keep this independent of employee_id so it remains an overall branch metric.
-            $unmappedOfficeConditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_unmapped_closing'];
-            $unmappedOfficeSql = $this->db->prepare(
-                'SELECT COUNT(*) FROM (
-                    SELECT p.kode_kantor
-                    FROM collection_ph_unhandled p
+            $officeItems = [];
+            $unmappedOfficeCount = 0;
+            // The default employee recap does not need the extra all-office aggregations.
+            if ($includeOfficeSummary) {
+                $officeAmountColumns = $amountCall['ready']
+                    ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
+                       COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0
+                            ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph'
+                    : 'NULL AS total_amount_call, NULL AS total_saldo_ph';
+                $officeConditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_closing_date'];
+                $officeBindings = $officeFilters['bindings'] + [':mapping_closing_date' => $closingDate];
+                if ($employeeId !== '') {
+                    $officeConditions[] = 'pic.employee_id = :mapping_employee_filter';
+                    $officeBindings[':mapping_employee_filter'] = $employeeId;
+                }
+                $officeFrom = ' FROM collection_ph_unhandled p
                     LEFT JOIN collection_ph_debtor_pic pic
-                        ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening
-                    WHERE ' . implode(' AND ', $unmappedOfficeConditions) . '
-                    GROUP BY p.kode_kantor
-                    HAVING COUNT(DISTINCT CASE
-                        WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\' THEN pic.employee_id
-                        ELSE NULL
-                    END) = 0
-                ) unmapped_offices'
-            );
-            $unmappedOfficeSql->execute($officeFilters['bindings'] + [':mapping_unmapped_closing' => $closingDate]);
-            $unmappedOfficeCount = (int) $unmappedOfficeSql->fetchColumn();
+                        ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening'
+                    . $amountJoin . $visitJoin;
+                $officeWhere = ' WHERE ' . implode(' AND ', $officeConditions);
+                $officeQueryBindings = $officeBindings + [
+                    ':mapping_visit_start' => $visitStart,
+                    ':mapping_visit_end' => $visitEnd,
+                ];
+                if ($amountCall['ready']) $officeQueryBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
+                $officeRowsSql = $this->db->prepare(
+                    'SELECT p.kode_kantor,
+                            MAX(COALESCE(NULLIF(p.nama_kantor, \'\'), CONCAT(\'Kantor \', p.kode_kantor))) AS nama_kantor,
+                            COUNT(DISTINCT CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\' THEN pic.employee_id END) AS employee_count,
+                            COUNT(DISTINCT CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\' THEN p.id END) AS mapped_account_count,
+                            COUNT(DISTINCT p.id) AS nominative_count,
+                            ' . $officeAmountColumns . ',
+                            COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count' . $officeFrom . $officeWhere . '
+                     GROUP BY p.kode_kantor
+                     ORDER BY p.kode_kantor ASC'
+                );
+                $officeRowsSql->execute($officeQueryBindings);
+                $officeItems = array_map(static function (array $row): array {
+                    return [
+                        'kode_kantor' => (string) ($row['kode_kantor'] ?? ''),
+                        'nama_kantor' => (string) ($row['nama_kantor'] ?? ''),
+                        'employee_count' => (int) ($row['employee_count'] ?? 0),
+                        'mapped_account_count' => (int) ($row['mapped_account_count'] ?? 0),
+                        'nominative_count' => (int) ($row['nominative_count'] ?? 0),
+                        'total_saldo_ph' => $row['total_saldo_ph'] === null ? null : (string) $row['total_saldo_ph'],
+                        'total_amount_call' => $row['total_amount_call'] === null ? null : (string) $row['total_amount_call'],
+                        'visit_count' => (int) ($row['visit_count'] ?? 0),
+                    ];
+                }, $officeRowsSql->fetchAll(PDO::FETCH_ASSOC));
+
+                // Count offices with no mapped employee in the selected closing snapshot.
+                // Keep this independent of employee_id so it remains an overall branch metric.
+                $unmappedOfficeConditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_unmapped_closing'];
+                $unmappedOfficeSql = $this->db->prepare(
+                    'SELECT COUNT(*) FROM (
+                        SELECT p.kode_kantor
+                        FROM collection_ph_unhandled p
+                        LEFT JOIN collection_ph_debtor_pic pic
+                            ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening
+                        WHERE ' . implode(' AND ', $unmappedOfficeConditions) . '
+                        GROUP BY p.kode_kantor
+                        HAVING COUNT(DISTINCT CASE
+                            WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\' THEN pic.employee_id
+                            ELSE NULL
+                        END) = 0
+                    ) unmapped_offices'
+                );
+                $unmappedOfficeSql->execute($officeFilters['bindings'] + [':mapping_unmapped_closing' => $closingDate]);
+                $unmappedOfficeCount = (int) $unmappedOfficeSql->fetchColumn();
+            }
 
             sendResponse(200, 'Progres Mapping PH berhasil dimuat.', [
                 'items' => $items,
@@ -2919,7 +2924,7 @@ class CollectionPhController
         return array_values(array_map('strval', $statement->fetchAll(PDO::FETCH_COLUMN)));
     }
 
-    private function resolveOfficeFilters(array $query, array $scope, string $alias): array
+    private function resolveOfficeFilters(array $query, array $scope, string $alias, ?string $snapshotDate = null): array
     {
         $selectedOffice = $this->queryString($query, 'kode_kantor', 10);
         $requestedKorwil = $this->queryString($query, 'korwil', 40);
@@ -2931,7 +2936,7 @@ class CollectionPhController
         }
         $selectedKorwil = $selectedKorwil ?? '';
 
-        $offices = $this->accessibleOffices($scope);
+        $offices = $this->accessibleOffices($scope, $snapshotDate);
         $officeCodes = array_column($offices, 'kode_kantor');
         if ($selectedOffice !== '' && !in_array($selectedOffice, $officeCodes, true)) {
             sendResponse(403, 'Kantor yang dipilih berada di luar cakupan akses akun.', null);
@@ -2978,9 +2983,14 @@ class CollectionPhController
         ];
     }
 
-    private function accessibleOffices(array $scope): array
+    private function accessibleOffices(array $scope, ?string $snapshotDate = null): array
     {
         [$conditions, $bindings] = $this->scopeConditions($scope, 'p');
+        $conditions[] = 'p.is_current = 1';
+        if ($snapshotDate !== null) {
+            $conditions[] = 'p.created = :accessible_office_snapshot_date';
+            $bindings[':accessible_office_snapshot_date'] = $snapshotDate;
+        }
         try {
             $statement = $this->db->prepare(
                 'SELECT p.kode_kantor,
@@ -2988,8 +2998,8 @@ class CollectionPhController
                  FROM collection_ph_unhandled p
                  LEFT JOIN kode_kantor k
                    ON CONVERT(k.kode_kantor USING utf8mb4) COLLATE utf8mb4_unicode_ci
-                    = CONVERT(p.kode_kantor USING utf8mb4) COLLATE utf8mb4_unicode_ci' .
-                ($conditions ? ' WHERE ' . implode(' AND ', $conditions) . ' AND p.is_current = 1' : ' WHERE p.is_current = 1') .
+                    = CONVERT(p.kode_kantor USING utf8mb4) COLLATE utf8mb4_unicode_ci
+                 WHERE ' . implode(' AND ', $conditions) .
                 ' GROUP BY p.kode_kantor ORDER BY p.kode_kantor ASC'
             );
             $statement->execute($bindings);

@@ -99,9 +99,10 @@ export function CollectionPhMappingProgressPage() {
   const canDeleteMapping = appContext?.canManageRbac === true || appContext?.phMappingActions?.canDelete === true
 
   const progressQuery = useQuery({
-    queryKey: ['collection', 'ph-mapping-progress', basePath, created, actualDate, page, pageSize, office, korwil, employee],
+    queryKey: ['collection', 'ph-mapping-progress', basePath, created, actualDate, page, pageSize, office, korwil, employee, recapMode],
     queryFn: ({ signal }) => {
     const params = new URLSearchParams({ created, actual_date: actualDate, page: String(page), per_page: pageSize })
+    params.set('include_office_summary', recapMode === 'office' ? '1' : '0')
     if (office !== 'all') params.set('kode_kantor', office)
     if (korwil !== 'all') params.set('korwil', korwil)
     if (employee !== 'all') params.set('employee_id', employee)
@@ -110,7 +111,7 @@ export function CollectionPhMappingProgressPage() {
     placeholderData: keepPreviousData,
   })
   const data = progressQuery.data ?? null
-  const loading = progressQuery.isPending
+  const loading = progressQuery.isPending || progressQuery.isPlaceholderData
   const error = progressQuery.error instanceof Error ? progressQuery.error.message : ''
 
   const employeeOptions = data?.employees || []
