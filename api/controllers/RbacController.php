@@ -441,5 +441,49 @@ class RbacController
         ]);
         sendResponse(200, 'Override dihapus; akses pegawai kembali mengikuti jabatan dan divisi.');
     }
+
+    public function resetDeleteMappingPermission(): void
+    {
+        $this->requireAdmin();
+        $featureKey = 'visitin:page:ph_mapping_progress';
+        $menu = $this->pdo->prepare('SELECT id FROM rbac_menu WHERE feature_key = :feature_key LIMIT 1');
+        $menu->execute(['feature_key' => $featureKey]);
+        $menuId = $menu->fetchColumn();
+        if ($menuId === false) {
+            sendResponse(404, 'Fitur Progres Mapping PH tidak ditemukan.');
+        }
+
+        $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
+        $this->pdo->beginTransaction();
+        try {
+            $scoped = $this->pdo->prepare('UPDATE rbac_jabatan_permission
+                SET can_delete = 0, updated_by = :updated_by
+                WHERE menu_id = :menu_id AND can_delete <> 0');
+            $scoped->execute(['updated_by' => $actorId, 'menu_id' => (int)$menuId]);
+            $scopedRows = $scoped->rowCount();
+
+            $employees = $this->pdo->prepare('UPDATE rbac_user_permission
+                SET can_delete = 0, updated_by = :updated_by
+                WHERE menu_id = :menu_id AND can_delete <> 0');
+            $employees->execute(['updated_by' => $actorId, 'menu_id' => (int)$menuId]);
+            $employeeRows = $employees->rowCount();
+            $this->pdo->commit();
+        } catch (Throwable $error) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $error;
+        }
+
+        visitinAuditLogWrite($this->actor, 'rbac.delete_mapping_revoked_bulk', 'rbac_permissions', 'all_employees', 'Hak hapus mapping PH dicabut massal', [
+            'feature_key' => $featureKey,
+            'role_division_rows' => $scopedRows,
+            'employee_rows' => $employeeRows,
+        ]);
+        sendResponse(200, 'Hak hapus mapping PH dihapus massal untuk semua pegawai.', [
+            'role_division_rows' => $scopedRows,
+            'employee_rows' => $employeeRows,
+        ]);
+    }
 }
 

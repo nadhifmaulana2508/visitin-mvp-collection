@@ -48,7 +48,6 @@ function visitinRbacGrantAllMenuAccess(array $access): array
         $access[$menu['access_key']] = true;
     }
 
-    $access['can_delete_ph_mapping'] = true;
     $access['can_export_ph_mapping'] = true;
 
     return visitinRbacDerivedMenuAccess($access);

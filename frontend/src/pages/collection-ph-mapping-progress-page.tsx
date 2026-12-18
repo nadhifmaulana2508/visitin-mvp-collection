@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Building2, CalendarClock, Download, Eye, EyeOff, FileSpreadsheet, MapPin, Search, Trash2, UsersRound, Wallet, WalletCards } from 'lucide-react'
@@ -81,24 +81,47 @@ function useSnapshotParams(searchParams: URLSearchParams) {
 export function CollectionPhMappingProgressPage() {
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
   const queryClient = useQueryClient()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const snapshot = useSnapshotParams(searchParams)
   const [created, setCreated] = useState(snapshot.created)
   const [actualDate, setActualDate] = useState(snapshot.actualDate)
   const [office, setOffice] = useState(snapshot.office)
   const [korwil, setKorwil] = useState(snapshot.korwil)
   const [employee, setEmployee] = useState(searchParams.get('employee_id') || 'all')
-  const [mappingStatus, setMappingStatus] = useState<'all' | 'mapped' | 'unmapped'>('all')
-  const [pageSize, setPageSize] = useState('25')
-  const [page, setPage] = useState(1)
+  const mappingStatusParam = searchParams.get('mapping_status')
+  const initialMappingStatus = mappingStatusParam === 'mapped' || mappingStatusParam === 'unmapped' ? mappingStatusParam : 'all'
+  const initialPage = Math.max(1, Number(searchParams.get('page')) || 1)
+  const initialPageSize = ['25', '50', '100'].includes(searchParams.get('page_size') || '') ? searchParams.get('page_size')! : '25'
+  const [mappingStatus, setMappingStatus] = useState<'all' | 'mapped' | 'unmapped'>(initialMappingStatus)
+  const [pageSize, setPageSize] = useState(initialPageSize)
+  const [page, setPage] = useState(initialPage)
   const [deleteTarget, setDeleteTarget] = useState<PhMappingProgressItem | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [summaryVisible, setSummaryVisible] = useState(true)
-  const [recapMode, setRecapMode] = useState<'employee' | 'office'>('employee')
-  const [officePage, setOfficePage] = useState(1)
+  const [recapMode, setRecapMode] = useState<'employee' | 'office'>(searchParams.get('recap_mode') === 'office' ? 'office' : 'employee')
+  const [officePage, setOfficePage] = useState(initialPage)
   const canDeleteMapping = appContext?.canManageRbac === true || appContext?.phMappingActions?.canDelete === true
   const canExportMapping = appContext?.canManageRbac === true || appContext?.phMappingActions?.canExport === true
+
+  useEffect(() => {
+    const params = new URLSearchParams(searchParams)
+    const setOrDelete = (key: string, value: string, defaultValue: string) => {
+      if (value === defaultValue) params.delete(key)
+      else params.set(key, value)
+    }
+    setOrDelete('created', created, defaultClosingDate)
+    setOrDelete('actual_date', actualDate, todayJakarta())
+    setOrDelete('kode_kantor', office, 'all')
+    setOrDelete('korwil', korwil, 'all')
+    setOrDelete('employee_id', employee, 'all')
+    setOrDelete('mapping_status', mappingStatus, 'all')
+    setOrDelete('page_size', pageSize, '25')
+    setOrDelete('recap_mode', recapMode, 'employee')
+    setOrDelete('page', String(recapMode === 'office' ? officePage : page), '1')
+    const currentQuery = searchParams.toString()
+    if (params.toString() !== currentQuery) setSearchParams(params, { replace: true })
+  }, [created, actualDate, office, korwil, employee, mappingStatus, pageSize, page, recapMode, officePage, searchParams, setSearchParams])
 
   const progressQuery = useQuery({
     queryKey: ['collection', 'ph-mapping-progress', basePath, created, actualDate, page, pageSize, office, korwil, employee, recapMode],

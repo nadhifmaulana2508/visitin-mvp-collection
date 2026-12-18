@@ -2,14 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, 
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Icon } from '@iconify/react'
-import { ArrowUpRight, Building2, CalendarClock, CalendarDays, Check, CheckCircle2, CircleAlert, ClipboardCheck, FolderKanban, LoaderCircle, Phone, Search, UserRound, UserRoundCog, UsersRound, X } from 'lucide-react'
+import { ArrowUpRight, Building2, CalendarClock, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, ClipboardCheck, FolderKanban, LoaderCircle, Phone, Search, UserRound, UserRoundCog, UsersRound, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { VisitinTable, type DataTableDateRange } from '@/components/data-table'
 import { VisitinKpis } from '@/components/visitin-kpis'
 import { PageHeader } from '@/components/page-header'
 import { PillBadge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -38,6 +37,7 @@ const basePath = appContext?.basePath || ''
 const dateToday = new Date().toLocaleDateString('en-CA')
 
 type ReferralDateRange = NonNullable<DataTableDateRange>
+const EMPTY_CREDIT_REFERRALS: CreditReferral[] = []
 
 function localDateString(date: Date) {
   const year = date.getFullYear()
@@ -158,6 +158,79 @@ function StatusBadge({ item }: { item: CreditReferral }) {
     TIDAK_MENJADI_KREDIT: { tone: 'neutral' as const, icon: <Icon icon={lineMdIcons['briefcase-minus-filled']} /> },
   }[item.workflow_status]
   return <PillBadge tone={config.tone} icon={config.icon} className={`credit-status credit-status-${item.workflow_status.toLowerCase()}`}>{statusText(item)}</PillBadge>
+}
+
+function CreditAgendaCalendar({ items, loading, onOpen }: { items: CreditReferral[]; loading: boolean; onOpen: (item: CreditReferral) => void }) {
+  const [selectedDate, setSelectedDate] = useState(dateToday)
+  const selected = new Date(`${selectedDate}T00:00:00`)
+  const monthStart = new Date(selected.getFullYear(), selected.getMonth(), 1)
+  const gridStart = new Date(monthStart)
+  gridStart.setDate(monthStart.getDate() - ((monthStart.getDay() + 6) % 7))
+  const days = Array.from({ length: 42 }, (_, index) => {
+    const day = new Date(gridStart)
+    day.setDate(gridStart.getDate() + index)
+    return day
+  })
+  const itemsByDate = useMemo(() => {
+    const grouped = new Map<string, CreditReferral[]>()
+    for (const item of items) {
+      if (!item.agenda_date) continue
+      const dateItems = grouped.get(item.agenda_date) ?? []
+      dateItems.push(item)
+      grouped.set(item.agenda_date, dateItems)
+    }
+    return grouped
+  }, [items])
+  const selectedItems = itemsByDate.get(selectedDate) ?? []
+  const monthLabel = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(selected)
+  const selectedLabel = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(selected)
+  const moveMonth = (offset: number) => setSelectedDate(localDateString(new Date(selected.getFullYear(), selected.getMonth() + offset, 1)))
+
+  return <section className="credit-agenda-calendar" aria-label="Kalender agenda tindak lanjut AO">
+    <div className="credit-agenda-calendar-header">
+      <div className="credit-agenda-calendar-heading"><CalendarDays size={18} /><div><strong>Agenda tindak lanjut</strong><span>{items.length} jadwal aktif</span></div></div>
+      <div className="credit-agenda-calendar-navigation">
+        <Button type="button" variant="outline" size="sm" onClick={() => setSelectedDate(dateToday)}>Hari ini</Button>
+        <Button type="button" variant="outline" size="icon" aria-label="Bulan sebelumnya" onClick={() => moveMonth(-1)}><ChevronLeft size={16} /></Button>
+        <strong aria-live="polite">{monthLabel}</strong>
+        <Button type="button" variant="outline" size="icon" aria-label="Bulan berikutnya" onClick={() => moveMonth(1)}><ChevronRight size={16} /></Button>
+      </div>
+    </div>
+    <div className="credit-agenda-calendar-grid" role="grid" aria-label={monthLabel}>
+      {['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((weekday) => <span className="credit-agenda-weekday" role="columnheader" key={weekday}>{weekday}</span>)}
+      {days.map((day) => {
+        const key = localDateString(day)
+        const count = itemsByDate.get(key)?.length ?? 0
+        const inMonth = day.getMonth() === selected.getMonth()
+        return <button
+          type="button"
+          role="gridcell"
+          key={key}
+          aria-label={`${new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long' }).format(day)}${count ? `, ${count} jadwal` : ', tidak ada jadwal'}`}
+          aria-pressed={key === selectedDate}
+          className={`credit-agenda-day${inMonth ? '' : ' is-outside'}${key === dateToday ? ' is-today' : ''}${key === selectedDate ? ' is-selected' : ''}${count ? ' has-events' : ''}`}
+          onClick={() => setSelectedDate(key)}
+        >
+          <span>{day.getDate()}</span>
+          {count > 0 && <small>{count}</small>}
+        </button>
+      })}
+    </div>
+    <div className="credit-agenda-day-list">
+      <div className="credit-agenda-day-list-header"><div><strong>{selectedLabel}</strong><span>{selectedItems.length ? `${selectedItems.length} jadwal` : 'Tidak ada jadwal'}</span></div></div>
+      {loading ? <div className="credit-agenda-empty"><LoaderCircle size={16} className="credit-spinner" />Memuat agenda…</div>
+        : selectedItems.length ? <div className="credit-agenda-events">{selectedItems.map((item) => <article className="credit-agenda-event" key={item.id}>
+          <div className="credit-agenda-event-marker" aria-hidden="true" />
+          <div className="credit-agenda-event-content">
+            <div className="credit-agenda-event-title"><strong>{item.customer_name}</strong><StatusBadge item={item} /></div>
+            <span>{item.agenda_step || 'Follow-up'}</span>
+            <small><Building2 size={13} />{item.nama_kantor || item.kode_kantor}{item.agenda_method ? ` · ${item.agenda_method === 'TELEPON' ? 'Telepon' : item.agenda_method === 'WHATSAPP' ? 'WhatsApp' : item.agenda_method === 'KUNJUNGAN' ? 'Kunjungan' : 'Lainnya'}` : ''}</small>
+          </div>
+          <Button type="button" variant="outline" size="icon" aria-label={`Buka detail ${item.customer_name}`} onClick={() => onOpen(item)}><ArrowUpRight size={15} /></Button>
+        </article>)}</div>
+        : <div className="credit-agenda-empty"><CalendarDays size={17} /><span>Tidak ada jadwal pada tanggal ini. Pilih tanggal bertanda agenda untuk melihat tindak lanjut.</span></div>}
+    </div>
+  </section>
 }
 
 function workflowError(error: unknown) {
@@ -292,14 +365,17 @@ export function CreditWorkflowPage() {
       .filter((item) => !isAssignment || item.workflow_status === 'MENUNGGU_PENUGASAN')
       .filter((item) => matchesReferralSearch(item, search)),
   [isOverview, isAgenda, items, dateFilteredItems, isAssignment, search])
-  const comparisonRange = isReferralList && dateRange && dateRange.preset !== 'custom' ? previousReferralRange(dateRange) : null
+  const comparisonRange = !isOverview && !isAgenda && dateRange && dateRange.preset !== 'custom' ? previousReferralRange(dateRange) : null
   const previousSummaryItems = useMemo(() => {
     if (!comparisonRange) return []
     return items.filter((item) => {
       const activityDate = (item.updated_at || item.created_at || '').slice(0, 10)
-      return activityDate >= comparisonRange.from && activityDate <= comparisonRange.to && matchesReferralSearch(item, search)
+      return activityDate >= comparisonRange.from
+        && activityDate <= comparisonRange.to
+        && (!isAssignment || item.workflow_status === 'MENUNGGU_PENUGASAN')
+        && matchesReferralSearch(item, search)
     })
-  }, [items, comparisonRange, search])
+  }, [items, comparisonRange, search, isAssignment])
   const counts = useMemo(() => ({
     assigned: summaryItems.filter((item) => item.assigned_to).length,
     waiting: summaryItems.filter((item) => item.workflow_status === 'MENUNGGU_PENUGASAN').length,
@@ -313,10 +389,15 @@ export function CreditWorkflowPage() {
   const kpiTrends = comparisonRange ? {
     referrals: periodComparison(summaryItems.length, previousSummaryItems.length, comparisonRange.label),
     assigned: periodComparison(counts.assigned, previousCounts.assigned, comparisonRange.label),
-    action: periodComparison(counts.waiting, previousCounts.waiting, comparisonRange.label, true),
+    action: periodComparison(
+      isPipeline ? counts.completed : counts.waiting,
+      isPipeline ? previousCounts.completed : previousCounts.waiting,
+      comparisonRange.label,
+      !isPipeline,
+    ),
   } : null
 
-  async function openDetail(item: CreditReferral) {
+  const openDetail = useCallback(async (item: CreditReferral) => {
     try {
       const detail = await loadCreditReferral(basePath, item.id)
       setSelected(detail)
@@ -326,7 +407,7 @@ export function CreditWorkflowPage() {
     } catch (error) {
       toast.error('Detail prospek gagal dimuat', { description: workflowError(error) })
     }
-  }
+  }, [])
 
   async function reloadDetail() {
     if (!selected) return
@@ -351,7 +432,7 @@ export function CreditWorkflowPage() {
     }
   }
 
-  async function openAssignment(item: CreditReferral) {
+  const openAssignment = useCallback(async (item: CreditReferral) => {
     setAssignmentId(item.id)
     setAssignmentAo(item.assigned_to || '')
     setAoList([])
@@ -365,7 +446,7 @@ export function CreditWorkflowPage() {
     } finally {
       setAoLoading(false)
     }
-  }
+  }, [])
 
   async function submitAssignment(item: CreditReferral) {
     if (!assignmentAo) return
@@ -435,9 +516,10 @@ export function CreditWorkflowPage() {
     ? bootstrap?.permissions.can_pipeline_follow_up
     : bootstrap?.permissions.can_initial_follow_up
   const canAddFollowUp = Boolean(selectedActive && selected?.assigned_to && canWorkSelected && followUpPermission)
-  const visibleItems = isAssignment
+  const visibleItems = useMemo(() => isAssignment
     ? items.filter((item) => item.workflow_status === 'MENUNGGU_PENUGASAN')
-    : items
+    : items,
+  [isAssignment, items])
   const title = isOverview ? 'Ringkasan Kredit' : isAssignment ? 'Penugasan AO' : isAgenda ? 'Agenda AO' : isPipeline ? 'Pipeline Kredit' : 'Prospek'
   const description = isOverview
     ? 'Pantau referal, penugasan AO, dan pipeline kredit sesuai cakupan Anda.'
@@ -448,7 +530,7 @@ export function CreditWorkflowPage() {
         : isPipeline
           ? 'Prospek yang lolos RAC dan sedang ditindaklanjuti AO sampai hasil akhir.'
           : 'Input referal dan pantau tindak lanjut prospek sebelum masuk pipeline.'
-  const columns: ColumnDef<CreditReferral, any>[] = isAgenda ? [
+  const columns = useMemo<ColumnDef<CreditReferral, any>[]>(() => isAgenda ? [
     { accessorFn: (item) => item.agenda_date || '', id: 'schedule', header: 'Jadwal', cell: ({ row }) => <strong>{formatDate(row.original.agenda_date)}</strong> },
     { accessorFn: (item) => item.agenda_step || 'Follow-up', id: 'follow_up', header: 'Tindak lanjut', cell: ({ row }) => row.original.agenda_step || 'Follow-up' },
     { accessorKey: 'customer_name', id: 'customer', header: 'Prospek', cell: ({ row }) => <button type="button" className="credit-table-prospect" onClick={() => void openDetail(row.original)}><FolderKanban size={17} aria-hidden="true" /><span><strong>{row.original.customer_name}</strong><small>{row.original.business_summary || 'Usaha atau pekerjaan belum dicatat'}</small></span></button> },
@@ -463,7 +545,13 @@ export function CreditWorkflowPage() {
     { accessorFn: (item) => statusText(item), id: 'status', header: 'Status', filterFn: 'equalsString', meta: { filterVariant: 'select' }, cell: ({ row }) => <StatusBadge item={row.original} /> },
     { accessorFn: (item) => item.updated_at || item.created_at || '', id: 'activity', header: 'Aktivitas', cell: ({ row }) => <span className="credit-table-date"><CalendarDays size={14} />{formatDate(row.original.updated_at || row.original.created_at)}</span> },
     { id: 'actions', header: 'Aksi', accessorFn: () => '', enableSorting: false, enableColumnFilter: false, cell: ({ row }) => <div className="credit-table-actions"><Button className="credit-table-open-button" size="icon" variant="outline" aria-label={`Buka detail ${row.original.customer_name}`} onClick={() => void openDetail(row.original)}><ArrowUpRight size={15} /></Button>{isAssignment && canAssign && row.original.workflow_status === 'MENUNGGU_PENUGASAN' && <Button size="sm" variant="outline" onClick={() => void openAssignment(row.original)}>Pilih AO</Button>}</div> },
-  ]
+  ], [isAgenda, openDetail, isAssignment, canAssign, openAssignment])
+  const dateFilter = useMemo(() => !isAgenda ? {
+    getDate: (item: CreditReferral) => item.updated_at || item.created_at,
+    defaultPreset: 'month' as const,
+    value: dateRange,
+    onChange: setDateRange,
+  } : undefined, [isAgenda, dateRange])
   const headerIcons: Record<string, ComponentType<{ size?: number; className?: string }>> = isAgenda ? {
     schedule: CalendarDays,
     follow_up: ClipboardCheck,
@@ -485,10 +573,10 @@ export function CreditWorkflowPage() {
     {loadError && <div className="credit-list-state credit-list-error" role="alert"><CircleAlert size={18} /><span>{loadError}</span><Button variant="outline" size="sm" onClick={() => void refresh()}>Coba lagi</Button></div>}
     <VisitinTable
       columns={columns}
-      data={loading || loadError ? [] : isReferralList ? searchedReferralItems : visibleItems}
+      data={loading || loadError ? EMPTY_CREDIT_REFERRALS : isReferralList ? searchedReferralItems : visibleItems}
       ariaLabel={isAgenda ? 'Jadwal tindak lanjut' : isPipeline ? 'Prospek dalam pipeline' : isAssignment ? 'Antrean penugasan AO' : 'Daftar prospek kredit'}
       toolbar={!isAgenda ? prospectSearch : undefined}
-      dateFilter={!isAgenda ? { getDate: (item) => item.updated_at || item.created_at, defaultPreset: 'month', value: dateRange, onChange: (range) => setDateRange(range) } : undefined}
+      dateFilter={dateFilter}
       renderMobileRow={isReferralList ? (row) => {
         const item = row.original
         return <article className="credit-mobile-prospect-card">
@@ -527,19 +615,12 @@ export function CreditWorkflowPage() {
       }}
     />
   </>
-  const cleanCreditList = isReferralList || isPipeline || isAssignment
-  const referralList = cleanCreditList ? (
+  const referralList = isAgenda ? (
+    <CreditAgendaCalendar items={items} loading={loading} onOpen={(item) => void openDetail(item)} />
+  ) : (
     <section className="credit-prospect-list">
       <div className="credit-table-content">{tableContent}</div>
     </section>
-  ) : (
-    <Card className="credit-referral-list-card">
-      <CardHeader className="credit-list-header">
-        <div><CardTitle>{isAgenda ? 'Jadwal tindak lanjut' : isPipeline ? 'Prospek dalam pipeline' : 'Antrean penugasan'}</CardTitle><CardDescription>{isAgenda ? 'Jadwal berasal dari tanggal follow-up berikutnya yang Anda catat pada detail prospek.' : isPipeline ? 'Klik prospek untuk mencatat follow-up atau hasil akhir.' : 'Referal masuk mengikuti cabang prospek. Pilih AO Kredit aktif dari cabang tersebut.'}</CardDescription></div>
-        {prospectSearch}
-      </CardHeader>
-      <CardContent className="credit-table-content">{tableContent}</CardContent>
-    </Card>
   )
 
   return <div className="page-stack credit-workflow-page">

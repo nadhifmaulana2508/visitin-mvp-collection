@@ -114,3 +114,11 @@ export function resetRbacUsers(basePath: string, employeeIds: string[]) {
     body: JSON.stringify({ employee_ids: employeeIds }),
   })
 }
+
+export function bulkResetDeleteMappingPermission(basePath: string) {
+  return request<{ role_division_rows: number; employee_rows: number }>(basePath, 'rbac_reset_delete_mapping', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  })
+}

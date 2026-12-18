@@ -127,7 +127,7 @@ if ($action === 'collection_ph_mapping_progress'
     && !$isAdmin) {
     sendResponse(403, 'Akun ini belum memiliki hak ekspor progres mapping PH.', null);
 }
-if ($action === 'collection_ph_pic_delete' && empty($access['can_delete_ph_mapping']) && !$isAdmin) {
+if ($action === 'collection_ph_pic_delete' && empty($access['can_delete_ph_mapping'])) {
     sendResponse(403, 'Akun ini belum memiliki hak hapus mapping PH.', null);
 }
 

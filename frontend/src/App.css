@@ -1274,6 +1274,39 @@
 .credit-flow-note span { font-size: 13px; line-height: 1.5; }
 .credit-access-note { padding: 12px 14px; border: 1px solid var(--border); border-radius: 7px; color: var(--muted-foreground); font-size: 13px; }
 .credit-referral-list-card { overflow: hidden; border-color: var(--border); border-radius: 8px; box-shadow: none; }
+.credit-agenda-calendar { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+.credit-agenda-calendar-header { display: flex; min-height: 62px; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--border); padding: 10px 14px; }
+.credit-agenda-calendar-heading { display: flex; min-width: 0; align-items: center; gap: 10px; color: var(--primary); }
+.credit-agenda-calendar-heading > div, .credit-agenda-day-list-header > div { display: grid; min-width: 0; gap: 3px; }
+.credit-agenda-calendar-heading strong { color: var(--foreground); font-size: 14px; font-weight: 550; }
+.credit-agenda-calendar-heading span, .credit-agenda-day-list-header span { color: var(--muted-foreground); font-size: 11px; }
+.credit-agenda-calendar-navigation { display: flex; align-items: center; gap: 6px; }
+.credit-agenda-calendar-navigation > strong { min-width: 132px; color: var(--foreground); font-size: 13px; font-weight: 550; text-align: center; }
+.credit-agenda-calendar-navigation [data-slot="button"] { min-height: 34px; }
+.credit-agenda-calendar-navigation [data-slot="button"][data-size="icon"] { width: 34px; min-width: 34px; padding: 0; }
+.credit-agenda-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.credit-agenda-weekday { display: grid; min-height: 34px; place-items: center; border-bottom: 1px solid var(--border); color: var(--muted-foreground); background: color-mix(in oklab, var(--foreground) 3%, var(--background)); font-size: 11px; }
+.credit-agenda-day { position: relative; display: flex; min-width: 0; min-height: 66px; align-items: flex-start; justify-content: space-between; border: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 8px 9px; color: var(--foreground); background: var(--card); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.credit-agenda-day:nth-child(7n) { border-right: 0; }
+.credit-agenda-day:hover { background: color-mix(in oklab, var(--primary) 4%, var(--card)); }
+.credit-agenda-day.is-outside { color: var(--muted-foreground); background: color-mix(in oklab, var(--foreground) 2%, var(--background)); }
+.credit-agenda-day.is-today > span { display: grid; width: 23px; height: 23px; place-items: center; margin: -4px 0 0 -5px; border-radius: 50%; color: var(--primary-foreground); background: var(--primary); }
+.credit-agenda-day.is-selected { box-shadow: inset 0 0 0 2px var(--primary); }
+.credit-agenda-day.is-selected.is-today > span { color: var(--primary-foreground); }
+.credit-agenda-day > small { display: grid; min-width: 18px; height: 18px; place-items: center; border-radius: 999px; padding: 0 4px; color: var(--primary); background: color-mix(in oklab, var(--primary) 11%, var(--card)); font-size: 10px; line-height: 1; }
+.credit-agenda-day-list { padding: 14px; }
+.credit-agenda-day-list-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.credit-agenda-day-list-header strong { color: var(--foreground); font-size: 14px; font-weight: 550; }
+.credit-agenda-events { display: grid; }
+.credit-agenda-event { display: flex; min-width: 0; align-items: center; gap: 11px; border-top: 1px solid var(--border); padding: 12px 2px; }
+.credit-agenda-event-marker { width: 3px; align-self: stretch; flex: 0 0 3px; border-radius: 4px; background: var(--primary); }
+.credit-agenda-event-content { display: grid; min-width: 0; flex: 1; gap: 4px; }
+.credit-agenda-event-title { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 7px; }
+.credit-agenda-event-title > strong { color: var(--foreground); font-size: 13px; font-weight: 550; }
+.credit-agenda-event-content > span { color: var(--foreground); font-size: 12px; }
+.credit-agenda-event-content > small { display: flex; align-items: center; gap: 5px; color: var(--muted-foreground); font-size: 11px; }
+.credit-agenda-event > [data-slot="button"] { width: 34px; height: 34px; flex: 0 0 34px; }
+.credit-agenda-empty { display: flex; min-height: 90px; align-items: center; justify-content: center; gap: 9px; border-top: 1px solid var(--border); padding: 18px; color: var(--muted-foreground); font-size: 12px; text-align: center; }
 .credit-prospect-list { min-width: 0; }
 .data-table-standard-toolbar { display: flex; min-width: 0; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding: 8px 10px; }
 .data-table-standard-toolbar-content { display: flex; min-width: 0; flex: 1 1 auto; align-items: center; gap: 8px; }
@@ -1471,6 +1504,21 @@
 .credit-followup-entry p { color: var(--foreground); font-size: 11px; line-height: 1.5; white-space: pre-wrap; }
 
 @media (max-width: 767px) {
+  .credit-agenda-calendar-header { align-items: stretch; flex-direction: column; gap: 10px; padding: 12px; }
+  .credit-agenda-calendar-navigation { display: grid; grid-template-columns: auto 36px minmax(0, 1fr) 36px; gap: 5px; }
+  .credit-agenda-calendar-navigation > strong { min-width: 0; }
+  .credit-agenda-calendar-navigation [data-slot="button"] { min-height: 36px; }
+  .credit-agenda-calendar-grid { padding: 0 4px; }
+  .credit-agenda-weekday { min-height: 30px; border-right: 0; font-size: 10px; }
+  .credit-agenda-day { min-height: 44px; align-items: center; justify-content: center; border: 0; padding: 2px; font-size: 12px; }
+  .credit-agenda-day.is-today > span { width: 23px; height: 23px; margin: 0; }
+  .credit-agenda-day > small { position: absolute; right: 3px; bottom: 2px; min-width: 5px; width: 5px; height: 5px; overflow: hidden; padding: 0; color: transparent; background: var(--primary); }
+  .credit-agenda-day-list { padding: 12px; }
+  .credit-agenda-event { gap: 9px; padding: 11px 0; }
+  .credit-agenda-event-title { gap: 5px; }
+  .credit-agenda-event-title > strong { font-size: 12px; }
+  .credit-agenda-event-content > span { font-size: 11px; }
+  .credit-agenda-event-content > small { font-size: 10px; }
   .credit-workflow-intro { align-items: flex-start; flex-direction: column; gap: 12px; }
   .credit-workflow-intro > [data-slot="button"] { width: 100%; }
   .credit-overview-links { grid-template-columns: minmax(0, 1fr); }

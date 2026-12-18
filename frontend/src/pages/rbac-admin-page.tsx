@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { AlertCircle, Building2, Check, LoaderCircle, RotateCcw, Save, Search, ShieldCheck, UsersRound } from 'lucide-react'
+import { AlertCircle, Building2, Check, LoaderCircle, RotateCcw, Save, Search, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -15,6 +16,7 @@ import { appContext } from '@/lib/app-context'
 import {
   loadRbacBootstrap,
   loadRbacMatrix,
+  bulkResetDeleteMappingPermission,
   resetRbacUsers,
   saveRbacMatrix,
   type RbacBootstrap,
@@ -24,7 +26,7 @@ import {
 
 type ScopeMode = 'user' | 'role' | 'division'
 type MatrixStatus = 'idle' | 'loading' | 'ready' | 'error'
-type RequestAction = 'save' | 'reset' | null
+type RequestAction = 'save' | 'reset' | 'bulk-delete' | null
 
 const scopeNotes: Record<ScopeMode, string> = {
   user: 'Akses pegawai menampilkan aturan efektif. Simpan untuk membuat override; reset mengembalikan akses ke jabatan dan divisi. Jika beberapa pegawai dipilih, akses pegawai pertama menjadi acuan untuk semua.',
@@ -98,6 +100,7 @@ export function RbacAdminPage() {
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState<RequestAction>(null)
   const [matrixRevision, setMatrixRevision] = useState(0)
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
 
   const jobs = bootstrap?.jobs || []
   const divisions = bootstrap?.divisions || []
@@ -306,6 +309,24 @@ export function RbacAdminPage() {
     }
   }
 
+  async function bulkDeleteMappingPermission() {
+    setBusy('bulk-delete')
+    setStatusText('Menghapus permission untuk semua pegawai...')
+    try {
+      const result = await bulkResetDeleteMappingPermission(basePath)
+      setBulkDeleteOpen(false)
+      setMatrixRevision((current) => current + 1)
+      toast.success('Permission hapus mapping dihapus massal', {
+        description: `${result.role_division_rows + result.employee_rows} mapping dicabut. Hak dapat diberikan lagi melalui tab Per Pegawai.`,
+      })
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      toast.error('Permission gagal dihapus massal', { description: errorMessage(error) })
+    } finally {
+      setBusy(null)
+    }
+  }
+
   function retry() {
     if (bootstrapStatus === 'error') {
       setBootstrapStatus('loading')
@@ -398,7 +419,12 @@ export function RbacAdminPage() {
             <div className="overflow-hidden rounded-lg border border-border/70 bg-card">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-2 text-xs text-muted-foreground">
                 <span>{matrixStatus === 'ready' ? `${enabledCount}/${menus.length} menu aktif` : matrixStatus === 'loading' ? 'Memuat akses...' : 'Akses menu'}</span>
-                <Badge variant="outline">{matrixStatus === 'ready' ? sourceLabel(source) : matrixStatus === 'error' ? 'Gagal dimuat' : ' '}</Badge>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[11px] text-destructive hover:bg-destructive/5 hover:text-destructive" disabled={isBusy || dirty || matrixStatus !== 'ready'} onClick={() => setBulkDeleteOpen(true)} title={dirty ? 'Simpan atau batalkan perubahan sebelum hapus massal.' : 'Cabut hak hapus mapping untuk semua pegawai.'}>
+                    {busy === 'bulk-delete' ? <LoaderCircle size={13} className="animate-spin" /> : <Trash2 size={13} />} Hapus massal
+                  </Button>
+                  <Badge variant="outline">{matrixStatus === 'ready' ? sourceLabel(source) : matrixStatus === 'error' ? 'Gagal dimuat' : ' '}</Badge>
+                </div>
               </div>
               <div className="max-h-[min(58vh,540px)] overflow-auto" aria-busy={matrixStatus === 'loading'}>
                 <Table className="min-w-[900px] border-collapse">
@@ -441,6 +467,21 @@ export function RbacAdminPage() {
                 </Table>
               </div>
             </div>
+
+            <Dialog open={bulkDeleteOpen} onOpenChange={(open) => !isBusy && setBulkDeleteOpen(open)}>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Hapus permission secara massal?</DialogTitle>
+                  <DialogDescription>Hak <strong>Hapus mapping</strong> Progres Mapping PH akan dicabut dari semua pegawai, jabatan, dan divisi. Setelahnya, hak ini bisa diberikan kembali satu per satu melalui tab Per Pegawai.</DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <DialogClose asChild><Button type="button" variant="outline" disabled={isBusy}>Batal</Button></DialogClose>
+                  <Button type="button" variant="destructive" disabled={isBusy} onClick={() => void bulkDeleteMappingPermission()}>
+                    {busy === 'bulk-delete' ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />} Hapus massal
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
 
             <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
               <span className="text-xs text-muted-foreground">{menus.length} fitur · {matrixStatus === 'ready' ? sourceLabel(source) : statusText}</span>
