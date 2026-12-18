@@ -60,6 +60,23 @@ class CollectionPhController
         }
         $includeOfficeSummary = !array_key_exists('include_office_summary', $query)
             || $this->queryString($query, 'include_office_summary', 1) === '1';
+        $exportInput = $this->queryString($query, 'export_xlsx', 1);
+        if (!in_array($exportInput, ['', '0', '1'], true)) {
+            sendResponse(422, 'Parameter ekspor Excel tidak valid.', null);
+        }
+        $exportXlsx = $exportInput === '1';
+        $exportView = $this->queryString($query, 'export_view', 10);
+        if ($exportView === '') $exportView = 'employee';
+        if (!in_array($exportView, ['employee', 'office'], true)) {
+            sendResponse(422, 'Tampilan rekap ekspor tidak valid.', null);
+        }
+        $mappingStatus = $this->queryString($query, 'mapping_status', 10);
+        if ($mappingStatus === '') $mappingStatus = 'all';
+        if (!in_array($mappingStatus, ['all', 'mapped', 'unmapped'], true)) {
+            sendResponse(422, 'Status mapping cabang tidak valid.', null);
+        }
+        $exportAllEmployees = $exportXlsx && $exportView === 'employee';
+        if ($exportXlsx && $exportView === 'office') $includeOfficeSummary = true;
         $amountOfficeCodes = array_column($officeFilters['offices'], 'kode_kantor');
         if ($officeFilters['selected_office'] !== '') {
             $amountOfficeCodes = [$officeFilters['selected_office']];
@@ -163,11 +180,13 @@ class CollectionPhController
                         ' . rtrim($amountColumns, ',') . $from . $where . '
                  GROUP BY pic.employee_id
                  ORDER BY total_amount_call DESC, employee_name ASC
-                 LIMIT :mapping_limit OFFSET :mapping_offset'
+                 ' . ($exportAllEmployees ? '' : 'LIMIT :mapping_limit OFFSET :mapping_offset')
             );
             foreach ($queryBindings as $name => $value) $rowsSql->bindValue($name, $value, PDO::PARAM_STR);
-            $rowsSql->bindValue(':mapping_limit', $perPage, PDO::PARAM_INT);
-            $rowsSql->bindValue(':mapping_offset', ($page - 1) * $perPage, PDO::PARAM_INT);
+            if (!$exportAllEmployees) {
+                $rowsSql->bindValue(':mapping_limit', $perPage, PDO::PARAM_INT);
+                $rowsSql->bindValue(':mapping_offset', ($page - 1) * $perPage, PDO::PARAM_INT);
+            }
             $rowsSql->execute();
             $items = array_map(static function (array $row): array {
                 return [
@@ -253,6 +272,80 @@ class CollectionPhController
                 );
                 $unmappedOfficeSql->execute($officeFilters['bindings'] + [':mapping_unmapped_closing' => $closingDate]);
                 $unmappedOfficeCount = (int) $unmappedOfficeSql->fetchColumn();
+            }
+
+            if ($exportXlsx) {
+                $worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                    . '<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+                    . '<sheetData>';
+                $rowNumber = 1;
+                if ($exportView === 'office') {
+                    $officeItems = array_values(array_filter($officeItems, static function (array $item) use ($mappingStatus): bool {
+                        return $mappingStatus === 'all'
+                            || ($mappingStatus === 'mapped' ? $item['mapped_account_count'] > 0 : $item['mapped_account_count'] === 0);
+                    }));
+                    $headings = ['Kode kantor', 'Nama kantor', 'Pegawai', 'Rekening dipetakan', 'Total rekening PH', 'Status mapping', 'Sisa saldo PH', 'Amount Collect', 'Kunjungan'];
+                    $worksheet .= $this->visitRecapXlsxRow($rowNumber, $headings, true);
+                    foreach ($officeItems as $item) {
+                        $rowNumber++;
+                        $worksheet .= $this->visitRecapXlsxRow($rowNumber, [
+                            $item['kode_kantor'], $item['nama_kantor'],
+                            ['value' => $item['employee_count'], 'numeric' => true],
+                            ['value' => $item['mapped_account_count'], 'numeric' => true],
+                            ['value' => $item['nominative_count'], 'numeric' => true],
+                            $item['mapped_account_count'] > 0 ? 'Sudah mapping' : 'Belum mapping',
+                            ['value' => $item['total_saldo_ph'], 'numeric' => true],
+                            ['value' => $item['total_amount_call'], 'numeric' => true],
+                            ['value' => $item['visit_count'], 'numeric' => true],
+                        ]);
+                    }
+                    $lastColumn = $this->xlsxColumnName(count($headings));
+                    $sheetName = 'Rekap kantor';
+                    $filename = 'progres-mapping-ph-kantor-' . $closingDate . '.xlsx';
+                } else {
+                    $headings = ['ID pegawai', 'Nama pegawai', 'Jabatan', 'Kantor', 'Jumlah kantor', 'Rekening dipetakan', 'Debitur dikunjungi', 'Kunjungan', 'Amount Collect', 'Sisa saldo PH'];
+                    $worksheet .= $this->visitRecapXlsxRow($rowNumber, $headings, true);
+                    foreach ($items as $item) {
+                        $rowNumber++;
+                        $worksheet .= $this->visitRecapXlsxRow($rowNumber, [
+                            $item['employee_id'], $item['employee_name'], $item['employee_job_position'],
+                            $item['office_names'], ['value' => $item['office_count'], 'numeric' => true],
+                            ['value' => $item['assigned_accounts'], 'numeric' => true],
+                            ['value' => $item['visited_accounts'], 'numeric' => true],
+                            ['value' => $item['visit_count'], 'numeric' => true],
+                            ['value' => $item['total_amount_call'], 'numeric' => true],
+                            ['value' => $item['total_saldo_ph'], 'numeric' => true],
+                        ]);
+                    }
+                    $lastColumn = $this->xlsxColumnName(count($headings));
+                    $sheetName = 'Rekap pegawai';
+                    $filename = 'progres-mapping-ph-pegawai-' . $closingDate . '.xlsx';
+                }
+                $worksheet .= '</sheetData><autoFilter ref="A1:' . $lastColumn . $rowNumber . '"/></worksheet>';
+                $xlsx = $this->buildMappingXlsx([
+                    '[Content_Types].xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                        . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                        . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+                        . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                        . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                        . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+                    '_rels/.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                        . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+                    'xl/workbook.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                        . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' . htmlspecialchars($sheetName, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '" sheetId="1" r:id="rId1"/></sheets></workbook>',
+                    'xl/_rels/workbook.xml.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                        . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+                    'xl/styles.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                        . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+                    'xl/worksheets/sheet1.xml' => $worksheet,
+                ]);
+                header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                header('Content-Disposition: attachment; filename="' . $filename . '"');
+                header('Cache-Control: private, no-store, no-cache, must-revalidate');
+                header('X-Content-Type-Options: nosniff');
+                echo $xlsx;
+                exit;
             }
 
             sendResponse(200, 'Progres Mapping PH berhasil dimuat.', [
@@ -600,13 +693,13 @@ class CollectionPhController
 
     private function visitRecapXlsxRow(int $rowNumber, array $values, bool $header = false): string
     {
-        $columns = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P'];
         $xml = '<row r="' . $rowNumber . '">';
-        foreach ($columns as $index => $column) {
-            $cell = $values[$index] ?? '';
+        foreach ($values as $index => $cell) {
+            $column = $this->xlsxColumnName($index + 1);
             $numeric = is_array($cell) && ($cell['numeric'] ?? false) === true;
             $value = is_array($cell) ? ($cell['value'] ?? '') : $cell;
             $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', (string) ($value ?? '')) ?? '';
+            if ($text === '') continue;
             if ($numeric && $text !== '' && preg_match('/^-?\d+(?:\.\d+)?$/D', $text)) {
                 $xml .= '<c r="' . $column . $rowNumber . '" s="2"><v>' . $text . '</v></c>';
                 continue;
@@ -617,6 +710,39 @@ class CollectionPhController
                 . $escaped . '</t></is></c>';
         }
         return $xml . '</row>';
+    }
+
+    private function xlsxColumnName(int $column): string
+    {
+        $name = '';
+        while ($column > 0) {
+            $column--;
+            $name = chr(65 + ($column % 26)) . $name;
+            $column = intdiv($column, 26);
+        }
+        return $name;
+    }
+
+    private function buildReportXlsx(string $sheetName, string $worksheet): string
+    {
+        $escapedSheetName = htmlspecialchars($sheetName, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        return $this->buildMappingXlsx([
+            '[Content_Types].xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+                . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+            '_rels/.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+            'xl/workbook.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' . $escapedSheetName . '" sheetId="1" r:id="rId1"/></sheets></workbook>',
+            'xl/_rels/workbook.xml.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+            'xl/styles.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+            'xl/worksheets/sheet1.xml' => $worksheet,
+        ]);
     }
 
     private function buildMappingXlsx(array $files): string
@@ -1480,6 +1606,12 @@ class CollectionPhController
             sendResponse(422, 'Parameter include_summary tidak valid.', null);
         }
         $includeSummary = $includeSummaryInput !== '0';
+        $exportInput = $this->queryString($query, 'export_xlsx', 1);
+        if (!in_array($exportInput, ['', '0', '1'], true)) {
+            sendResponse(422, 'Parameter ekspor Excel tidak valid.', null);
+        }
+        $exportXlsx = $exportInput === '1';
+        if ($exportXlsx) $includeSummary = false;
         $search = $query['q'] ?? '';
         if (!is_string($search)) {
             sendResponse(422, 'Parameter pencarian tidak valid.', null);
@@ -1801,7 +1933,7 @@ class CollectionPhController
             }
 
             $totalRows = $includeSummary ? (int) ($summary['total_accounts'] ?? 0) : 0;
-            if (!$includeSummary || $search !== '') {
+            if (!$exportXlsx && (!$includeSummary || $search !== '')) {
                 $count = $this->db->prepare('SELECT COUNT(*)' . $joinedFrom . $where);
                 $count->execute($countBindings);
                 $totalRows = (int) $count->fetchColumn();
@@ -1823,7 +1955,7 @@ class CollectionPhController
             $rows = $this->db->prepare(
                 'SELECT p.id, p.nomor_rekening, p.nomor_rekening_lama, p.nama_nasabah,
                         p.kode_kantor, p.nama_kantor, p.alamat, p.desa, p.kecamatan,
-                        p.kabupaten_kota, p.created,
+                        p.kabupaten_kota, p.created, p.tanggal_hapus_buku,
                         :ph_actual_date AS actual_date,
                         p.plafond, p.saldo_hapus_buku,
                         pic.employee_id AS pic_employee_id,
@@ -1863,7 +1995,7 @@ class CollectionPhController
                             ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_at
                  ' . $joinedFrom . $where . '
                  ' . ($promiseTargetsOnly === '1' ? 'ORDER BY last_promise_at ASC, p.source_row ASC' : 'ORDER BY p.source_row ASC') . '
-                 LIMIT :limit OFFSET :offset'
+                 ' . ($exportXlsx ? '' : 'LIMIT :limit OFFSET :offset')
             );
             $rowBindings = $bindings + [
                 ':ph_visit_select_start' => $visitStart,
@@ -1885,9 +2017,64 @@ class CollectionPhController
             foreach ($rowBindings as $name => $value) {
                 $rows->bindValue($name, $value, PDO::PARAM_STR);
             }
-            $rows->bindValue(':limit', $perPage, PDO::PARAM_INT);
-            $rows->bindValue(':offset', $offset, PDO::PARAM_INT);
+            if (!$exportXlsx) {
+                $rows->bindValue(':limit', $perPage, PDO::PARAM_INT);
+                $rows->bindValue(':offset', $offset, PDO::PARAM_INT);
+            }
             $rows->execute();
+
+            if ($exportXlsx) {
+                $headings = [
+                    'Nama debitur', 'No. rekening', 'Rekening lama', 'Tanggal hapus buku', 'Alamat', 'Desa', 'Kecamatan', 'Kabupaten / kota',
+                    'Kode kantor', 'Nama kantor', 'Closing', 'Plafond', 'Saldo hapus buku', 'Saldo PH', 'Amount Collect',
+                    'Nominal pembayaran terakhir', 'Tanggal pembayaran terakhir', 'Status bayar', 'Status kunjungan terakhir',
+                    'Kode tindakan terakhir', 'Waktu kunjungan terakhir', 'Kunjungan dalam rentang', 'Janji bayar terakhir',
+                    'Tanggal janji bayar', 'Nominal janji bayar', 'ID PIC', 'Nama PIC', 'Jabatan PIC', 'Rekening tabungan', 'Actual',
+                ];
+                $rowNumber = 1;
+                $worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                    . '<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+                    . '<cols><col min="1" max="1" width="30" customWidth="1"/><col min="2" max="3" width="22" customWidth="1"/><col min="4" max="4" width="18" customWidth="1"/><col min="5" max="5" width="52" customWidth="1"/><col min="6" max="30" width="22" customWidth="1"/></cols><sheetData>'
+                    . $this->visitRecapXlsxRow($rowNumber, $headings, true);
+                while ($row = $rows->fetch(PDO::FETCH_ASSOC)) {
+                    $rowNumber++;
+                    $amountCallValue = $row['amount_call'] === null ? null : (string) $row['amount_call'];
+                    $paymentStatusLabel = $amountCallValue === null
+                        ? 'Tidak tersedia'
+                        : ((float) $amountCallValue > 0 ? 'Sudah bayar' : 'Belum bayar');
+                    $visitStatusLabel = match ((string) ($row['last_visit_status'] ?? '')) {
+                        'contacted' => 'Dihubungi',
+                        'non_contacted' => 'Tidak dihubungi',
+                        default => 'Belum ada kunjungan',
+                    };
+                    $worksheet .= $this->visitRecapXlsxRow($rowNumber, [
+                        $row['nama_nasabah'], $row['nomor_rekening'], $row['nomor_rekening_lama'], $row['tanggal_hapus_buku'], $row['alamat'],
+                        $row['desa'], $row['kecamatan'], $row['kabupaten_kota'], $row['kode_kantor'], $row['nama_kantor'],
+                        $row['created'],
+                        ['value' => $row['plafond'], 'numeric' => true],
+                        ['value' => $row['saldo_hapus_buku'], 'numeric' => true],
+                        ['value' => $row['saldo_ph'], 'numeric' => true],
+                        ['value' => $amountCallValue, 'numeric' => true],
+                        ['value' => $row['last_payment_amount'], 'numeric' => true],
+                        $row['last_payment_date'], $paymentStatusLabel, $visitStatusLabel, $row['last_visit_code'],
+                        $row['last_visit_at'], ['value' => $row['visit_frequency'], 'numeric' => true],
+                        $row['last_promise_code'], $row['last_promise_at'],
+                        ['value' => $row['last_promise_amount'], 'numeric' => true],
+                        $row['pic_employee_id'], $row['pic_employee_name'], $row['pic_employee_job_position'],
+                        str_replace('|', ', ', (string) ($row['rekening_tabungan_csv'] ?? '')), $row['actual_date'],
+                    ]);
+                }
+                $lastColumn = $this->xlsxColumnName(count($headings));
+                $worksheet .= '</sheetData><autoFilter ref="A1:' . $lastColumn . $rowNumber . '"/></worksheet>';
+                $xlsx = $this->buildReportXlsx('Daftar Hapus Buku', $worksheet);
+                header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                header('Content-Disposition: attachment; filename="daftar-hapus-buku-' . $created . '-' . $actualDate . '.xlsx"');
+                header('Cache-Control: private, no-store, no-cache, must-revalidate');
+                header('X-Content-Type-Options: nosniff');
+                echo $xlsx;
+                exit;
+            }
 
             sendResponse(200, 'Daftar PH berhasil dimuat.', [
                 'items' => array_map([$this, 'mapPhDebtor'], $rows->fetchAll(PDO::FETCH_ASSOC)),

@@ -277,6 +277,7 @@ export function CollectionPhListPage() {
   const [mappingImportSkipped, setMappingImportSkipped] = useState<PhPicImportSkippedEmployee[]>([])
   const [mappingImportSaving, setMappingImportSaving] = useState(false)
   const [mappingExporting, setMappingExporting] = useState(false)
+  const [listExporting, setListExporting] = useState(false)
   const [mappingImportProgress, setMappingImportProgress] = useState(0)
   const [filterOpen, setFilterOpen] = useState(false)
 
@@ -578,6 +579,50 @@ export function CollectionPhListPage() {
     }
   }
 
+  async function downloadPhListExcel() {
+    if (listExporting) return
+    setListExporting(true)
+    try {
+      const params = new URLSearchParams(summaryParams)
+      params.set('action', 'collection_ph_list')
+      params.set('export_xlsx', '1')
+      params.set('lightweight', '1')
+      params.delete('page')
+      params.delete('per_page')
+      params.delete('include_summary')
+      params.delete('fast')
+      if (search.trim()) params.set('q', search.trim())
+      else params.delete('q')
+      const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json' },
+      })
+      if (!response.ok) {
+        let message = 'Ekspor daftar PH gagal dibuat.'
+        try {
+          const payload = await response.json() as { message?: string }
+          if (payload.message) message = payload.message
+        } catch { /* server may return a non-JSON error page */ }
+        throw new Error(message)
+      }
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `daftar-hapus-buku-${createdFilter}-${actualDate}.xlsx`
+      document.body.append(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      toast.success('File Excel daftar PH berhasil diunduh.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Ekspor daftar PH gagal dibuat.')
+    } finally {
+      setListExporting(false)
+    }
+  }
+
   async function readMappingCsv(file?: File) {
     setMappingImportRows([])
     setMappingImportFile(file?.name || '')
@@ -687,6 +732,9 @@ export function CollectionPhListPage() {
             <div className="collection-toolbar-actions">
               <CollectionSearchPopover value={search} onChange={updateSearch} label="Cari data PH" placeholder="Nama, rekening, alamat, wilayah, atau kantor" />
               <CollectionReportToggle view="list" />
+              <Button type="button" variant="outline" className="ph-mapping-trigger" onClick={() => void downloadPhListExcel()} disabled={listExporting || state !== 'ready'}>
+                <Download size={15} /><span>{listExporting ? 'Menyiapkan Excel…' : 'Ekspor Excel'}</span>
+              </Button>
               {canManagePhMapping && (!mappingMode ? (
                 <Button
                   type="button"

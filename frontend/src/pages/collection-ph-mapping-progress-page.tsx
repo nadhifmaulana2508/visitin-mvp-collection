@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Building2, CalendarClock, Eye, EyeOff, MapPin, Search, Trash2, UsersRound, Wallet, WalletCards } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Building2, CalendarClock, Download, Eye, EyeOff, FileSpreadsheet, MapPin, Search, Trash2, UsersRound, Wallet, WalletCards } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -93,10 +93,12 @@ export function CollectionPhMappingProgressPage() {
   const [page, setPage] = useState(1)
   const [deleteTarget, setDeleteTarget] = useState<PhMappingProgressItem | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [summaryVisible, setSummaryVisible] = useState(true)
   const [recapMode, setRecapMode] = useState<'employee' | 'office'>('employee')
   const [officePage, setOfficePage] = useState(1)
   const canDeleteMapping = appContext?.canManageRbac === true || appContext?.phMappingActions?.canDelete === true
+  const canExportMapping = appContext?.canManageRbac === true || appContext?.phMappingActions?.canExport === true
 
   const progressQuery = useQuery({
     queryKey: ['collection', 'ph-mapping-progress', basePath, created, actualDate, page, pageSize, office, korwil, employee, recapMode],
@@ -132,6 +134,52 @@ export function CollectionPhMappingProgressPage() {
     setOfficePage(1)
   }
   const resetPage = () => { setPage(1); setOfficePage(1) }
+
+  async function exportProgressExcel() {
+    if (exporting) return
+    setExporting(true)
+    try {
+      const params = new URLSearchParams({
+        action: 'collection_ph_mapping_progress',
+        created,
+        actual_date: actualDate,
+        export_xlsx: '1',
+        export_view: recapMode,
+        mapping_status: mappingStatus,
+        include_office_summary: recapMode === 'office' ? '1' : '0',
+      })
+      if (office !== 'all') params.set('kode_kantor', office)
+      if (korwil !== 'all') params.set('korwil', korwil)
+      if (employee !== 'all') params.set('employee_id', employee)
+      const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json' },
+      })
+      if (!response.ok) {
+        let message = 'Ekspor progres mapping gagal dibuat.'
+        try {
+          const payload = await response.json() as { message?: string }
+          if (payload.message) message = payload.message
+        } catch { /* server may return a non-JSON error page */ }
+        throw new Error(message)
+      }
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `progres-mapping-ph-${recapMode}-${created}.xlsx`
+      document.body.append(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      toast.success('File Excel progres mapping berhasil diunduh.')
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'Ekspor progres mapping gagal dibuat.')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   async function confirmDeleteMapping() {
     if (!deleteTarget || deleting) return
@@ -173,6 +221,9 @@ export function CollectionPhMappingProgressPage() {
         <div className="ph-visit-recap-toolbar">
           <div className="ph-mapping-filter-summary"><Badge variant="outline">{office !== 'all' ? data?.offices.find((item) => item.kode_kantor === office)?.nama_kantor || `Kantor ${office}` : korwil !== 'all' ? data?.korwils.find((item) => item.key === korwil)?.label || data?.scope.label : data?.scope.label || 'Cakupan akses akun'}</Badge><span>Closing {formatPhDate(created)} · Actual {formatPhDate(actualDate)}</span>{recapMode === 'office' && !loading && !error && data && <Badge variant="outline">Belum mapping: {countFormatter.format(data.unmapped_office_count)} cabang</Badge>}</div>
           <div className="ph-mapping-toolbar-actions">
+            {canExportMapping && <Button type="button" size="sm" variant="outline" onClick={() => void exportProgressExcel()} disabled={exporting || loading || Boolean(error)}>
+              {exporting ? <FileSpreadsheet size={14} /> : <Download size={14} />}{exporting ? 'Menyiapkan Excel…' : 'Ekspor Excel'}
+            </Button>}
             <Button type="button" size="sm" variant="outline" className="ph-mapping-summary-toggle" aria-expanded={summaryVisible} onClick={() => setSummaryVisible((visible) => !visible)}>
               {summaryVisible ? <EyeOff size={14} /> : <Eye size={14} />}{summaryVisible ? 'Sembunyikan ringkasan' : 'Tampilkan ringkasan'}
             </Button>

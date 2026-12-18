@@ -121,6 +121,12 @@ if ($isPhPicMappingAction && !visitinRbacCanManagePhMapping($actor)) {
 if ($action === 'collection_ph_pic_export' && empty($access['can_export_ph_mapping']) && !$isAdmin) {
     sendResponse(403, 'Akun ini belum memiliki hak ekspor mapping PH.', null);
 }
+if ($action === 'collection_ph_mapping_progress'
+    && ($_GET['export_xlsx'] ?? '') === '1'
+    && empty($access['can_export_ph_mapping'])
+    && !$isAdmin) {
+    sendResponse(403, 'Akun ini belum memiliki hak ekspor progres mapping PH.', null);
+}
 if ($action === 'collection_ph_pic_delete' && empty($access['can_delete_ph_mapping']) && !$isAdmin) {
     sendResponse(403, 'Akun ini belum memiliki hak hapus mapping PH.', null);
 }
