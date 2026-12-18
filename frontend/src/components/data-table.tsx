@@ -1,7 +1,7 @@
 import { flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable, type ColumnDef, type Row, type RowData, type SortingState } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, ListFilter, SlidersHorizontal } from 'lucide-react'
-import { Fragment, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -167,10 +167,10 @@ export function DataTable<TData>({
     setClientPage((current) => ({ ...current, pageIndex: 0 }))
     dateFilter?.onChange?.(range)
   }
-  const dateFilteredData = dateFilter && activeDateRange ? data.filter((item) => {
+  const dateFilteredData = useMemo(() => dateFilter && activeDateRange ? data.filter((item) => {
     const date = dateFilter.getDate(item)?.slice(0, 10) ?? ''
     return date >= activeDateRange.from && date <= activeDateRange.to
-  }) : data
+  }) : data, [data, dateFilter, activeDateRange])
   const table = useReactTable({
     data: dateFilteredData,
     columns,
@@ -192,6 +192,18 @@ export function DataTable<TData>({
       }
       : clientPagination ? (updater) => setClientPage((current) => typeof updater === 'function' ? updater(current) : updater) : undefined,
   })
+
+  const selectFilterOptions = useMemo(() => new Map(
+    table.getAllLeafColumns()
+      .filter((column) => column.columnDef.meta?.filterVariant === 'select')
+      .map((column) => [
+        column.id,
+        [...new Set(table.getCoreRowModel().rows
+          .map((row) => row.getValue(column.id))
+          .filter((value) => value != null && value !== '')
+          .map(String))].sort((a, b) => a.localeCompare(b, 'id-ID')),
+      ]),
+  ), [table, dateFilteredData])
 
   const filteredCount = table.getFilteredRowModel().rows.length
   const rows = table.getRowModel().rows
@@ -259,7 +271,7 @@ export function DataTable<TData>({
                     <PopoverContent align="start" className="data-table-filter-popover ring-0">
                       <div className="data-table-filter-title">Filter {String(header.column.columnDef.header ?? header.column.id)}</div>
                       {header.column.columnDef.meta?.filterVariant === 'select' ? <ColumnValueOptions
-                        options={[...new Set(table.getCoreRowModel().rows.map((row) => row.getValue(header.column.id)).filter((value) => value != null && value !== '').map(String))].sort((a, b) => a.localeCompare(b, 'id-ID'))}
+                        options={selectFilterOptions.get(header.column.id) ?? []}
                         selectedValue={header.column.getFilterValue() as string | undefined}
                         onSelect={(value) => {
                           header.column.setFilterValue(value)
@@ -360,7 +372,7 @@ export function DataTable<TData>({
             {mobileFilterColumns.map((column) => {
               const label = headerLabel(column.id)
               if (column.columnDef.meta?.filterVariant === 'select') {
-                const options = [...new Set(table.getCoreRowModel().rows.map((row) => row.getValue(column.id)).filter((value) => value != null && value !== '').map(String))].sort((a, b) => a.localeCompare(b, 'id-ID'))
+                const options = selectFilterOptions.get(column.id) ?? []
                 return <label className="data-table-mobile-field" key={column.id}>
                   <span>{label}</span>
                   <select className="data-table-mobile-select" aria-label={`Filter ${label}`} value={(column.getFilterValue() as string | undefined) ?? ''} onChange={(event) => column.setFilterValue(event.target.value || undefined)}>

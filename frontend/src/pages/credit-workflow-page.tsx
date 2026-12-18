@@ -27,6 +27,7 @@ import {
   loadCreditReferral,
   loadCreditReferrals,
   loadCreditWorkflow,
+  loadCreditWorkflowOffices,
   saveCreditReferralRac,
   type CreditReferral,
   type CreditWorkflowAo,
@@ -173,10 +174,13 @@ export function CreditWorkflowPage() {
   const isReferralList = !isOverview && !isAssignment && !isAgenda && !isPipeline
   const [bootstrap, setBootstrap] = useState<CreditWorkflowBootstrap | null>(null)
   const bootstrapCache = useRef<CreditWorkflowBootstrap | null>(null)
+  const officesLoaded = useRef(false)
+  const refreshGeneration = useRef(0)
   const [items, setItems] = useState<CreditReferral[]>([])
   const [pipelineItems, setPipelineItems] = useState<CreditReferral[]>([])
   const [selected, setSelected] = useState<CreditReferral | null>(null)
   const [search, setSearch] = useState('')
+  const [settledSearch, setSettledSearch] = useState(search)
   const [dateRange, setDateRange] = useState<ReferralDateRange | null>(() => referralDateRange('month'))
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -191,45 +195,78 @@ export function CreditWorkflowPage() {
   const [assignmentAo, setAssignmentAo] = useState('')
   const [aoList, setAoList] = useState<CreditWorkflowAo[]>([])
   const [aoLoading, setAoLoading] = useState(false)
-  const searchKey = isReferralList ? '' : search.trim()
+  const shouldEnrichNames = !['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
+  const searchKey = isReferralList ? '' : settledSearch.trim()
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setSettledSearch(search), 250)
+    return () => window.clearTimeout(timeout)
+  }, [search])
 
   const refresh = useCallback(async () => {
+    const generation = ++refreshGeneration.current
     setLoading(true)
     setLoadError('')
     try {
-      if (!bootstrapCache.current) {
-        const initial = await loadCreditWorkflow(basePath)
-        bootstrapCache.current = initial
-        setBootstrap(initial)
-      }
       if (isOverview) {
+        if (!bootstrapCache.current) {
+          const initial = await loadCreditWorkflow(basePath)
+          if (generation !== refreshGeneration.current) return
+          bootstrapCache.current = initial
+          setBootstrap(initial)
+        }
         const [referrals, pipeline] = await Promise.all([
           bootstrapCache.current?.permissions.can_view_referrals
-            ? loadCreditReferrals(basePath, 'referrals', '')
+            ? loadCreditReferrals(basePath, 'referrals', '', false)
             : Promise.resolve({ items: [] as CreditReferral[] }),
           bootstrapCache.current?.permissions.can_view_pipeline
-            ? loadCreditReferrals(basePath, 'pipeline', '')
+            ? loadCreditReferrals(basePath, 'pipeline', '', false)
             : Promise.resolve({ items: [] as CreditReferral[] }),
         ])
+        if (generation !== refreshGeneration.current) return
         setItems(referrals.items)
         setPipelineItems(pipeline.items)
-      } else if (isAgenda) {
-        const agenda = await loadCreditAgenda(basePath)
-        setItems(agenda.items)
-        setPipelineItems([])
       } else {
-        const results = await loadCreditReferrals(basePath, isPipeline ? 'pipeline' : 'referrals', searchKey)
+        const bootstrapRequest = bootstrapCache.current ? Promise.resolve(bootstrapCache.current) : loadCreditWorkflow(basePath)
+        const listRequest = isAgenda
+          ? loadCreditAgenda(basePath)
+          : loadCreditReferrals(basePath, isPipeline ? 'pipeline' : 'referrals', searchKey, false)
+        const [initial, results] = await Promise.all([bootstrapRequest, listRequest])
+        if (generation !== refreshGeneration.current) return
+        bootstrapCache.current = initial
+        setBootstrap(initial)
         setItems(results.items)
         setPipelineItems([])
+        if (!isAgenda && shouldEnrichNames && results.items.length > 0) {
+          void loadCreditReferrals(basePath, isPipeline ? 'pipeline' : 'referrals', searchKey, true)
+            .then((namedResults) => {
+              if (generation === refreshGeneration.current) setItems(namedResults.items)
+            })
+            .catch((error: unknown) => console.warn('Nama pegawai kredit belum berhasil diperbarui.', error))
+        }
       }
     } catch (error) {
-      setLoadError(workflowError(error))
+      if (generation === refreshGeneration.current) setLoadError(workflowError(error))
     } finally {
-      setLoading(false)
+      if (generation === refreshGeneration.current) setLoading(false)
     }
-  }, [isOverview, isPipeline, isAgenda, searchKey])
+  }, [basePath, isOverview, isPipeline, isAgenda, searchKey, shouldEnrichNames])
 
-  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    void refresh()
+    return () => { refreshGeneration.current += 1 }
+  }, [refresh])
+
+  useEffect(() => {
+    if (!createOpen || !bootstrap || officesLoaded.current) return
+    officesLoaded.current = true
+    void loadCreditWorkflowOffices(basePath).then((offices) => {
+      setBootstrap((current) => current ? { ...current, offices } : current)
+    }).catch((error: unknown) => {
+      officesLoaded.current = false
+      toast.error(workflowError(error))
+    })
+  }, [createOpen, bootstrap])
 
   useEffect(() => {
     if (searchParams.get('new') !== '1' || !bootstrap?.permissions.can_input) return
@@ -249,7 +286,12 @@ export function CreditWorkflowPage() {
   const searchedReferralItems = useMemo(() => {
     return items.filter((item) => matchesReferralSearch(item, search))
   }, [items, search])
-  const summaryItems = isReferralList ? dateFilteredItems.filter((item) => matchesReferralSearch(item, search)) : items
+  const summaryItems = useMemo(() => isOverview || isAgenda
+    ? items
+    : dateFilteredItems
+      .filter((item) => !isAssignment || item.workflow_status === 'MENUNGGU_PENUGASAN')
+      .filter((item) => matchesReferralSearch(item, search)),
+  [isOverview, isAgenda, items, dateFilteredItems, isAssignment, search])
   const comparisonRange = isReferralList && dateRange && dateRange.preset !== 'custom' ? previousReferralRange(dateRange) : null
   const previousSummaryItems = useMemo(() => {
     if (!comparisonRange) return []
@@ -445,8 +487,8 @@ export function CreditWorkflowPage() {
       columns={columns}
       data={loading || loadError ? [] : isReferralList ? searchedReferralItems : visibleItems}
       ariaLabel={isAgenda ? 'Jadwal tindak lanjut' : isPipeline ? 'Prospek dalam pipeline' : isAssignment ? 'Antrean penugasan AO' : 'Daftar prospek kredit'}
-      toolbar={isReferralList ? prospectSearch : undefined}
-      dateFilter={isReferralList ? { getDate: (item) => item.updated_at || item.created_at, defaultPreset: 'month', value: dateRange, onChange: (range) => setDateRange(range) } : undefined}
+      toolbar={!isAgenda ? prospectSearch : undefined}
+      dateFilter={!isAgenda ? { getDate: (item) => item.updated_at || item.created_at, defaultPreset: 'month', value: dateRange, onChange: (range) => setDateRange(range) } : undefined}
       renderMobileRow={isReferralList ? (row) => {
         const item = row.original
         return <article className="credit-mobile-prospect-card">
@@ -485,7 +527,8 @@ export function CreditWorkflowPage() {
       }}
     />
   </>
-  const referralList = isReferralList ? (
+  const cleanCreditList = isReferralList || isPipeline || isAssignment
+  const referralList = cleanCreditList ? (
     <section className="credit-prospect-list">
       <div className="credit-table-content">{tableContent}</div>
     </section>
@@ -500,7 +543,7 @@ export function CreditWorkflowPage() {
   )
 
   return <div className="page-stack credit-workflow-page">
-    {!isReferralList && <PageHeader
+    {!isReferralList && !isPipeline && !isAssignment && <PageHeader
       className="credit-workflow-header"
       title={title}
       description={description}
@@ -510,8 +553,8 @@ export function CreditWorkflowPage() {
       ariaLabel="Ringkasan prospek"
       items={[
         { label: isOverview ? 'Prospek sebelum pipeline' : isPipeline ? 'Dalam pipeline' : isAssignment ? 'Menunggu penugasan' : isAgenda ? 'Jadwal AO' : 'Referal ditemukan', value: loading ? '—' : summaryItems.length, icon: <UsersRound size={17} />, trend: kpiTrends?.referrals },
-        { label: isAgenda ? 'Terlambat' : isOverview ? 'Pipeline aktif' : 'Sudah ada AO', value: loading ? '—' : isAgenda ? items.filter((item) => Boolean(item.agenda_date && item.agenda_date < dateToday)).length : isOverview ? pipelineItems.filter((item) => !item.final_outcome).length : counts.assigned, icon: <UserRound size={17} />, trend: kpiTrends?.assigned },
-        { label: isAgenda ? 'Jadwal hari ini' : isOverview ? 'Menunggu penugasan' : isPipeline ? 'Hasil akhir' : 'Perlu tindakan', value: loading ? '—' : isAgenda ? items.filter((item) => item.agenda_date === dateToday).length : isOverview || isAssignment ? counts.waiting : isPipeline ? counts.completed : counts.waiting, icon: <CalendarClock size={17} />, trend: kpiTrends?.action },
+        { label: isAgenda ? 'Terlambat' : isOverview ? 'Pipeline aktif' : 'Sudah ada AO', value: loading ? '—' : isAgenda ? items.filter((item) => Boolean(item.agenda_date && item.agenda_date < dateToday)).length : isOverview ? pipelineItems.filter((item) => !item.final_outcome).length : summaryItems.filter((item) => Boolean(item.assigned_to)).length, icon: <UserRound size={17} />, trend: kpiTrends?.assigned },
+        { label: isAgenda ? 'Jadwal hari ini' : isOverview ? 'Menunggu penugasan' : isPipeline ? 'Hasil akhir' : 'Perlu tindakan', value: loading ? '—' : isAgenda ? items.filter((item) => item.agenda_date === dateToday).length : isOverview ? counts.waiting : isPipeline ? summaryItems.filter((item) => Boolean(item.final_outcome)).length : summaryItems.filter((item) => item.workflow_status === 'MENUNGGU_PENUGASAN').length, icon: <CalendarClock size={17} />, trend: kpiTrends?.action },
       ]}
     />
 

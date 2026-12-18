@@ -110,14 +110,15 @@ async function request<T>(basePath: string, action: string, options?: { query?: 
 }
 
 export async function loadCreditWorkflow(basePath: string): Promise<CreditWorkflowBootstrap> {
-  const [workflow, branchMaster] = await Promise.all([
-    request<Omit<CreditWorkflowBootstrap, 'offices'>>(basePath, 'bootstrap'),
-    request<{ all: CreditWorkflowOffice[] }>(basePath, 'master_kode_kantor'),
-  ])
-  return { ...workflow, offices: branchMaster.all.filter((office) => office.kode_kantor !== '000') }
+  const workflow = await request<Omit<CreditWorkflowBootstrap, 'offices'>>(basePath, 'bootstrap')
+  return { ...workflow, offices: [] }
 }
-export const loadCreditReferrals = (basePath: string, view: 'referrals' | 'pipeline', search = '') =>
-  request<{ items: CreditReferral[] }>(basePath, 'list', { query: { view, search } })
+export async function loadCreditWorkflowOffices(basePath: string) {
+  const branchMaster = await request<{ all: CreditWorkflowOffice[] }>(basePath, 'master_kode_kantor')
+  return branchMaster.all.filter((office) => office.kode_kantor !== '000')
+}
+export const loadCreditReferrals = (basePath: string, view: 'referrals' | 'pipeline', search = '', includeNames = true) =>
+  request<{ items: CreditReferral[] }>(basePath, 'list', { query: { view, search, include_names: includeNames ? '1' : '0' } })
 export const loadCreditAgenda = (basePath: string) =>
   request<{ items: CreditReferral[] }>(basePath, 'agenda')
 export const loadCreditReferral = (basePath: string, id: number) =>

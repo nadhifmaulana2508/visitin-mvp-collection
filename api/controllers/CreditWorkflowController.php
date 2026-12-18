@@ -220,6 +220,11 @@ class CreditWorkflowController
     public function list(array $params): void
     {
         $user = $this->actor();
+        $includeNamesInput = $params['include_names'] ?? '1';
+        if (!is_string($includeNamesInput) || !in_array($includeNamesInput, ['0', '1'], true)) {
+            sendResponse(422, 'Parameter include_names tidak valid.', null);
+        }
+        $includeNames = $includeNamesInput === '1';
         $view = ($params['view'] ?? 'referrals') === 'pipeline' ? 'pipeline' : 'referrals';
         $viewPermission = $view === 'pipeline' ? 'can_view_credit_pipeline' : 'can_view_credit_referrals';
         if (!$this->hasAccess($user, $viewPermission)) {
@@ -267,7 +272,16 @@ class CreditWorkflowController
         $stmt = $this->db->prepare($sql);
         $stmt->execute($bind);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        $this->namesFor($rows);
+        if ($includeNames) {
+            $this->namesFor($rows);
+        } else {
+            foreach ($rows as &$row) {
+                $row['referrer_name'] = (string) ($row['referrer_id'] ?? '');
+                $row['assigned_name'] = $row['assigned_to'] ?? null;
+                $row['assigned_by_name'] = $row['assigned_by'] ?? null;
+            }
+            unset($row);
+        }
         foreach ($rows as &$row) {
             $row['workflow_status'] = $this->statusLabel($row);
         }
