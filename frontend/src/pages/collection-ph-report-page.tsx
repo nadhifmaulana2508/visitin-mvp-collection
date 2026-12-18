@@ -117,14 +117,20 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
         }).join('; ')
       : 'Tidak ada penerimaan tercatat pada tanggal ini.'
     : ''
-  const visitEvidence = (visit: PhVisit) => `${visit.debtorName} (${visit.actionCode})`
   const uniqueVisits = (rows: PhVisit[]) => [...new Map(rows.map((visit) => [visit.id, visit])).values()]
+  const visitCodeSummary = (rows: PhVisit[]) => {
+    const byCode = new Map<string, number>()
+    for (const visit of uniqueVisits(rows)) {
+      const code = visit.actionCode.trim() || 'Tanpa kode'
+      byCode.set(code, (byCode.get(code) || 0) + 1)
+    }
+    return [...byCode.entries()].sort(([a], [b]) => a.localeCompare(b, 'id')).map(([code, total]) => `${code} ${count(total)}`).join(', ')
+  }
   const detailsNarrative = (rows: PhVisit[], activity: string, emptyText: string) => {
     const distinctRows = uniqueVisits(rows)
     if (!distinctRows.length) return emptyText
-    const picNames = [...new Set(distinctRows.map((visit) => visit.author))]
-    const debtorNames = [...new Set(distinctRows.map((visit) => visit.debtorName))]
-    return `${picNames.join(', ')} mencatat ${count(distinctRows.length)} ${activity} kepada ${count(debtorNames.length)} debitur. Rincian:\u2028${distinctRows.map((visit) => `• ${visitEvidence(visit)}`).join('\u2028')}`
+    const debtorCount = new Set(distinctRows.map((visit) => visit.account)).size
+    return `Tercatat ${count(distinctRows.length)} ${activity} kepada ${count(debtorCount)} debitur. Kode hasil: ${visitCodeSummary(distinctRows)}.`
   }
   const communicationVisits = visits.filter((visit) => visit.actionType.toLowerCase() === 'telepon' || /\b(telepon|telp|whatsapp|wa|pesan|sms|menghubungi|hubungi)\b/i.test(visit.note))
   const communicationNarrative = detailsNarrative(communicationVisits, 'komunikasi lanjutan', `Belum ada catatan telepon atau komunikasi lanjutan pada ${dateLabel(actual)}.`)
@@ -133,7 +139,7 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
     ? `${count(promises.length)} debitur mencatat janji pembayaran dengan nominal dan tanggal; total nominal yang tercatat ${money(String(promiseTotal))}. `
     : ''
   const negotiationText = negotiationVisits.length
-    ? `${count(new Set(negotiationVisits.map((visit) => visit.account)).size)} debitur memiliki catatan negosiasi atau komitmen pembayaran.${promiseNarrative}Rincian:\u2028${uniqueVisits(negotiationVisits).map((visit) => `• ${visitEvidence(visit)}`).join('\u2028')}`
+    ? `${count(new Set(negotiationVisits.map((visit) => visit.account)).size)} debitur memiliki catatan negosiasi atau komitmen pembayaran.${promiseNarrative}Kode hasil: ${visitCodeSummary(negotiationVisits)}.`
     : `Belum ada catatan negosiasi atau komitmen pembayaran pada ${dateLabel(actual)}.`
   const assetVisits = visits.filter((visit) => ['JJA', 'JJJ'].includes(visit.actionCode.toUpperCase()) || /\b(aset|jaminan|agunan|sumber pembayaran|sumber penghasilan|hasil usaha)\b/i.test(visit.note))
   const assetNarrative = detailsNarrative(assetVisits, 'upaya identifikasi aset atau sumber pembayaran', `Belum ada catatan kode JJA/JJJ atau uraian aset/sumber pembayaran pada ${dateLabel(actual)}.`)
@@ -151,7 +157,16 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
     : data.activePicIds.filter((id) => (visitsByPic.get(id)?.length || 0) >= 5).length
   const B = ['Indikator\tTarget Harian Cabang\tRealisasi\tCapaian / Keterangan', `Jumlah PIC penagihan aktif\t${activeLabel} PIC memiliki mapping rekening PH\t${count(visitors)} PIC mencatat kunjungan\t${picCoverage}`, `Target kunjungan lapangan per PIC\tMinimal 5 kunjungan\t${count(visits.length)} kunjungan oleh ${count(visitors)} PIC\t${target == null ? `${count(reachedVisitTarget)} PIC mencapai minimal 5 kunjungan` : `${count(reachedVisitTarget)} dari ${activeLabel} PIC bermapping mencapai minimal 5 kunjungan`}`, `Total penerimaan PH aktual\tSesuai potensi cabang\t${count(paidCount)} debitur\t${money(totalPaid)} Amount Call pada ${dateLabel(actual)}`, `Total komitmen pembayaran\tDicatat terpisah dari penerimaan\t${count(promises.length)} debitur\t${money(String(promiseTotal))}${nearest ? `; janji terdekat ${dateLabel(nearest.promiseDate || actual)}` : ''}`].join('\n')
   const unmappedAmount = (paidByPic.get('unmapped') || []).reduce((n, d) => n + (Number(d.amount_call || 0) || 0), 0)
-  const C = ['No.\tNama PIC Lapangan\tRealisasi Kunjungan\tKunjungan Produktif\tDebitur Ditindaklanjuti\tPenerimaan PH (Rp)\tKeterangan', ...pics.map((p, i) => `${i + 1}\t${p.name}\t${count(p.rows.length)}\t${count(p.productive)}\t${count(p.debtors)}\t${data.paymentReady && p.receiptAmount > 0 ? `${money(String(p.receiptAmount))}${p.receipts.length ? ` (${count(p.receipts.length)} debitur)` : ''}` : '—'}\t${p.rows.map((v) => `• ${v.debtorName} (${v.actionCode})`).join('\u2028') || 'Belum ada kunjungan tercatat'}`), ...(paidByPic.get('unmapped')?.length ? [`—\tBelum dipetakan ke PIC\t—\t—\t—\t${data.paymentReady && unmappedAmount > 0 ? money(String(unmappedAmount)) : '—'}\tPenerimaan dari rekening tanpa mapping PIC`] : [])].join('\n')
+  const C = ['No.\tNama PIC Lapangan\tRealisasi Kunjungan\tKunjungan Produktif\tDebitur Ditindaklanjuti\tPenerimaan PH (Rp)\tKeterangan', ...pics.map((p, i) => {
+    const receipt = data.paymentReady && p.receiptAmount > 0
+    const hasPhoneFollowUp = p.rows.some((visit) => visit.actionType.toLowerCase() === 'telepon' || /\b(telepon|telp|whatsapp|wa|pesan|sms|menghubungi|hubungi)\b/i.test(visit.note))
+    const remark = receipt
+      ? `Penerimaan tercatat ${money(String(p.receiptAmount))}`
+      : p.rows.length
+        ? `Aktivitas hasil kunjungan${hasPhoneFollowUp ? ' dan follow up telepon' : ''}`
+        : 'Belum ada aktivitas tercatat'
+    return `${i + 1}\t${p.name}\t${count(p.rows.length)}\t${count(p.productive)}\t${count(p.debtors)}\t${receipt ? `${money(String(p.receiptAmount))}${p.receipts.length ? ` (${count(p.receipts.length)} debitur)` : ''}` : '—'}\t${remark}`
+  }), ...(paidByPic.get('unmapped')?.length ? [`—\tBelum dipetakan ke PIC\t—\t—\t—\t${data.paymentReady && unmappedAmount > 0 ? money(String(unmappedAmount)) : '—'}\tPenerimaan dari rekening tanpa mapping PIC`] : [])].join('\n')
   const conditionRows = [
     { label: 'Mampu dan bersedia membayar', codes: ['PPK', 'LNS'], explicit: true },
     { label: 'Mampu tetapi belum bersedia membayar', codes: ['PTP', 'PET', 'JJA', 'JJJ'], explicit: true },
@@ -193,7 +208,6 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
   const productiveVisitCount = pics.reduce((total, pic) => total + pic.productive, 0)
   const reachedRatio = target ? reachedVisitTarget / target : null
   const belowTargetPicIds = data.activePicIds?.filter((id) => (visitsByPic.get(id)?.length || 0) < 5) || []
-  const belowTargetNames = belowTargetPicIds.map((id) => mappedName.get(id) || visitName.get(id) || id)
   const visitDistricts = [...new Set(visits.map((visit) => clean(visit.district)).filter(Boolean))]
   const visitRegencies = [...new Set(visits.map((visit) => clean(visit.regency)).filter(Boolean))]
   const areaSummary = visits.length
@@ -238,24 +252,25 @@ function buildSections(data: ReportData, office: PhOfficeOption, actual: string)
   const recommendations: Recommendation[] = []
   const promiseFollowUps = [...overduePromises, ...dueTodayPromises, ...upcomingPromises]
   if (promiseFollowUps.length) {
-    const details = promiseFollowUps.map((promise) => {
-      const days = daysUntil(promise.promiseDate || actual)
-      const dueLabel = days < 0 ? `terlewat ${count(Math.abs(days))} hari` : days === 0 ? 'jatuh tempo hari ini' : `jatuh tempo ${dateLabel(promise.promiseDate || actual)}`
-      return `${promise.debtorName} sebesar ${money(promise.promiseAmount)} (${dueLabel})`
-    }).map((detail) => `• ${detail}`).join('\u2028')
+    const followUpAmount = promiseFollowUps.reduce((total, promise) => total + (Number(promise.promiseAmount || 0) || 0), 0)
+    const dueSummary = [
+      overduePromises.length ? `${count(overduePromises.length)} terlewat` : '',
+      dueTodayPromises.length ? `${count(dueTodayPromises.length)} jatuh tempo hari ini` : '',
+      upcomingPromises.length ? `${count(upcomingPromises.length)} jatuh tempo dalam 3 hari` : '',
+    ].filter(Boolean).join(', ')
     const urgent = overduePromises.length > 0 || dueTodayPromises.length > 0
-    recommendations.push({ text: `PIC agar mengonfirmasi realisasi dan menindaklanjuti komitmen pembayaran berikut: ${details}.`, priority: urgent ? 'Tinggi' : 'Sedang', order: 1 })
+    recommendations.push({ text: `PIC agar mengonfirmasi realisasi ${count(promiseFollowUps.length)} komitmen pembayaran (${dueSummary}), dengan total nominal ${money(String(followUpAmount))}.`, priority: urgent ? 'Tinggi' : 'Sedang', order: 1 })
   }
   if (target !== null && target > 0 && belowTargetPicIds.length) {
     const severity = reachedRatio !== null && (reachedRatio < 0.5 || visits.length === 0) ? 'Tinggi' : 'Sedang'
-    recommendations.push({ text: `Tingkatkan aktivitas kunjungan PIC yang belum mencapai minimal 5 kunjungan:\u2028${belowTargetNames.map((name, index) => `• ${name}: ${count(visitsByPic.get(belowTargetPicIds[index])?.length || 0)} kunjungan`).join('\u2028')}\u2028Konfirmasi juga pembagian wilayah kerja karena datanya belum tercatat pada rekap.`, priority: severity, order: 2 })
+    recommendations.push({ text: `Tingkatkan aktivitas ${count(belowTargetPicIds.length)} PIC yang belum mencapai target minimal 5 kunjungan. Konfirmasi juga pembagian wilayah kerja karena datanya belum tercatat pada rekap.`, priority: severity, order: 2 })
   } else {
     recommendations.push({ text: 'Konfirmasi dan dokumentasikan pembagian wilayah kerja per PIC agar kecukupan sebaran penugasan dapat dievaluasi.', priority: 'Rendah', order: 2 })
   }
   const debtorFollowUpRows = latestVisits.filter((visit) => ['RKS', 'ARA', 'PHD', 'SKP', 'PBD', 'KSS', 'BCN', 'SKT', 'CRA', 'ALM'].includes(visit.actionCode.toUpperCase()) || /\b(kendala|terkendala|menolak|tidak kooperatif|tidak bisa|usaha tutup|alamat salah|rumah kosong|pindah|tidak ditemukan|sulit dihubungi)\b/i.test(visit.note))
   if (debtorFollowUpRows.length) {
-    const debtorDetails = debtorFollowUpRows.map((visit) => `• ${visit.debtorName} (${visit.actionCode})${visit.note ? `: ${clean(visit.note)}` : ''}`).join('\u2028')
-    recommendations.push({ text: `Jadwalkan tindak lanjut sesuai kondisi debitur dan verifikasi alamat/status untuk catatan berikut:\u2028${debtorDetails}`, priority: 'Sedang', order: 3 })
+    const debtorCount = new Set(debtorFollowUpRows.map((visit) => visit.account)).size
+    recommendations.push({ text: `Jadwalkan tindak lanjut untuk ${count(debtorCount)} debitur dan verifikasi alamat/status. Kode hasil: ${visitCodeSummary(debtorFollowUpRows)}.`, priority: 'Sedang', order: 3 })
   }
   const recordIssues: string[] = []
   if (missingPhotoCount > 0) recordIssues.push(`${count(missingPhotoCount)} kunjungan belum memiliki foto`)
