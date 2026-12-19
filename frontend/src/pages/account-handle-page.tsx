@@ -13,6 +13,8 @@ import { CompactFilterPopover } from '@/components/collection-office-filter'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { appContext } from '@/lib/app-context'
+import { PageHeader } from '@/components/page-header'
+import { collectionNavigationLabels } from '@/components/collection-navigation'
 import { formatPhCurrency, formatPhDate, isPhBalanceSettled, phVisitBlockedReason, type PhDebtor, type PhListResponse } from '@/lib/collection-ph-api'
 
 type ApiEnvelope = { status: number; message?: string; data?: PhListResponse | null }
@@ -233,6 +235,7 @@ export function AccountHandlePage() {
 
   return (
     <div className="page-stack account-handle-page min-w-0">
+      <PageHeader title={collectionNavigationLabels.accountHandle} />
       <Card className="collection-list-card account-handle-card w-full min-w-0">
         <CardHeader className="account-handle-card-header">
           <div className="account-handle-heading">

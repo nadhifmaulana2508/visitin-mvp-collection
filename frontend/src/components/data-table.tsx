@@ -1,6 +1,6 @@
 import { flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable, type ColumnDef, type Row, type RowData, type SortingState } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, ListFilter, RotateCcw } from 'lucide-react'
+import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, ListFilter, RotateCcw } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,9 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { VisitinDateRangeFilter, visitinDateRangeForPreset, type VisitinDateRange } from '@/components/visitin-date-range-filter'
+
+export type DataTableDateRange = VisitinDateRange
 
 declare module '@tanstack/react-table' {
   interface ColumnMeta<TData extends RowData, TValue> {
@@ -54,77 +57,12 @@ export type DataTableServerColumnFilter = {
 export type DataTableServerSorting = { id: string; desc: boolean } | null
 export type DataTableFilterShortcutItem = { id: string; label: string; active?: boolean; content: ReactNode }
 
-export type DataTableDateRange = { preset: 'today' | 'week' | 'month' | '30days' | 'year' | 'custom'; from: string; to: string } | null
 export type DataTableDateFilter<TData> = {
   getDate: (row: TData) => string | null | undefined
   defaultPreset?: 'today' | 'week' | 'month' | '30days' | 'year'
   server?: boolean
   value?: DataTableDateRange
   onChange?: (range: DataTableDateRange) => void
-}
-
-function localDateString(date: Date) {
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
-}
-
-function dateRangeForPreset(preset: NonNullable<DataTableDateRange>['preset'], now = new Date()): DataTableDateRange {
-  const todayParts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
-  const today = `${todayParts.find((part) => part.type === 'year')?.value}-${todayParts.find((part) => part.type === 'month')?.value}-${todayParts.find((part) => part.type === 'day')?.value}`
-  const [year, month, day] = today.split('-').map(Number)
-  const start = new Date(Date.UTC(year, month - 1, day))
-  if (preset === 'today') return { preset, from: today, to: today }
-  if (preset === 'week') start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7))
-  if (preset === 'month') start.setUTCDate(1)
-  if (preset === '30days') start.setUTCDate(start.getUTCDate() - 29)
-  if (preset === 'year') start.setUTCMonth(0, 1)
-  return { preset, from: localDateString(start), to: today }
-}
-
-function DateRangeControls({ value, onChange }: { value: DataTableDateRange; onChange: (range: DataTableDateRange) => void }) {
-  const [open, setOpen] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [customFrom, setCustomFrom] = useState(value?.preset === 'custom' ? value.from : '')
-  const [customTo, setCustomTo] = useState(value?.preset === 'custom' ? value.to : '')
-  const monthLabel = new Intl.DateTimeFormat('id-ID', { month: 'long', timeZone: 'Asia/Jakarta' }).format(new Date())
-  const presets = [{ id: 'today', label: 'Hari ini' }, { id: 'week', label: 'Minggu ini' }, { id: 'month', label: monthLabel }, { id: '30days', label: '30 hari' }, { id: 'year', label: 'Tahun ini' }] as const
-  const activeLabel = !value ? 'Semua tanggal' : value.preset === 'custom' ? 'Custom' : presets.find((preset) => preset.id === value.preset)?.label ?? 'Semua tanggal'
-  useEffect(() => {
-    if (value?.preset === 'custom') {
-      setCustomFrom(value.from)
-      setCustomTo(value.to)
-    }
-  }, [value?.from, value?.preset, value?.to])
-  return <div className="data-table-date-controls" aria-label="Filter rentang tanggal">
-    <button type="button" className="data-table-date-preset" aria-pressed={!value} onClick={() => onChange(null)}>Semua tanggal</button>
-    {presets.map((preset) => <button type="button" key={preset.id} className="data-table-date-preset" aria-pressed={value?.preset === preset.id} onClick={() => onChange(dateRangeForPreset(preset.id))}>{preset.label}</button>)}
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild><Button type="button" variant="outline" className={`data-table-date-filter${value?.preset === 'custom' ? ' is-active' : ''}`}><CalendarDays size={14} /><span>Custom</span><ChevronDown size={13} /></Button></PopoverTrigger>
-      <PopoverContent align="end" className="data-table-date-popover ring-0">
-        <strong className="data-table-date-popover-title">Rentang tanggal</strong>
-        <div className="data-table-date-custom">
-          <label>Dari<Input type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} aria-label="Tanggal mulai" /></label>
-          <label>Sampai<Input type="date" value={customTo} min={customFrom || undefined} onChange={(event) => setCustomTo(event.target.value)} aria-label="Tanggal akhir" /></label>
-          <Button type="button" size="sm" disabled={!customFrom || !customTo || customTo < customFrom} onClick={() => { onChange({ preset: 'custom', from: customFrom, to: customTo }); setOpen(false) }}>Terapkan</Button>
-        </div>
-      </PopoverContent>
-    </Popover>
-    <Popover open={mobileOpen} onOpenChange={setMobileOpen}>
-      <PopoverTrigger asChild><Button type="button" variant="outline" className="data-table-mobile-date-trigger"><CalendarDays size={15} /><span>{activeLabel}</span><ChevronDown size={14} /></Button></PopoverTrigger>
-      <PopoverContent align="end" className="data-table-mobile-date-popover ring-0">
-        <strong className="data-table-date-popover-title">Filter tanggal</strong>
-        <button type="button" className="data-table-mobile-date-option" aria-pressed={!value} onClick={() => { onChange(null); setMobileOpen(false) }}><span>Semua tanggal</span>{!value && <Check size={15} />}</button>
-        {presets.map((preset) => <button type="button" key={preset.id} className="data-table-mobile-date-option" aria-pressed={value?.preset === preset.id} onClick={() => { onChange(dateRangeForPreset(preset.id)); setMobileOpen(false) }}><span>{preset.label}</span>{value?.preset === preset.id && <Check size={15} />}</button>)}
-        <div className="data-table-mobile-date-custom">
-          <span>Tanggal khusus</span>
-          <div className="data-table-date-custom">
-            <label>Dari<Input type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} aria-label="Tanggal mulai" /></label>
-            <label>Sampai<Input type="date" value={customTo} min={customFrom || undefined} onChange={(event) => setCustomTo(event.target.value)} aria-label="Tanggal akhir" /></label>
-            <Button type="button" size="sm" disabled={!customFrom || !customTo || customTo < customFrom} onClick={() => { onChange({ preset: 'custom', from: customFrom, to: customTo }); setMobileOpen(false) }}>Terapkan</Button>
-          </div>
-        </div>
-      </PopoverContent>
-    </Popover>
-  </div>
 }
 
 function ColumnValueOptions({
@@ -261,7 +199,7 @@ export function DataTable<TData>({
   const [filterShortcutOpen, setFilterShortcutOpen] = useState(false)
   const [filterShortcutColumnId, setFilterShortcutColumnId] = useState<string | null>(null)
   const [clientPage, setClientPage] = useState({ pageIndex: 0, pageSize: clientPagination?.initialPageSize ?? 10 })
-  const [internalDateRange, setInternalDateRange] = useState<DataTableDateRange>(() => dateRangeForPreset(dateFilter?.defaultPreset ?? 'month'))
+  const [internalDateRange, setInternalDateRange] = useState<DataTableDateRange>(() => visitinDateRangeForPreset(dateFilter?.defaultPreset ?? 'month'))
   const activeDateRange = dateFilter ? (dateFilter.value !== undefined ? dateFilter.value : internalDateRange) : null
   const changeDateRange = (range: DataTableDateRange) => {
     if (dateFilter?.value === undefined) setInternalDateRange(range)
@@ -307,7 +245,7 @@ export function DataTable<TData>({
     setFilterColumnId(null)
     if (pagination && pagination.pageIndex > 0) pagination.onPageChange(0)
     setClientPage((current) => current.pageIndex === 0 ? current : { ...current, pageIndex: 0 })
-    if (dateFilter) changeDateRange(dateRangeForPreset(dateFilter.defaultPreset ?? 'month'))
+    if (dateFilter) changeDateRange(visitinDateRangeForPreset(dateFilter.defaultPreset ?? 'month'))
     onResetExternalFilters?.()
   }
 
@@ -357,7 +295,7 @@ export function DataTable<TData>({
       {(toolbar || toolbarAfterDate || dateFilter || mobileCardsEnabled) && <div className={variant === 'standard' ? 'data-table-standard-toolbar' : 'data-table-toolbar'}>
         {(toolbar || toolbarAfterDate || dateFilter) && <div className={variant === 'standard' ? 'data-table-standard-toolbar-content' : 'data-table-toolbar-content'}>
           {toolbar}
-          {dateFilter && <DateRangeControls value={activeDateRange} onChange={changeDateRange} />}
+          {dateFilter && <VisitinDateRangeFilter value={activeDateRange} onChange={changeDateRange} />}
           {toolbarAfterDate}
           {variant === 'standard' && (filterColumns.length > 0 || filterShortcutItems.length > 0) && <Popover open={filterShortcutOpen} onOpenChange={setFilterShortcutOpen}>
             <PopoverTrigger asChild><button type="button" className="data-table-filter-shortcut" aria-label="Buka filter" title="Filter"><ListFilter size={16} /></button></PopoverTrigger>

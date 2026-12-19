@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Check, CircleDot, Clock3, HandCoins, ShieldAlert, WalletCards } from 'lucide-react'
+import { ArrowRight, BadgeDollarSign, CalendarCheck2, CircleDot, HandCoins, ShieldAlert, UsersRound } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -11,7 +11,11 @@ import { loadPhList, type PhListResponse } from '@/lib/collection-ph-api'
 import { loadPhVisits, type PhVisitListResponse } from '@/lib/collection-ph-visit-api'
 import { loadCreditVisits, type CreditVisitListResponse } from '@/lib/collection-credit-visit-api'
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
-import { DashboardDateRangeControls, closingDateForRange, defaultDashboardDateRange, type DashboardDateRange } from '@/components/dashboard-date-range'
+import { FilterMenuSelect } from '@/components/filter-menu-select'
+import { closingDateForRange, defaultDashboardDateRange, type DashboardDateRange } from '@/components/dashboard-date-range'
+import { VisitinDateRangeFilter } from '@/components/visitin-date-range-filter'
+import { VisitinKpis, type VisitinKpiItem } from '@/components/visitin-kpis'
+import { collectionNavigationLabels } from '@/components/collection-navigation'
 
 type SourceResult<T> = { data: T | null; error: string | null }
 type DashboardSnapshot = {
@@ -230,7 +234,7 @@ export function DashboardPage() {
   const [officeFilters, setOfficeFilters] = useState({ korwil: 'all', office: 'all', picEmployee: 'all' })
   const rangeStart = dateRange.start
   const actualDate = dateRange.end
-  const closingDate = useMemo(() => closingDateForRange(actualDate), [actualDate])
+  const closingDate = useMemo(() => closingDateForRange(rangeStart), [rangeStart])
   const accessibleLines = useMemo<CollectionLine[]>(
     () => appContext?.menuAccess?.collection?.['hapus-buku'] === false ? [] : ['hapus-buku'],
     [],
@@ -340,10 +344,6 @@ export function DashboardPage() {
   const title = isLeader ? 'Pantau portofolio PH' : 'Agenda tindak lanjut PH'
 
   const portfolioLinesForUniqueCount = accessibleLines.filter((line) => line !== 'be' || !accessibleLines.includes('fe'))
-  const portfolioCounts = portfolioLinesForUniqueCount.map((line) => lineCount(snapshot, line))
-  const totalAccounts = snapshot && portfolioCounts.length > 0 && portfolioCounts.every((value) => value !== null)
-    ? portfolioCounts.reduce<number>((total, value) => total + (value || 0), 0)
-    : null
   const accountsPending = portfolioLinesForUniqueCount.some((line) => {
     const source = sourceForLine(snapshot, line)
     return !source?.data && !source?.error
@@ -353,17 +353,14 @@ export function DashboardPage() {
   const phBalancePending = canLoadPh && !snapshot?.ph.data && !snapshot?.ph.error
   const phAmountCallAvailable = snapshot?.ph.data?.amount_call.available === true
   const phAmountCall = numberValue(snapshot?.ph.data?.summary.total_amount_call)
-  const phEstimatedReward = numberValue(snapshot?.ph.data?.summary.total_estimated_reward)
   const amountLoading = loading || amountRefreshPending
 
   const visitSources: Array<SourceResult<PhVisitListResponse> | SourceResult<CreditVisitListResponse>> = []
   if (canLoadPhVisits) visitSources.push(snapshot?.phVisits || emptySource<PhVisitListResponse>())
   if (canLoadCreditVisits) visitSources.push(snapshot?.creditVisits || emptySource<CreditVisitListResponse>())
   const visitsPending = visitSources.some((source) => !source.data && !source.error)
-  const visitCounts = visitSources.map((source) => numberValue(source.data?.summary.visit_count))
-  const totalVisits = snapshot && visitCounts.length > 0 && visitCounts.every((value) => value !== null)
-    ? visitCounts.reduce<number>((total, value) => total + (value || 0), 0)
-    : null
+  const phVisitsPending = canLoadPhVisits && !snapshot?.phVisits.data && !snapshot?.phVisits.error
+  const periodDescription = `${formatDate(rangeStart)} – ${formatDate(actualDate)}`
 
   const priorityDebtors = useMemo(
     () => createPriorityDebtors(snapshot, closingDate, actualDate, rangeStart),
@@ -386,66 +383,57 @@ export function DashboardPage() {
   const dashboardOffices = snapshot?.ph.data?.offices || []
   const dashboardKorwils = snapshot?.ph.data?.korwils || []
   const dashboardEmployees = snapshot?.ph.data?.pic_employees || []
-  const dateRangeFilterActive = dateRange.start !== defaultDateRange.start || dateRange.end !== defaultDateRange.end
-
   return (
-    <div className="page-stack">
+    <div className="page-stack dashboard-ph-page">
       <div className="dashboard-filter-toolbar">
-        <h1 className="dashboard-page-title">Dashboard</h1>
+        <h1 className="dashboard-page-title">{collectionNavigationLabels.dashboard}</h1>
+      </div>
+      <div className="dashboard-date-filter-bar">
+        <VisitinDateRangeFilter
+          value={{ preset: dateRange.preset, from: dateRange.start, to: dateRange.end }}
+          showAllDates={false}
+          customMeta={(from) => `Closing ${(closingDateForRange(from || dateRange.start)).split('-').reverse().join('/')}`}
+          onChange={(range) => { if (range) setDateRange({ preset: range.preset, start: range.from, end: range.to }) }}
+        />
         <CollectionFiltersPopover
           offices={dashboardOffices}
           korwils={dashboardKorwils}
           korwilValue={officeFilters.korwil}
           officeValue={officeFilters.office}
-          panelClassName="dashboard-filter-panel"
-          additionalActiveCount={Number(officeFilters.picEmployee !== 'all') + Number(dateRangeFilterActive)}
+          standardTrigger
+          additionalActiveCount={Number(officeFilters.picEmployee !== 'all')}
+          filterItems={[{
+            id: 'pic',
+            label: 'Petugas PIC',
+            active: officeFilters.picEmployee !== 'all',
+            content: <FilterMenuSelect
+              inline
+              ariaLabel="Filter petugas PIC"
+              value={officeFilters.picEmployee}
+              onValueChange={(picEmployee) => setOfficeFilters((current) => ({ ...current, picEmployee }))}
+              options={[
+                { value: 'all', label: 'Semua petugas' },
+                ...dashboardEmployees.map((employee) => ({ value: employee.employee_id, label: `${employee.employee_name} · ${employee.assigned_count}` })),
+              ]}
+            />,
+          }]}
           onKorwilChange={(korwil) => setOfficeFilters((current) => ({ ...current, korwil, office: 'all', picEmployee: 'all' }))}
           onOfficeChange={(office) => setOfficeFilters((current) => ({ ...current, office, picEmployee: 'all' }))}
           onResetAdditional={() => {
             setOfficeFilters((current) => ({ ...current, picEmployee: 'all' }))
-            setDateRange(defaultDateRange)
           }}
-        >
-          <div className="collection-filter-extra-grid">
-            <div className="collection-filter-full-width">
-              <DashboardDateRangeControls range={dateRange} closingDate={closingDate} onChange={setDateRange} />
-            </div>
-            <label className="dashboard-filter-field collection-filter-full-width">
-              <span>Petugas PIC</span>
-              <select value={officeFilters.picEmployee} onChange={(event) => setOfficeFilters((current) => ({ ...current, picEmployee: event.target.value }))}>
-                <option value="all">Semua petugas</option>
-                {dashboardEmployees.map((employee) => <option value={employee.employee_id} key={employee.employee_id}>{employee.employee_name} · {employee.assigned_count}</option>)}
-              </select>
-            </label>
-          </div>
-        </CollectionFiltersPopover>
+        />
       </div>
-      <div className="dashboard-stats">
-        <Card className="stat-card dashboard-portfolio-stat">
-          <CardContent className="dashboard-portfolio-content">
-            <div className="dashboard-portfolio-metric">
-              <div className="stat-icon tone-blue"><WalletCards size={17} /></div>
-              <div className="dashboard-portfolio-copy">
-                <span className="stat-label">Rekening PH dalam cakupan</span>
-                <strong className="dashboard-portfolio-value">{accountsPending ? '…' : countText(totalAccounts)}</strong>
-                <span className="dashboard-portfolio-detail">{accountsPending ? 'Memuat daftar rekening' : 'Sesuai hak akses akun'}</span>
-              </div>
-            </div>
-            <div className="dashboard-portfolio-divider" />
-            <div className="dashboard-portfolio-metric">
-              <div className="stat-icon tone-violet"><Clock3 size={17} /></div>
-              <div className="dashboard-portfolio-copy">
-                <span className="stat-label">Saldo PH</span>
-                <strong className="dashboard-portfolio-value">{phBalancePending ? '…' : moneyText(phBalance)}</strong>
-                <span className="dashboard-portfolio-detail">{!canLoadPh ? 'Tidak ada akses Hapus Buku' : phBalancePending ? 'Memuat saldo PH' : snapshot?.ph.data?.balance_amount_call?.available ? 'Closing dikurangi pembayaran 1–akhir bulan' : snapshot?.ph.error || snapshot?.ph.data?.balance_amount_call?.message || 'Amount Call belum tersedia'}</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <StatCard label="Amount Collect" value={phAmountCallAvailable ? moneyText(phAmountCall) : amountLoading ? '…' : '—'} detail={`${formatDate(rangeStart)}–${formatDate(actualDate)}`} icon={<HandCoins size={18} />} tone="green" />
-        <StatCard label="Kunjungan PH pada rentang" value={visitsPending ? '…' : countText(totalVisits)} detail={visitSources.length === 0 ? 'Tidak ada akses aktivitas' : `${formatDate(rangeStart)}–${formatDate(actualDate)} WIB`} icon={<Check size={18} />} tone="green" />
-        <StatCard label="Estimasi reward" value={phAmountCallAvailable ? moneyText(phEstimatedReward) : amountLoading ? '…' : '—'} detail="Dihitung dari Amount Collect rentang" icon={<CircleDot size={18} />} tone="amber" />
-      </div>
+      <VisitinKpis
+        items={[
+          { id: 'portfolio-balance', label: 'Saldo PH', value: phBalancePending ? '…' : moneyText(phBalance), valueSize: 'compact', description: `${countText(snapshot?.ph.data?.summary.total_accounts)} rekening dalam cakupan · Snapshot ${formatDate(closingDate)}`, icon: <BadgeDollarSign />, accent: 'blue' },
+          { id: 'amount-collect', label: 'Amount Collect', value: phAmountCallAvailable ? moneyText(phAmountCall) : amountLoading ? '…' : '—', valueSize: 'compact', description: `${periodDescription} · Estimasi reward ${phAmountCallAvailable ? moneyText(snapshot?.ph.data?.summary.total_estimated_reward) : amountLoading ? 'menghitung…' : 'belum tersedia'}`, icon: <HandCoins />, accent: 'green' },
+          { id: 'ph-visits', label: 'Kunjungan PH', value: !canLoadPhVisits ? '—' : phVisitsPending ? '…' : countText(snapshot?.phVisits.data?.summary.visit_count), description: !canLoadPhVisits ? 'Tidak ada akses kunjungan PH' : snapshot?.phVisits.error ? 'Data kunjungan belum tersedia' : periodDescription, icon: <CalendarCheck2 />, accent: 'violet' },
+          { id: 'visited-debtors', label: 'Debitur dikunjungi', value: !canLoadPhVisits ? '—' : phVisitsPending ? '…' : countText(snapshot?.phVisits.data?.summary.debtor_count), description: !canLoadPhVisits ? 'Tidak ada akses kunjungan PH' : snapshot?.phVisits.error ? 'Data kunjungan belum tersedia' : periodDescription, icon: <UsersRound />, accent: 'teal' },
+        ] satisfies VisitinKpiItem[]}
+        ariaLabel="Ringkasan dashboard PH"
+        columns={4}
+      />
 
       <div className="dashboard-panels">
         <Card className="panel-card task-panel">
@@ -537,8 +525,4 @@ export function DashboardPage() {
       </div>
     </div>
   )
-}
-
-function StatCard({ label, value, detail, icon, tone }: { label: string; value: string; detail: string; icon: ReactNode; tone: string }) {
-  return <Card className="stat-card"><CardContent className="stat-card-content"><div className={`stat-icon tone-${tone}`}>{icon}</div><span className="stat-label">{label}</span><strong className="stat-value">{value}</strong><span className="stat-detail">{detail}</span></CardContent></Card>
 }

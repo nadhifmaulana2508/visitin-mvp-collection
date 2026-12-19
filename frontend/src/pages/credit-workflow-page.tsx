@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { VisitinTable, type DataTableDateRange } from '@/components/data-table'
 import { VisitinKpis } from '@/components/visitin-kpis'
 import { PageHeader } from '@/components/page-header'
+import { creditMenuItems } from '@/components/credit-navigation'
 import { PillBadge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -538,7 +539,7 @@ export function CreditWorkflowPage() {
     }
   }, [isReferralList, searchedReferralItems, visibleItems, activeKpiFilter, dateToday])
   const toggleKpiFilter = (filter: string) => setActiveKpiFilter((current) => current === filter ? null : filter)
-  const title = isOverview ? 'Ringkasan Kredit' : isAssignment ? 'Penugasan AO' : isAgenda ? 'Agenda AO' : isPipeline ? 'Pipeline Kredit' : 'Prospek'
+  const title = creditMenuItems.find(({ path }) => path === (isOverview ? '/credit' : isAssignment ? '/credit/assignment' : isAgenda ? '/credit/agenda' : isPipeline ? '/credit/pipeline' : '/credit/referrals'))?.label || 'Kredit'
   const description = isOverview
     ? 'Pantau referal, penugasan AO, dan pipeline kredit sesuai cakupan Anda.'
     : isAssignment
@@ -654,11 +655,11 @@ export function CreditWorkflowPage() {
   )
 
   return <div className="page-stack credit-workflow-page">
-    {!isReferralList && !isPipeline && !isAssignment && <PageHeader
+    <PageHeader
       className="credit-workflow-header"
       title={title}
       description={description}
-    />}
+    />
 
     <VisitinKpis
       ariaLabel="Ringkasan prospek"

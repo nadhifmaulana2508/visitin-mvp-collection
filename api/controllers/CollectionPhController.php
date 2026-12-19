@@ -1625,6 +1625,16 @@ class CollectionPhController
         if (!in_array($perPage, [25, 50, 100], true)) {
             sendResponse(422, 'Jumlah baris harus 25, 50, atau 100.', null);
         }
+        $phSortableColumns = ['debtor', 'account', 'old_account', 'address', 'balance', 'amount_call', 'payment_status', 'visit_status', 'visit_frequency', 'promise', 'office'];
+        $phSortBy = $this->queryString($query, 'sort_by', 24);
+        if ($phSortBy !== '' && !in_array($phSortBy, $phSortableColumns, true)) {
+            sendResponse(422, 'Kolom pengurutan Hapus Buku tidak valid.', null);
+        }
+        $phSortDirection = strtolower($this->queryString($query, 'sort_dir', 4));
+        if ($phSortDirection === '') $phSortDirection = 'asc';
+        if (!in_array($phSortDirection, ['asc', 'desc'], true)) {
+            sendResponse(422, 'Arah pengurutan Hapus Buku tidak valid.', null);
+        }
 
         $officeFilters = $this->resolveOfficeFilters($query, $scope, 'p');
         $selectedOffice = $officeFilters['selected_office'];
@@ -1978,6 +1988,22 @@ class CollectionPhController
                     $assignedEmployeeId
                 );
 
+            $phSortExpressions = [
+                'debtor' => 'p.nama_nasabah',
+                'account' => 'p.nomor_rekening',
+                'old_account' => 'p.nomor_rekening_lama',
+                'address' => 'p.alamat',
+                'balance' => 'p.saldo_hapus_buku',
+                'amount_call' => $amountCall['ready'] ? 'COALESCE(ac.amount_call, 0)' : 'NULL',
+                'payment_status' => $amountCall['ready'] ? 'CASE WHEN COALESCE(ac.amount_call, 0) > 0 THEN 1 ELSE 0 END' : 'NULL',
+                'visit_status' => '(SELECT action.status_kunjungan FROM collection_ph_visits sv LEFT JOIN collection_visit_action_catalog action ON action.kode_tindakan = sv.kode_tindakan WHERE sv.ph_account_id = p.id ORDER BY sv.created_at DESC, sv.id DESC LIMIT 1)',
+                'visit_frequency' => 'visit_frequency',
+                'promise' => 'last_promise_at',
+                'office' => 'p.kode_kantor',
+            ];
+            $phOrderBy = $phSortBy !== ''
+                ? $phSortExpressions[$phSortBy] . ' ' . strtoupper($phSortDirection) . ', p.source_row ASC'
+                : ($promiseTargetsOnly === '1' ? 'last_promise_at ASC, p.source_row ASC' : 'p.source_row ASC');
             $rows = $this->db->prepare(
                 'SELECT p.id, p.nomor_rekening, p.nomor_rekening_lama, p.nama_nasabah,
                         p.kode_kantor, p.nama_kantor, p.alamat, p.desa, p.kecamatan,
@@ -2020,7 +2046,7 @@ class CollectionPhController
                             WHERE lv.ph_account_id = p.id
                             ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_at
                  ' . $joinedFrom . $where . '
-                 ' . ($promiseTargetsOnly === '1' ? 'ORDER BY last_promise_at ASC, p.source_row ASC' : 'ORDER BY p.source_row ASC') . '
+                 ORDER BY ' . $phOrderBy . '
                  ' . ($exportXlsx ? '' : 'LIMIT :limit OFFSET :offset')
             );
             $rowBindings = $bindings + [

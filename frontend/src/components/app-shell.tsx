@@ -33,6 +33,7 @@ import { useTheme } from 'next-themes'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { AppBreadcrumb } from '@/components/app-breadcrumb'
+import { collectionNavigationLabels } from '@/components/collection-navigation'
 import { creditArea, creditMenuItems } from '@/components/credit-navigation'
 import { Button } from '@/components/ui/button'
 import {
@@ -138,8 +139,8 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
     <nav className="sidebar-nav" aria-label={workspace === 'credit' ? 'Navigasi Kredit' : 'Navigasi Collection'}>
       {auditLogOnly && <div className="nav-group">
         <span className="nav-group-label">Keamanan</span>
-        <NavLink to="/audit-log" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Audit Log">
-          <ScrollText size={18} /> <span className="nav-label">Audit Log</span>
+        <NavLink to="/audit-log" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.auditLog}>
+          <ScrollText size={18} /> <span className="nav-label">{collectionNavigationLabels.auditLog}</span>
         </NavLink>
         <a className="nav-link" href={`${(appContext?.basePath || '').replace(/\/$/, '')}/home`} title="Kembali ke aplikasi">
           <LayoutDashboard size={18} /> <span className="nav-label">Kembali ke aplikasi</span>
@@ -157,27 +158,27 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
 
       {!auditLogOnly && workspace === 'collection' && (menuAccess?.dashboard !== false || hasAccountHandle) && <div className="nav-group">
         <span className="nav-group-label">Ruang kerja</span>
-        {menuAccess?.dashboard !== false && <NavLink to="/" end onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Ringkasan">
-          <LayoutDashboard size={18} /> <span className="nav-label">Ringkasan</span>
+        {menuAccess?.dashboard !== false && <NavLink to="/" end onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.dashboard}>
+          <LayoutDashboard size={18} /> <span className="nav-label">{collectionNavigationLabels.dashboard}</span>
         </NavLink>}
-        {hasAccountHandle && <NavLink to="/account-handle" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Account Handle">
-          <BriefcaseBusiness size={18} /> <span className="nav-label">Account Handle</span>
+        {hasAccountHandle && <NavLink to="/account-handle" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.accountHandle}>
+          <BriefcaseBusiness size={18} /> <span className="nav-label">{collectionNavigationLabels.accountHandle}</span>
         </NavLink>}
       </div>}
 
       {!auditLogOnly && workspace === 'collection' && (menuAccess?.phVisits !== false || canViewPhReport || canViewCreditVisits || canViewMappingProgress) && <div className="nav-group">
         <span className="nav-group-label">Aktivitas</span>
-        {menuAccess?.phVisits !== false && <NavLink to="/collection/hapus-buku/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Rekap kunjungan PH">
-          <ClipboardClock size={18} /> <span className="nav-label">Rekap kunjungan PH</span>
+        {menuAccess?.phVisits !== false && <NavLink to="/collection/hapus-buku/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phVisits}>
+          <ClipboardClock size={18} /> <span className="nav-label">{collectionNavigationLabels.phVisits}</span>
         </NavLink>}
-        {canViewPhReport && <NavLink to="/collection/hapus-buku/laporan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Laporan PH per KC">
-          <ClipboardCheck size={18} /> <span className="nav-label">Laporan PH per KC</span>
+        {canViewPhReport && <NavLink to="/collection/hapus-buku/laporan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phReport}>
+          <ClipboardCheck size={18} /> <span className="nav-label">{collectionNavigationLabels.phReport}</span>
         </NavLink>}
-        {canViewCreditVisits && <NavLink to="/collection/kredit/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Rekap Kunjungan Kredit">
-          <ClipboardClock size={18} /> <span className="nav-label">Rekap Kunjungan Kredit</span>
+        {canViewCreditVisits && <NavLink to="/collection/kredit/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.creditVisits}>
+          <ClipboardClock size={18} /> <span className="nav-label">{collectionNavigationLabels.creditVisits}</span>
         </NavLink>}
-        {canViewMappingProgress && <NavLink to="/collection/hapus-buku/progres-mapping" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Progres Mapping PH">
-          <UsersRound size={18} /> <span className="nav-label">Progres Mapping PH</span>
+        {canViewMappingProgress && <NavLink to="/collection/hapus-buku/progres-mapping" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phMappingProgress}>
+          <UsersRound size={18} /> <span className="nav-label">{collectionNavigationLabels.phMappingProgress}</span>
         </NavLink>}
       </div>}
 
@@ -196,15 +197,15 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
 
       {!auditLogOnly && workspace === 'collection' && appContext?.canManageRbac && <div className="nav-group">
         <span className="nav-group-label">Administrasi</span>
-        <a className="nav-link" href={`${(appContext.basePath || '').replace(/\/$/, '')}/setting_rbac`} onClick={onNavigate} title="Matrix Akses Menu">
-          <Settings2 size={18} /> <span className="nav-label">Matrix Akses Menu</span>
+        <a className="nav-link" href={`${(appContext.basePath || '').replace(/\/$/, '')}/setting_rbac`} onClick={onNavigate} title={collectionNavigationLabels.accessMatrix}>
+          <Settings2 size={18} /> <span className="nav-label">{collectionNavigationLabels.accessMatrix}</span>
         </a>
       </div>}
 
       {!auditLogOnly && workspace === 'collection' && appContext?.canViewAuditLog && <div className="nav-group">
         <span className="nav-group-label">Keamanan</span>
-        <NavLink to="/audit-log" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Audit Log">
-          <ScrollText size={18} /> <span className="nav-label">Audit Log</span>
+        <NavLink to="/audit-log" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.auditLog}>
+          <ScrollText size={18} /> <span className="nav-label">{collectionNavigationLabels.auditLog}</span>
         </NavLink>
       </div>}
 
@@ -234,23 +235,23 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
 }
 
 function pageLabel(pathname: string) {
-  if (pathname.startsWith('/credit/pipeline')) return { section: 'Kredit', title: 'Pipeline Kredit' }
-  if (pathname.startsWith('/credit/agenda')) return { section: 'Kredit', title: 'Agenda AO' }
-  if (pathname.startsWith('/credit/assignment')) return { section: 'Kredit', title: 'Penugasan AO' }
-  if (pathname.startsWith('/credit/referrals')) return { section: 'Kredit', title: 'Prospek' }
-  if (pathname === '/credit') return { section: 'Kredit', title: 'Ringkasan Kredit' }
+  if (pathname.startsWith('/credit')) {
+    const item = [...creditMenuItems].reverse().find(({ path }) => pathname === path || (path !== '/credit' && pathname.startsWith(`${path}/`)))
+    return { section: 'Kredit', title: item?.label || creditMenuItems[0].label }
+  }
   if (pathname === '/audit-log') return { section: 'Keamanan', title: 'Audit Log' }
   if (pathname === '/account-handle') return { section: 'Ruang kerja', title: 'Account Handle' }
-  if (pathname === '/') return { section: 'Ruang kerja', title: 'Ringkasan' }
+  if (pathname === '/') return { section: 'Ruang kerja', title: collectionNavigationLabels.dashboard }
   const segments = pathname.split('/').filter(Boolean)
   if (segments[0] === 'account-handle' && segments[1] === 'ph') {
     if (segments.includes('riwayat')) return { section: 'Account Handle · PH', title: 'Riwayat kunjungan' }
     if (segments.includes('kunjungan')) return { section: 'Account Handle · PH', title: segments.includes('new') ? 'Catat kunjungan' : 'Detail kunjungan' }
     return { section: 'Account Handle · PH', title: 'Detail debitur' }
   }
-  if (segments[0] === 'setting_rbac') return { section: 'Administrasi', title: 'Matrix Akses Menu' }
+  if (segments[0] === 'setting_rbac') return { section: 'Administrasi', title: collectionNavigationLabels.accessMatrix }
   if (segments[0] === 'collection' && segments[1] === 'hapus-buku') {
     if (segments[2] === 'kunjungan') return { section: 'Hapus Buku', title: 'Rekap kunjungan PH' }
+    if (segments[2] === 'laporan') return { section: 'Hapus Buku', title: collectionNavigationLabels.phReport }
     if (segments[2] === 'progres-mapping') return { section: 'Aktivitas', title: segments[3] ? 'Rekening Mapping PH' : 'Progres Mapping PH' }
     if (segments[3] === 'kunjungan' && segments[4] === 'new') return { section: 'Hapus Buku', title: 'Catat kunjungan' }
     if (segments[3] === 'kunjungan' && segments[4]) return { section: 'Hapus Buku', title: 'Detail kunjungan' }

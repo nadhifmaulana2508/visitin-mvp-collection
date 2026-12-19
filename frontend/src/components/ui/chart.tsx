@@ -1,6 +1,7 @@
 import { createContext, useContext, type CSSProperties, type ReactNode } from 'react'
 import {
   Area,
+  AreaChart,
   CartesianGrid,
   Legend,
   ResponsiveContainer,
@@ -42,16 +43,18 @@ export function ChartContainer({
   id,
   config,
   className = '',
+  style,
   children,
 }: {
   id?: string
   config: ChartConfig
   className?: string
+  style?: CSSProperties
   children: ReactNode
 }) {
   const chartId = id || `chart-${Math.random().toString(36).slice(2, 9)}`
   return <ChartContext.Provider value={{ config }}>
-    <div className={`chart-container ${className}`} data-chart={chartId}>
+    <div className={`chart-container ${className}`} data-chart={chartId} style={style}>
       <style>{chartCss(config, chartId)}</style>
       <ResponsiveContainer>{children as never}</ResponsiveContainer>
     </div>
@@ -105,4 +108,4 @@ export function ChartLegendContent({ payload }: { payload?: Array<{ value?: stri
   </div>
 }
 
-export { Area, CartesianGrid, XAxis, YAxis }
+export { Area, AreaChart, CartesianGrid, XAxis, YAxis }

@@ -6,6 +6,7 @@ import { FilterMenuSelect } from '@/components/filter-menu-select'
 import { VisitinKpis, type VisitinKpiItem } from '@/components/visitin-kpis'
 import { VisitinTable, type DataTableDateRange, type DataTableFilterShortcutItem, type DataTableServerColumnFilter, type DataTableServerSorting } from '@/components/data-table'
 import { PageHeader } from '@/components/page-header'
+import { collectionNavigationLabels } from '@/components/collection-navigation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -206,9 +207,9 @@ export function CollectionCreditVisitRecapPage() {
   const summary = data?.summary
   const previousSummary = comparison?.summary
   const kpiItems: VisitinKpiItem[] = [
-    { id: 'visits', label: 'Kunjungan', value: summary ? countFormatter.format(summary.visit_count) : '—', icon: <MapPin size={16} />, trend: summary && previousSummary && comparisonRange ? makeTrend(summary.visit_count, previousSummary.visit_count) : undefined },
-    { id: 'debtors', label: 'Debitur dikunjungi', value: summary ? countFormatter.format(summary.debtor_count) : '—', icon: <UserRound size={16} />, trend: summary && previousSummary && comparisonRange ? makeTrend(summary.debtor_count, previousSummary.debtor_count) : undefined },
-    { id: 'employees', label: 'Petugas', value: summary ? countFormatter.format(summary.employee_count) : '—', icon: <UserRound size={16} />, trend: summary && previousSummary && comparisonRange ? makeTrend(summary.employee_count, previousSummary.employee_count) : undefined },
+    { id: 'visits', label: 'Kunjungan', value: summary ? countFormatter.format(summary.visit_count) : '—', icon: <MapPin size={16} />, trend: summary && previousSummary && comparisonRange ? makeTrend(summary.visit_count, previousSummary.visit_count) : undefined, chart: summary && previousSummary && comparisonRange ? [{ label: comparisonRange.label, value: previousSummary.visit_count }, { label: 'Periode ini', value: summary.visit_count }] : undefined },
+    { id: 'debtors', label: 'Debitur dikunjungi', value: summary ? countFormatter.format(summary.debtor_count) : '—', icon: <UserRound size={16} />, trend: summary && previousSummary && comparisonRange ? makeTrend(summary.debtor_count, previousSummary.debtor_count) : undefined, chart: summary && previousSummary && comparisonRange ? [{ label: comparisonRange.label, value: previousSummary.debtor_count }, { label: 'Periode ini', value: summary.debtor_count }] : undefined },
+    { id: 'employees', label: 'Petugas', value: summary ? countFormatter.format(summary.employee_count) : '—', icon: <UserRound size={16} />, trend: summary && previousSummary && comparisonRange ? makeTrend(summary.employee_count, previousSummary.employee_count) : undefined, chart: summary && previousSummary && comparisonRange ? [{ label: comparisonRange.label, value: previousSummary.employee_count }, { label: 'Periode ini', value: summary.employee_count }] : undefined },
   ]
   const officeOptions = (data?.offices || []).map((item) => ({ value: item.kode_kantor, label: `${item.kode_kantor} · ${item.nama_kantor}` }))
   const columnFiltersForTable: DataTableServerColumnFilter[] = [
@@ -251,6 +252,7 @@ export function CollectionCreditVisitRecapPage() {
   const resetTableFilters = () => { setSearch(''); setColumnFilters({}); setOffice('all'); setKorwil('all'); setActionType(''); setDateRange({ preset: 'month', from: `${today.slice(0, 7)}-01`, to: today }); setClosingDate(defaultClosingDate()); setActualDate(today); setPerPage(25); setSortBy(''); setSortDirection('desc'); setPage(1) }
   const recapReturnTo = `/collection/kredit/kunjungan?${paramsKey}`
   return <div className="page-stack credit-visit-recap-page">
+    <PageHeader title={collectionNavigationLabels.creditVisits} />
     <VisitinKpis items={kpiItems} ariaLabel="Ringkasan rekap kunjungan kredit" columns={3} className="ph-visit-recap-kpis" />
     <section className="credit-prospect-list" aria-busy={state === 'loading'}>
       <div className="credit-table-content">

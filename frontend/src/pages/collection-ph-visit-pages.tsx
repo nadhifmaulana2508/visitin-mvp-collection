@@ -7,6 +7,7 @@ import { CollectionVisitActionBadge } from '@/components/collection-visit-action
 import { VisitinKpis, type VisitinKpiItem } from '@/components/visitin-kpis'
 import { VisitinTable, type DataTableDateRange, type DataTableServerColumnFilter, type DataTableServerSorting } from '@/components/data-table'
 import { PageHeader } from '@/components/page-header'
+import { collectionNavigationLabels } from '@/components/collection-navigation'
 import {
   ArrowLeft,
   ArrowRight,
@@ -1303,11 +1304,11 @@ export function CollectionPhVisitRecapPage() {
     return { direction: difference > 0 ? 'up' as const : difference < 0 ? 'down' as const : 'flat' as const, icon: difference > 0 ? <ArrowUp size={14} /> : difference < 0 ? <ArrowDown size={14} /> : <Minus size={14} />, label, context: comparisonRange?.context, title: comparisonRange?.title, tone: neutral ? 'neutral' as const : difference > 0 ? 'positive' as const : difference < 0 ? 'negative' as const : 'neutral' as const }
   }
   const kpiItems: VisitinKpiItem[] = [
-    { id: 'visits', label: 'Kunjungan', value: countFormatter.format(summary.visit_count), icon: <MapPin size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.visit_count, priorSummary.visit_count) : undefined },
-    { id: 'debtors', label: 'Debitur dikunjungi', value: countFormatter.format(summary.debtor_count), icon: <UserRound size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.debtor_count, priorSummary.debtor_count) : undefined },
-    { id: 'employees', label: 'Petugas', value: countFormatter.format(summary.employee_count), icon: <UserRound size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.employee_count, priorSummary.employee_count) : undefined },
-    { id: 'promises', label: 'Nominal janji bayar', value: formatPhCurrency(summary.total_promise_amount), valueSize: 'compact', icon: <CalendarClock size={16} />, trend: priorSummary && comparisonRange ? makeTrend(Number(summary.total_promise_amount || 0), Number(priorSummary.total_promise_amount || 0)) : undefined },
-    { id: 'amount-call', label: 'Amount Call', value: amountCall.available ? formatPhCurrency(summary.total_amount_call) : '—', valueSize: 'compact', icon: <Wallet size={16} />, trend: amountCall.available && comparisonRange ? comparison?.amount_call.available && priorSummary ? makeTrend(Number(summary.total_amount_call || 0), Number(priorSummary.total_amount_call || 0)) : { direction: 'flat', icon: null, label: '', status: 'Data pembanding belum tersedia', title: 'Data pembanding Amount Call belum tersedia', tone: 'neutral' } : undefined },
+    { id: 'visits', label: 'Kunjungan', value: countFormatter.format(summary.visit_count), icon: <MapPin size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.visit_count, priorSummary.visit_count) : undefined, chart: priorSummary && comparisonRange ? [{ label: comparisonRange.context || 'Periode pembanding', value: priorSummary.visit_count }, { label: 'Periode ini', value: summary.visit_count }] : undefined },
+    { id: 'debtors', label: 'Debitur dikunjungi', value: countFormatter.format(summary.debtor_count), icon: <UserRound size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.debtor_count, priorSummary.debtor_count) : undefined, chart: priorSummary && comparisonRange ? [{ label: comparisonRange.context || 'Periode pembanding', value: priorSummary.debtor_count }, { label: 'Periode ini', value: summary.debtor_count }] : undefined },
+    { id: 'employees', label: 'Petugas', value: countFormatter.format(summary.employee_count), icon: <UserRound size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.employee_count, priorSummary.employee_count) : undefined, chart: priorSummary && comparisonRange ? [{ label: comparisonRange.context || 'Periode pembanding', value: priorSummary.employee_count }, { label: 'Periode ini', value: summary.employee_count }] : undefined },
+    { id: 'promises', label: 'Nominal janji bayar', value: formatPhCurrency(summary.total_promise_amount), valueSize: 'compact', icon: <CalendarClock size={16} />, trend: priorSummary && comparisonRange ? makeTrend(Number(summary.total_promise_amount || 0), Number(priorSummary.total_promise_amount || 0)) : undefined, chart: priorSummary && comparisonRange ? [{ label: comparisonRange.context || 'Periode pembanding', value: Number(priorSummary.total_promise_amount || 0), formattedValue: formatPhCurrency(priorSummary.total_promise_amount) }, { label: 'Periode ini', value: Number(summary.total_promise_amount || 0), formattedValue: formatPhCurrency(summary.total_promise_amount) }] : undefined },
+    { id: 'amount-call', label: 'Amount Call', value: amountCall.available ? formatPhCurrency(summary.total_amount_call) : '—', valueSize: 'compact', icon: <Wallet size={16} />, trend: amountCall.available && comparisonRange ? comparison?.amount_call.available && priorSummary ? makeTrend(Number(summary.total_amount_call || 0), Number(priorSummary.total_amount_call || 0)) : { direction: 'flat', icon: null, label: '', status: 'Data pembanding belum tersedia', title: 'Data pembanding Amount Collect belum tersedia', tone: 'neutral' } : undefined, chart: amountCall.available && comparison?.amount_call.available && priorSummary && comparisonRange ? [{ label: comparisonRange.context || 'Periode pembanding', value: Number(priorSummary.total_amount_call || 0), formattedValue: formatPhCurrency(priorSummary.total_amount_call) }, { label: 'Periode ini', value: Number(summary.total_amount_call || 0), formattedValue: formatPhCurrency(summary.total_amount_call) }] : undefined },
   ]
   const advancedFilters = <CollectionFiltersPopover
     korwils={korwils}
@@ -1338,6 +1339,7 @@ export function CollectionPhVisitRecapPage() {
   />
 
   return <div className="page-stack ph-visit-recap-page">
+    <PageHeader title={collectionNavigationLabels.phVisits} />
     <VisitinKpis items={kpiItems} ariaLabel="Ringkasan rekap kunjungan PH" columns={5} className="ph-visit-recap-kpis" />
     <section className="credit-prospect-list" aria-busy={state === 'loading'}>
       <div className="credit-table-content">

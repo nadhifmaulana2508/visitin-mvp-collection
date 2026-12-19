@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
 import { PageHeader } from '@/components/page-header'
+import { collectionNavigationLabels } from '@/components/collection-navigation'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { appContext } from '@/lib/app-context'
@@ -219,6 +220,7 @@ export function CollectionPhMappingProgressPage() {
   }
 
   return <div className="page-stack ph-visit-recap-page ph-mapping-progress-page">
+    <PageHeader title={collectionNavigationLabels.phMappingProgress} />
     <div className="ph-mapping-view-controls">
       <div className="ph-mapping-recap-toggle" role="group" aria-label="Tampilan rekap">
         <Button type="button" size="sm" variant={recapMode === 'employee' ? 'secondary' : 'outline'} aria-pressed={recapMode === 'employee'} onClick={() => { setRecapMode('employee'); setPage(1) }}><UsersRound size={14} />Rekap pegawai</Button>

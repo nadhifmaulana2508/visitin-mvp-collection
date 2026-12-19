@@ -2,12 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Link } from 'react-router-dom'
-import { BadgeCheck, Building2, CalendarDays, Coins, Download, FileSpreadsheet, Footprints, FolderKanban, MapPin, Save, Search, ShieldCheck, ShieldX, TriangleAlert, Upload, UserRoundCog, Wallet, X } from 'lucide-react'
+import { BadgeCheck, Building2, CalendarDays, Coins, CreditCard, Download, FileSpreadsheet, Footprints, FolderKanban, Hash, MapPin, Save, Search, ShieldCheck, ShieldX, TriangleAlert, Upload, UserRoundCog, Wallet, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { DataTable } from '@/components/data-table'
+import { VisitinTable, type DataTableServerColumnFilter, type DataTableServerSorting } from '@/components/data-table'
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
-import { CollectionReportToggle, CollectionSearchPopover } from '@/components/collection-toolbar-actions'
+import { CollectionReportToggle } from '@/components/collection-toolbar-actions'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
+import { VisitinKpis, type VisitinKpiItem } from '@/components/visitin-kpis'
+import { PageHeader } from '@/components/page-header'
+import { collectionNavigationLabels } from '@/components/collection-navigation'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -261,6 +264,7 @@ export function CollectionPhListPage() {
   const [desaFilter, setDesaFilter] = useState('all')
   const [page, setPage] = useState(1)
   const [perPage, setPerPage] = useState(25)
+  const [serverSorting, setServerSorting] = useState<DataTableServerSorting>(null)
   const [reload, setReload] = useState(0)
   const [mappingMode, setMappingMode] = useState(false)
   const [selectedAccounts, setSelectedAccounts] = useState<Array<{ kode_kantor: string; nomor_rekening: string }>>([])
@@ -303,6 +307,10 @@ export function CollectionPhListPage() {
     value.set('visit_status', visitStatus)
     value.set('promise_action', promiseAction)
     value.set('visit_frequency', visitFrequency)
+    if (serverSorting) {
+      value.set('sort_by', serverSorting.id)
+      value.set('sort_dir', serverSorting.desc ? 'desc' : 'asc')
+    }
     if (kabupatenFilter !== 'all') value.set('kabupaten_kota', kabupatenFilter)
     if (kecamatanFilter !== 'all') value.set('kecamatan', kecamatanFilter)
     if (desaFilter !== 'all') value.set('desa', desaFilter)
@@ -310,11 +318,13 @@ export function CollectionPhListPage() {
     if (debouncedSearch) value.set('q', debouncedSearch)
     if (officeFilter !== 'all') value.set('kode_kantor', officeFilter)
     return value
-  }, [actualDate, createdFilter, debouncedSearch, desaFilter, kabupatenFilter, kecamatanFilter, korwilFilter, officeFilter, page, paymentStatus, perPage, picStatus, promiseAction, visitFrequency, visitStatus, writeoffYear])
+  }, [actualDate, createdFilter, debouncedSearch, desaFilter, kabupatenFilter, kecamatanFilter, korwilFilter, officeFilter, page, paymentStatus, perPage, picStatus, promiseAction, serverSorting, visitFrequency, visitStatus, writeoffYear])
   const summaryParams = useMemo(() => {
     const value = new URLSearchParams(params)
     value.delete('page')
     value.delete('per_page')
+    value.delete('sort_by')
+    value.delete('sort_dir')
     return value
   }, [params])
   const summaryKey = ['collection', 'ph-list-summary', basePath, reload, summaryParams.toString()]
@@ -676,7 +686,7 @@ export function CollectionPhListPage() {
   }
 
   const tableColumns = useMemo<ColumnDef<PhDebtor>[]>(() => [
-    { id: 'debtor', accessorKey: 'nama_nasabah', header: mappingMode ? 'Pilih · Debitur / rekening' : 'Debitur / rekening', cell: ({ row }) => {
+    { id: 'debtor', accessorKey: 'nama_nasabah', header: mappingMode ? 'Pilih · Debitur' : 'Debitur', cell: ({ row }) => {
       const debtor = row.original
       return <div className="ph-debtor-cell-inner">
         {mappingMode && <Checkbox
@@ -689,13 +699,13 @@ export function CollectionPhListPage() {
         <div className="ph-debtor-cell-details">
           <Link className="ph-debtor-link" to={debtorDetailHref(debtor.nomor_rekening, createdFilter, actualDate)}>
             <strong>{debtor.nama_nasabah || 'Nama tidak tersedia'}</strong>
-            <span>{debtor.nomor_rekening}</span>
           </Link>
-          {debtor.nomor_rekening_lama && <small>Rekening lama: {debtor.nomor_rekening_lama}</small>}
-          {debtor.alamat && <small className="ph-debtor-address" title={debtor.alamat}>{debtor.alamat}</small>}
         </div>
       </div>
     } },
+    { id: 'account', accessorKey: 'nomor_rekening', header: 'Rekening', cell: ({ row }) => <Link className="ph-account-link" to={debtorDetailHref(row.original.nomor_rekening, createdFilter, actualDate)}>{row.original.nomor_rekening || '—'}</Link> },
+    { id: 'old_account', accessorKey: 'nomor_rekening_lama', header: 'Rekening lama', cell: ({ row }) => row.original.nomor_rekening_lama || '—' },
+    { id: 'address', accessorKey: 'alamat', header: 'Alamat', cell: ({ row }) => <span className="ph-address-cell" title={row.original.alamat || undefined}>{row.original.alamat || '—'}</span> },
     { id: 'balance', accessorKey: 'saldo_hapus_buku', header: 'Plafond / Saldo PH', cell: ({ row }) => <div className="ph-dual-balance"><span>Plafond<strong>{formatCurrency(row.original.plafond)}</strong></span><span>Saldo PH<strong>{formatCurrency(row.original.saldo_ph)}</strong></span></div> },
     { id: 'amount_call', accessorKey: 'amount_call', header: 'Amount Collect', cell: ({ row }) => <><strong>{formatCurrency(row.original.amount_call ?? null)}</strong><span>Terakhir · {formatSourceDate(row.original.last_payment?.transaction_date ?? null)}</span></> },
     { id: 'payment_status', accessorKey: 'payment_status', header: 'Status bayar', cell: ({ row }) => <Badge variant="outline" className={`status-badge ${row.original.payment_status === 'paid' ? 'status-promise' : row.original.payment_status === 'unpaid' ? 'status-followup' : 'status-done'}`}>{paymentStatusLabel(row.original.payment_status)}</Badge> },
@@ -708,8 +718,70 @@ export function CollectionPhListPage() {
     </div> },
   ], [actualDate, createdFilter, mappingMode, mappingOfficeCode, selectedAccounts, toggleSelection])
 
+  const serverColumnFilters: DataTableServerColumnFilter[] = [
+    { id: 'debtor', label: 'Debitur / rekening / alamat', value: debouncedSearch, onChange: updateSearch, placeholder: 'Cari di semua kolom' },
+    { id: 'payment_status', label: 'Status bayar', value: paymentStatus === 'all' ? '' : paymentStatus, onChange: (value) => { setPaymentStatus(value || 'all'); setPage(1) }, options: [{ value: 'paid', label: 'Sudah bayar' }, { value: 'unpaid', label: 'Belum bayar' }] },
+    { id: 'visit_status', label: 'Status kunjungan', value: visitStatus === 'all' ? '' : visitStatus, onChange: (value) => { setVisitStatus(value || 'all'); setPage(1) }, options: [{ value: 'visited', label: 'Sudah dikunjungi' }, { value: 'contacted', label: 'Berhasil ditemui' }, { value: 'non_contacted', label: 'Belum berhasil ditemui' }, { value: 'none', label: 'Belum ada kunjungan' }] },
+    { id: 'visit_frequency', label: 'Kunjungan', value: visitFrequency === 'all' ? '' : visitFrequency, onChange: (value) => { setVisitFrequency(value || 'all'); setPage(1) }, options: [{ value: '0', label: 'Belum pernah' }, { value: '1', label: '1 kali' }, { value: '2_3', label: '2–3 kali' }, { value: '4_plus', label: '4 kali atau lebih' }] },
+    { id: 'promise', label: 'Janji terakhir', value: promiseAction === 'all' ? '' : promiseAction, onChange: (value) => { setPromiseAction(value || 'all'); setPage(1) }, options: [{ value: 'PTP', label: 'PTP' }, { value: 'PET', label: 'PET' }, { value: 'PPK', label: 'PPK' }, { value: 'LNS', label: 'LNS' }, { value: 'RES', label: 'RES' }, { value: 'none', label: 'Belum ada janji' }] },
+    { id: 'office', label: 'Kantor', value: officeFilter === 'all' ? '' : officeFilter, onChange: (value) => updateOffice(value || 'all'), options: officeOptions.map((office) => ({ value: office.kode_kantor, label: `${office.kode_kantor} · ${office.nama_kantor}` })) },
+  ]
+
+  const kpiItems: VisitinKpiItem[] = [
+    { id: 'ph-accounts', label: 'Rekening dalam daftar', value: data ? countFormatter.format(data.summary.total_accounts) : state === 'loading' ? '—' : '0', icon: <FolderKanban size={16} /> },
+    { id: 'ph-balance', label: 'Total saldo PH', value: data ? formatCurrency(data.summary.total_saldo_ph) : state === 'loading' ? '—' : 'Rp 0', valueSize: 'compact', icon: <Wallet size={16} /> },
+  ]
+
+  const advancedFilters = <CollectionFiltersPopover
+    open={filterOpen}
+    onOpenChange={setFilterOpen}
+    standardTrigger
+    korwils={korwilOptions}
+    offices={officeOptions}
+    korwilValue={korwilFilter}
+    officeValue={officeFilter}
+    additionalActiveCount={Number(createdFilter !== '2026-11-30') + Number(actualDate !== defaultActualDate('2026-11-30')) + Number(writeoffYear !== 'all') + Number(paymentStatus !== 'all') + Number(picStatus !== 'all') + Number(visitStatus !== 'all') + Number(promiseAction !== 'all') + Number(visitFrequency !== 'all') + Number(kabupatenFilter !== 'all') + Number(kecamatanFilter !== 'all') + Number(desaFilter !== 'all')}
+    onKorwilChange={updateKorwil}
+    onOfficeChange={updateOffice}
+    onResetAdditional={resetAdditionalFilters}
+    filterItems={[
+      { id: 'writeoff-year', label: 'Tahun hapus buku', active: writeoffYear !== 'all', content: <FilterMenuSelect inline id="ph-writeoff-year-shortcut" ariaLabel="Filter tahun hapus buku" value={writeoffYear} onValueChange={(value) => { setWriteoffYear(value); setPage(1) }} options={writeoffYearOptions()} /> },
+      { id: 'payment-status', label: 'Status bayar', active: paymentStatus !== 'all', content: <FilterMenuSelect inline id="ph-payment-status-shortcut" ariaLabel="Filter status pembayaran" value={paymentStatus} onValueChange={(value) => { setPaymentStatus(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'paid', label: 'Sudah bayar' }, { value: 'unpaid', label: 'Belum bayar' }]} /> },
+      { id: 'pic-status', label: 'Status mapping PIC', active: picStatus !== 'all', content: <FilterMenuSelect inline id="ph-pic-status-shortcut" ariaLabel="Filter status mapping PIC" value={picStatus} onValueChange={(value) => { setPicStatus(value as 'all' | 'mapped' | 'unmapped'); setPage(1) }} options={[{ value: 'all', label: 'Semua mapping' }, { value: 'mapped', label: 'Sudah mapping' }, { value: 'unmapped', label: 'Belum mapping' }]} /> },
+      { id: 'visit-status', label: 'Status kunjungan terakhir', active: visitStatus !== 'all', content: <FilterMenuSelect inline id="ph-visit-status-shortcut" ariaLabel="Filter status kunjungan terakhir" value={visitStatus} onValueChange={(value) => { setVisitStatus(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'contacted', label: 'Contacted' }, { value: 'non_contacted', label: 'Non-contacted' }, { value: 'visited', label: 'Sudah dikunjungi' }, { value: 'none', label: 'Belum ada kunjungan' }]} /> },
+      { id: 'promise-action', label: 'Janji bayar terakhir', active: promiseAction !== 'all', content: <FilterMenuSelect inline id="ph-promise-action-shortcut" ariaLabel="Filter janji bayar terakhir" value={promiseAction} onValueChange={(value) => { setPromiseAction(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'none', label: 'Belum ada janji' }, { value: 'PTP', label: 'PTP · Promise to Pay' }, { value: 'PET', label: 'PET · Pick up Promise Taken' }, { value: 'PPK', label: 'PPK · Pick up Payment Collected' }, { value: 'LNS', label: 'LNS · Pelunasan' }, { value: 'RES', label: 'RES · Restruktur' }]} /> },
+      { id: 'visit-frequency', label: 'Frekuensi kunjungan', active: visitFrequency !== 'all', content: <FilterMenuSelect inline id="ph-visit-frequency-shortcut" ariaLabel="Filter frekuensi kunjungan" value={visitFrequency} onValueChange={(value) => { setVisitFrequency(value); setPage(1) }} options={[{ value: 'all', label: 'Semua frekuensi' }, { value: '0', label: 'Belum dikunjungi' }, { value: '1', label: '1 kali' }, { value: '2_3', label: '2–3 kali' }, { value: '4_plus', label: '4 kali atau lebih' }]} /> },
+      { id: 'kabupaten', label: 'Kabupaten / kota', active: kabupatenFilter !== 'all', content: <FilterMenuSelect inline id="ph-kabupaten-shortcut" ariaLabel="Filter kabupaten atau kota" value={kabupatenFilter} onValueChange={(value) => { setKabupatenFilter(value); setKecamatanFilter('all'); setDesaFilter('all'); setPage(1) }} options={[{ value: 'all', label: 'Semua kabupaten / kota' }, ...(regionQuery.data?.kabupaten_kota || []).map((value) => ({ value, label: value }))]} /> },
+      { id: 'kecamatan', label: 'Kecamatan', active: kecamatanFilter !== 'all', content: <FilterMenuSelect inline id="ph-kecamatan-shortcut" ariaLabel="Filter kecamatan" value={kecamatanFilter} onValueChange={(value) => { setKecamatanFilter(value); setDesaFilter('all'); setPage(1) }} disabled={kabupatenFilter === 'all'} options={[{ value: 'all', label: 'Semua kecamatan' }, ...(regionQuery.data?.kecamatan || []).map((value) => ({ value, label: value }))]} /> },
+      { id: 'desa', label: 'Desa', active: desaFilter !== 'all', content: <FilterMenuSelect inline id="ph-desa-shortcut" ariaLabel="Filter desa" value={desaFilter} onValueChange={(value) => { setDesaFilter(value); setPage(1) }} disabled={kabupatenFilter === 'all' || kecamatanFilter === 'all'} options={[{ value: 'all', label: 'Semua desa' }, ...(regionQuery.data?.desa || []).map((value) => ({ value, label: value }))]} /> },
+    ]}
+  />
+
+  const snapshotControls = <div className="ph-snapshot-toolbar" role="group" aria-label="Tanggal snapshot">
+    <label><span>Closing</span><Input className="ph-snapshot-toolbar-input" type="date" value={createdFilter} aria-label="Tanggal Closing" onChange={(event) => updateClosingDate(event.target.value)} /></label>
+    <label><span>Actual</span><Input className="ph-snapshot-toolbar-input" type="date" value={actualDate} min={nextDate(createdFilter)} aria-label="Tanggal Actual" onChange={(event) => { setActualDate(event.target.value || defaultActualDate(createdFilter)); setPage(1) }} /></label>
+  </div>
+
+  const toolbarActions = <div className="collection-toolbar-actions">
+    {snapshotControls}
+    {advancedFilters}
+    <CollectionReportToggle view="list" />
+    <Button type="button" variant="outline" className="ph-mapping-trigger" onClick={() => void downloadPhListExcel()} disabled={listExporting || state !== 'ready'}>
+      <Download size={15} /><span>{listExporting ? 'Menyiapkan Excel…' : 'Ekspor Excel'}</span>
+    </Button>
+    {canManagePhMapping && (!mappingMode ? (
+      <Button type="button" variant="outline" className="ph-mapping-trigger ph-mapping-start" onClick={() => { setSelectedAccounts([]); setMappingMode(true) }} disabled={state !== 'ready' || !data?.items.length}><UserRoundCog size={15} /><span>Mapping</span></Button>
+    ) : <>
+      <Button type="button" className="ph-mapping-trigger" onClick={() => setAssignmentOpen(true)} disabled={selectedAccounts.length === 0}><Save size={15} /><span><span className="ph-mapping-long-label">Simpan mapping</span><span className="ph-mapping-short-label">Simpan</span>{selectedAccounts.length ? ` · ${countFormatter.format(selectedAccounts.length)}` : ''}</span></Button>
+      <Button type="button" variant="ghost" className="ph-mapping-cancel" aria-label="Batalkan pemilihan rekening" title="Batalkan pemilihan rekening" onClick={cancelMappingSelection}><X size={15} /><span>Batal</span></Button>
+    </>)}
+    {(canManagePhMapping || canExportPhMapping) && <Button type="button" variant="outline" className="ph-mapping-trigger" onClick={() => { setMappingImportOpen(true); setMappingImportRows([]); setMappingImportFile(''); setMappingImportError(''); setMappingImportSkipped([]); setMappingImportProgress(0) }} disabled={state !== 'ready'}><FileSpreadsheet size={15} /><span>Excel mapping</span></Button>}
+  </div>
+
   return (
     <div className="page-stack ph-list-page">
+      <PageHeader title={collectionNavigationLabels.phList} />
+      <VisitinKpis items={kpiItems} ariaLabel="Ringkasan Hapus Buku" columns={2} className="ph-list-kpis" />
       <Card className="collection-list-card ph-list-card">
         <CardHeader className="ph-list-header">
           <div className="ph-list-context">
@@ -717,209 +789,17 @@ export function CollectionPhListPage() {
             <span className="ph-list-snapshot">Closing · {formatSourceDate(data?.filters.created || createdFilter)}</span>
             <span className="ph-list-snapshot">Actual · {formatSourceDate(actualDate)}</span>
           </div>
-          <div className="ph-balance-summary"><span>Total saldo PH</span><strong>{data ? formatCurrency(data.summary.total_saldo_ph) : '—'}</strong></div>
         </CardHeader>
         <CardContent className="list-card-content ph-list-content" aria-busy={state === 'loading'}>
-          <div className="ph-list-toolbar">
-            <div className="collection-toolbar-actions">
-              <CollectionSearchPopover value={search} onChange={updateSearch} label="Cari data PH" placeholder="Nama, rekening, alamat, wilayah, atau kantor" />
-              <CollectionReportToggle view="list" />
-              <Button type="button" variant="outline" className="ph-mapping-trigger" onClick={() => void downloadPhListExcel()} disabled={listExporting || state !== 'ready'}>
-                <Download size={15} /><span>{listExporting ? 'Menyiapkan Excel…' : 'Ekspor Excel'}</span>
-              </Button>
-              {canManagePhMapping && (!mappingMode ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="ph-mapping-trigger"
-                  onClick={() => { setSelectedAccounts([]); setMappingMode(true) }}
-                  disabled={state !== 'ready' || !data?.items.length}
-                ><UserRoundCog size={15} /><span>Mapping</span></Button>
-              ) : (
-                <>
-                  <Button
-                    type="button"
-                    className="ph-mapping-trigger"
-                    onClick={() => setAssignmentOpen(true)}
-                    disabled={selectedAccounts.length === 0}
-                  ><Save size={15} /><span><span className="ph-mapping-long-label">Simpan mapping</span><span className="ph-mapping-short-label">Simpan</span>{selectedAccounts.length ? ` · ${countFormatter.format(selectedAccounts.length)}` : ''}</span></Button>
-                  <Button type="button" variant="ghost" className="ph-mapping-cancel" aria-label="Batalkan pemilihan rekening" title="Batalkan pemilihan rekening" onClick={cancelMappingSelection}>
-                    <X size={15} /><span>Batal</span>
-                  </Button>
-                </>
-              ))}
-              {(canManagePhMapping || canExportPhMapping) && <Button type="button" variant="outline" className="ph-mapping-trigger" onClick={() => { setMappingImportOpen(true); setMappingImportRows([]); setMappingImportFile(''); setMappingImportError(''); setMappingImportSkipped([]); setMappingImportProgress(0) }} disabled={state !== 'ready'}>
-                <FileSpreadsheet size={15} /><span>Excel mapping</span>
-              </Button>}
-              <CollectionFiltersPopover
-                open={filterOpen}
-                onOpenChange={setFilterOpen}
-                korwils={korwilOptions}
-                offices={officeOptions}
-                korwilValue={korwilFilter}
-                officeValue={officeFilter}
-                additionalActiveCount={Number(createdFilter !== '2026-11-30') + Number(actualDate !== defaultActualDate('2026-11-30')) + Number(writeoffYear !== 'all') + Number(paymentStatus !== 'all') + Number(picStatus !== 'all') + Number(visitStatus !== 'all') + Number(promiseAction !== 'all') + Number(visitFrequency !== 'all') + Number(kabupatenFilter !== 'all') + Number(kecamatanFilter !== 'all') + Number(desaFilter !== 'all')}
-                onKorwilChange={updateKorwil}
-                onOfficeChange={updateOffice}
-                onResetAdditional={resetAdditionalFilters}
-              >
-                <div className="collection-filter-extra-grid">
-                  <label className="ph-created-filter">
-                    <span>Created · Closing</span>
-                    <Input type="date" value={createdFilter} aria-label="Tanggal Created snapshot Closing" onChange={(event) => updateClosingDate(event.target.value)} />
-                  </label>
-                  <label className="ph-created-filter">
-                    <span>Actual · Harian</span>
-                    <Input
-                      type="date"
-                      value={actualDate}
-                      min={nextDate(createdFilter)}
-                      aria-label="Tanggal Actual atau Harian"
-                      onChange={(event) => { setActualDate(event.target.value || defaultActualDate(createdFilter)); setPage(1) }}
-                    />
-                  </label>
-                  <div className="collection-office-filter-field">
-                    <Label htmlFor="ph-writeoff-year">Tahun hapus buku</Label>
-                    <FilterMenuSelect
-                      id="ph-writeoff-year"
-                      ariaLabel="Filter tahun hapus buku"
-                      value={writeoffYear}
-                      onValueChange={(value) => { setWriteoffYear(value); setPage(1) }}
-                      options={writeoffYearOptions()}
-                    />
-                  </div>
-                  <div className="collection-office-filter-field">
-                    <Label htmlFor="ph-payment-status">Status bayar</Label>
-                    <FilterMenuSelect
-                      id="ph-payment-status"
-                      ariaLabel="Filter status pembayaran"
-                      value={paymentStatus}
-                      onValueChange={(value) => { setPaymentStatus(value); setPage(1) }}
-                      options={[
-                        { value: 'all', label: 'Semua status' },
-                        { value: 'paid', label: 'Sudah bayar' },
-                        { value: 'unpaid', label: 'Belum bayar' },
-                      ]}
-                    />
-                  </div>
-                  <div className="collection-office-filter-field">
-                    <Label htmlFor="ph-pic-status">Status mapping PIC</Label>
-                    <FilterMenuSelect
-                      id="ph-pic-status"
-                      ariaLabel="Filter status mapping PIC"
-                      value={picStatus}
-                      onValueChange={(value) => { setPicStatus(value as 'all' | 'mapped' | 'unmapped'); setPage(1) }}
-                      options={[
-                        { value: 'all', label: 'Semua mapping' },
-                        { value: 'mapped', label: 'Sudah mapping' },
-                        { value: 'unmapped', label: 'Belum mapping' },
-                      ]}
-                    />
-                  </div>
-                  <div className="collection-office-filter-field">
-                    <Label htmlFor="ph-visit-status">Status kunjungan terakhir</Label>
-                    <FilterMenuSelect
-                      id="ph-visit-status"
-                      ariaLabel="Filter status kunjungan terakhir"
-                      value={visitStatus}
-                      onValueChange={(value) => { setVisitStatus(value); setPage(1) }}
-                      options={[
-                        { value: 'all', label: 'Semua status' },
-                        { value: 'contacted', label: 'Contacted' },
-                        { value: 'non_contacted', label: 'Non-contacted' },
-                        { value: 'none', label: 'Belum ada kunjungan' },
-                      ]}
-                    />
-                  </div>
-                  <div className="collection-office-filter-field">
-                    <Label htmlFor="ph-promise-action">Janji bayar terakhir</Label>
-                    <FilterMenuSelect
-                      id="ph-promise-action"
-                      ariaLabel="Filter kode janji bayar terakhir dalam rentang"
-                      value={promiseAction}
-                      onValueChange={(value) => { setPromiseAction(value); setPage(1) }}
-                      options={[
-                        { value: 'all', label: 'Semua status' },
-                        { value: 'none', label: 'Belum ada janji' },
-                        { value: 'PTP', label: 'PTP · Promise to Pay' },
-                        { value: 'PET', label: 'PET · Pick up Promise Taken' },
-                        { value: 'PPK', label: 'PPK · Pick up Payment Collected' },
-                        { value: 'LNS', label: 'LNS · Pelunasan' },
-                        { value: 'RES', label: 'RES · Restruktur' },
-                      ]}
-                    />
-                  </div>
-                  <div className="collection-office-filter-field">
-                    <Label htmlFor="ph-visit-frequency">Frekuensi kunjungan</Label>
-                    <FilterMenuSelect
-                      id="ph-visit-frequency"
-                      ariaLabel="Filter frekuensi kunjungan dalam rentang"
-                      value={visitFrequency}
-                      onValueChange={(value) => { setVisitFrequency(value); setPage(1) }}
-                      options={[
-                        { value: 'all', label: 'Semua frekuensi' },
-                        { value: '0', label: 'Belum dikunjungi' },
-                        { value: '1', label: '1 kali' },
-                        { value: '2_3', label: '2–3 kali' },
-                        { value: '4_plus', label: '4 kali atau lebih' },
-                      ]}
-                    />
-                  </div>
-                  <div className="collection-office-filter-field">
-                    <Label htmlFor="ph-filter-kabupaten">Kabupaten / kota</Label>
-                    <FilterMenuSelect
-                      id="ph-filter-kabupaten"
-                      ariaLabel="Filter kabupaten atau kota"
-                      value={kabupatenFilter}
-                      onValueChange={(value) => { setKabupatenFilter(value); setKecamatanFilter('all'); setDesaFilter('all'); setPage(1) }}
-                      options={[
-                        { value: 'all', label: 'Semua kabupaten / kota' },
-                        ...(regionQuery.data?.kabupaten_kota || []).map((value) => ({ value, label: value })),
-                      ]}
-                    />
-                  </div>
-                  <div className="collection-office-filter-field">
-                    <Label htmlFor="ph-filter-kecamatan">Kecamatan</Label>
-                    <FilterMenuSelect
-                      id="ph-filter-kecamatan"
-                      ariaLabel="Filter kecamatan"
-                      value={kecamatanFilter}
-                      onValueChange={(value) => { setKecamatanFilter(value); setDesaFilter('all'); setPage(1) }}
-                      disabled={kabupatenFilter === 'all'}
-                      options={[
-                        { value: 'all', label: 'Semua kecamatan' },
-                        ...(regionQuery.data?.kecamatan || []).map((value) => ({ value, label: value })),
-                      ]}
-                    />
-                  </div>
-                  <div className="collection-office-filter-field">
-                    <Label htmlFor="ph-filter-desa">Desa</Label>
-                    <FilterMenuSelect
-                      id="ph-filter-desa"
-                      ariaLabel="Filter desa"
-                      value={desaFilter}
-                      onValueChange={(value) => { setDesaFilter(value); setPage(1) }}
-                      disabled={kabupatenFilter === 'all' || kecamatanFilter === 'all'}
-                      options={[
-                        { value: 'all', label: 'Semua desa' },
-                        ...(regionQuery.data?.desa || []).map((value) => ({ value, label: value })),
-                      ]}
-                    />
-                  </div>
-                </div>
-              </CollectionFiltersPopover>
-            </div>
-            <span className="ph-result-count" aria-live="polite">
-              {state === 'ready' && pagination
-                ? `${countFormatter.format(pagination.total_rows)} rekening`
-                : state === 'loading' ? 'Memuat rekening…' : ''}
-            </span>
-          </div>
+
 
           {mappingMode && <div className="ph-mapping-selection-bar" role="status">
-            <span>{mappingOfficeCode
-              ? `${countFormatter.format(selectedAccounts.length)} rekening dipilih · ${mappingOfficeCode} · ${mappingOfficeName}`
-              : 'Pilih rekening dari satu kantor untuk mulai mapping.'}</span>
+            <div className="ph-mapping-selection-copy">
+              <span className="ph-mapping-selection-label">Mode mapping PIC</span>
+              <strong>{mappingOfficeCode
+                ? `${countFormatter.format(selectedAccounts.length)} rekening dipilih · ${mappingOfficeCode} · ${mappingOfficeName}`
+                : 'Pilih rekening dari satu kantor untuk mulai mapping.'}</strong>
+            </div>
             <small>Rekening yang sudah memiliki PIC akan dipindahkan ke pegawai baru.</small>
           </div>}
 
@@ -939,30 +819,8 @@ export function CollectionPhListPage() {
               : 'Ringkasan pembayaran belum tersedia. Data rekening PH tetap ditampilkan.')}
           </div>}
 
-          {state === 'ready' && data && data.items.length > 0 && <>
-            <DataTable
-              columns={tableColumns}
-              data={data.items}
-              ariaLabel="Daftar rekening Hapus Buku"
-              className="ph-desktop-table-wrap"
-              variant="standard"
-              mobileCardMode="off"
-              headerIcons={{ debtor: FolderKanban, balance: Wallet, amount_call: Coins, payment_status: BadgeCheck, visit_status: MapPin, visit_frequency: Footprints, promise: CalendarDays, office: Building2 }}
-              pagination={pagination ? {
-                pageIndex: pagination.page - 1,
-                pageSize: pagination.per_page,
-                pageCount: pagination.total_pages,
-                totalRows: pagination.total_rows,
-                label: `Menampilkan ${countFormatter.format(firstResult)}–${countFormatter.format(lastResult)} dari ${countFormatter.format(pagination.total_rows)}`,
-                pageSizeOptions: [25, 50, 100],
-                onPageChange: (pageIndex) => setPage(pageIndex + 1),
-                onPageSizeChange: (size) => updatePerPage(String(size)),
-              } : undefined}
-              cellClassNames={{ debtor: 'ph-debtor-cell', balance: 'ph-dual-balance-cell', amount_call: 'ph-last-payment-cell ph-amount-collect-cell', visit_status: 'ph-last-payment-cell ph-visit-status-cell', visit_frequency: 'ph-money-cell', promise: 'ph-last-payment-cell', office: 'ph-office-cell' }}
-              headerClassNames={{ balance: 'text-right', amount_call: 'text-right', visit_frequency: 'text-right' }}
-              virtualization={data.items.length >= 100 ? { estimateSize: 64, overscan: 8 } : undefined}
-            />
-            <div className="ph-mobile-results">
+          {state === 'ready' && data && <>
+            {data.items.length > 0 && <div className="ph-mobile-results">
               {data.items.map((debtor) => <PhMobileCard
                 debtor={debtor}
                 closingDate={createdFilter}
@@ -973,15 +831,39 @@ export function CollectionPhListPage() {
                 onSelect={toggleSelection}
                 key={debtor.id}
               />)}
-            </div>
+            </div>}
+            <VisitinTable
+              columns={tableColumns}
+              data={data.items}
+              ariaLabel="Daftar rekening Hapus Buku"
+              className="ph-desktop-table-wrap"
+              variant="standard"
+              mobileCardMode="off"
+              enableSorting
+              serverSorting={serverSorting}
+              onServerSortingChange={(sorting) => { setServerSorting(sorting); setPage(1) }}
+              serverColumnFilters={serverColumnFilters}
+              emptyContent={<div className="credit-table-empty-content"><strong>{debouncedSearch ? 'Rekening tidak ditemukan' : 'Belum ada rekening yang cocok'}</strong><span>{debouncedSearch ? 'Ubah pencarian atau pilihan filter.' : 'Coba ubah filter Hapus Buku.'}</span></div>}
+              externalFilterActive={Boolean(debouncedSearch || korwilFilter !== 'all' || officeFilter !== 'all' || createdFilter !== '2026-11-30' || actualDate !== defaultActualDate('2026-11-30') || writeoffYear !== 'all' || paymentStatus !== 'all' || picStatus !== 'all' || visitStatus !== 'all' || promiseAction !== 'all' || visitFrequency !== 'all' || kabupatenFilter !== 'all' || kecamatanFilter !== 'all' || desaFilter !== 'all')}
+              onResetExternalFilters={() => { updateSearch(''); updateKorwil('all'); resetAdditionalFilters(); setServerSorting(null) }}
+              toolbar={<div className="credit-search"><Search size={16} /><Input value={search} onChange={(event) => updateSearch(event.target.value)} placeholder="Cari nama, rekening, alamat, atau kantor…" aria-label="Cari data Hapus Buku" /></div>}
+              toolbarAfterDate={toolbarActions}
+              headerIcons={{ debtor: FolderKanban, account: CreditCard, old_account: Hash, address: MapPin, balance: Wallet, amount_call: Coins, payment_status: BadgeCheck, visit_status: MapPin, visit_frequency: Footprints, promise: CalendarDays, office: Building2 }}
+              pagination={pagination ? {
+                pageIndex: pagination.page - 1,
+                pageSize: pagination.per_page,
+                pageCount: pagination.total_pages,
+                totalRows: pagination.total_rows,
+                label: `Menampilkan ${countFormatter.format(firstResult)}–${countFormatter.format(lastResult)} dari ${countFormatter.format(pagination.total_rows)}`,
+                pageSizeOptions: [25, 50, 100],
+                onPageChange: (pageIndex) => setPage(pageIndex + 1),
+                onPageSizeChange: (size) => updatePerPage(String(size)),
+                statusText: 'Data diperbarui dari server',
+              } : undefined}
+              cellClassNames={{ debtor: 'ph-debtor-cell', account: 'ph-account-cell', old_account: 'ph-old-account-cell', address: 'ph-address-column-cell', balance: 'ph-dual-balance-cell', amount_call: 'ph-last-payment-cell ph-amount-collect-cell', visit_status: 'ph-last-payment-cell ph-visit-status-cell', visit_frequency: 'ph-money-cell', promise: 'ph-last-payment-cell', office: 'ph-office-cell' }}
+              virtualization={data.items.length >= 100 ? { estimateSize: 64, overscan: 8 } : undefined}
+            />
           </>}
-
-          {state === 'ready' && data && data.items.length === 0 && <div className="ph-empty-state">
-            <Search size={19} aria-hidden="true" />
-            <strong>{debouncedSearch ? 'Tidak ada rekening yang cocok' : 'Belum ada data PH'}</strong>
-            <p>{debouncedSearch ? 'Periksa ejaan atau coba nomor rekening, nama, dan kantor.' : 'Database lokal belum berisi rekening PH.'}</p>
-            {debouncedSearch && <Button variant="ghost" size="sm" onClick={() => updateSearch('')}>Hapus pencarian</Button>}
-          </div>}
 
           {(state === 'error' || state === 'forbidden' || state === 'unauthorized' || state === 'unavailable') && <PhRequestState
             state={state}
@@ -1110,7 +992,7 @@ function PhMobileCard({
   onSelect: (debtor: PhDebtor, checked: boolean) => void
 }) {
   const location = [debtor.alamat, debtor.desa, debtor.kecamatan, debtor.kabupaten_kota].filter(Boolean).join(', ')
-  return <article className={`ph-mobile-card${selectionMode ? ' ph-mobile-card-selectable' : ''}`}>
+  return <article className={`ph-mobile-card${selectionMode ? ' ph-mobile-card-selectable' : ''}${selected ? ' is-selected' : ''}`}>
     <div className="ph-mobile-card-main">
       {selectionMode && <Checkbox
         className="ph-debtor-checkbox"

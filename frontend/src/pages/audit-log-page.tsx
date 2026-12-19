@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageHeader } from '@/components/page-header'
+import { collectionNavigationLabels } from '@/components/collection-navigation'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { appContext } from '@/lib/app-context'
 
@@ -141,7 +142,7 @@ export function AuditLogPage() {
       <PageHeader
         className="visit-page-intro"
         eyebrow={<div className="overline">Keamanan</div>}
-        title="Audit Log"
+        title={collectionNavigationLabels.auditLog}
         description="Riwayat aktivitas penting aplikasi, dicatat menggunakan waktu WIB."
         actions={<Badge variant="outline" className="gap-1.5"><ShieldCheck size={14} /> Akses terbatas</Badge>}
       />

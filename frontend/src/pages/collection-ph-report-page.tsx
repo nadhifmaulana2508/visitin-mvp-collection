@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PageHeader } from '@/components/page-header'
+import { collectionNavigationLabels } from '@/components/collection-navigation'
 import { appContext } from '@/lib/app-context'
 import { formatPhCurrency, loadPhList, type PhDebtor, type PhOfficeOption } from '@/lib/collection-ph-api'
 import { loadPhVisits, type PhVisit, type PhVisitListResponse } from '@/lib/collection-ph-visit-api'
@@ -443,7 +444,7 @@ export function CollectionPhReportPage() {
     } finally { setExporting(false) }
   }
   return <div className="page-stack ph-report-page">
-    <PageHeader eyebrow={<div className="overline">Hapus Buku · Monitoring</div>} title="Rekap Laporan PH per KC" description="Pilih tanggal dan KC untuk melihat data Visitin menurut bagian template. Salin semua informasi atau per bagian ke template laporan Anda." actions={<Button type="button" variant="outline" onClick={() => { setClosing(defaultClosingDate); setActual(todayJakarta()); setOfficeCode('') }}><RefreshCw size={15} /> Atur ulang</Button>} />
+    <PageHeader eyebrow={<div className="overline">Hapus Buku · Monitoring</div>} title={collectionNavigationLabels.phReport} description="Pilih tanggal dan KC untuk melihat data Visitin menurut bagian template. Salin semua informasi atau per bagian ke template laporan Anda." actions={<Button type="button" variant="outline" onClick={() => { setClosing(defaultClosingDate); setActual(todayJakarta()); setOfficeCode('') }}><RefreshCw size={15} /> Atur ulang</Button>} />
     <section className="ph-report-filters" aria-label="Filter laporan PH">
       <div className="form-field"><Label htmlFor="ph-report-date">Tanggal monitoring</Label><Input id="ph-report-date" type="date" min={addDays(closing, 1)} value={actual} onChange={(e) => setActual(e.target.value || todayJakarta())} /></div>
       <div className="form-field"><Label htmlFor="ph-report-closing">Tanggal snapshot / closing PH</Label><Input id="ph-report-closing" type="date" max={addDays(actual, -1)} value={closing} onChange={(e) => { const d = e.target.value || defaultClosingDate; setClosing(d); if (actual <= d) setActual(addDays(d, 1)) }} /></div>

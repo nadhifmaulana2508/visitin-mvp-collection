@@ -169,7 +169,7 @@ export function CollectionFiltersPopover({
     <Popover open={isOpen} onOpenChange={(nextOpen) => {
       setIsOpen(nextOpen)
       if (nextOpen && standardTrigger) {
-        setActiveSubmenu('location')
+        setActiveSubmenu(null)
         setLocationSearch('')
       } else if (!nextOpen) {
         setActiveSubmenu(null)

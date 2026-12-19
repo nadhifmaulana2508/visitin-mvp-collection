@@ -1,15 +1,19 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BadgeDollarSign, CalendarClock, HandCoins, RefreshCw, WalletCards } from 'lucide-react'
+import { ArrowRight, BadgeDollarSign, CalendarCheck2, CalendarClock, HandCoins, RefreshCw, UsersRound } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { appContext } from '@/lib/app-context'
 import { formatPhCurrency, formatPhDate, loadPhList, type PhListResponse } from '@/lib/collection-ph-api'
-import { DashboardDateRangeControls, closingDateForRange, defaultDashboardDateRange, type DashboardDateRange } from '@/components/dashboard-date-range'
+import { closingDateForRange, defaultDashboardDateRange, type DashboardDateRange } from '@/components/dashboard-date-range'
+import { VisitinDateRangeFilter } from '@/components/visitin-date-range-filter'
+import { VisitinKpis } from '@/components/visitin-kpis'
+import { collectionNavigationLabels } from '@/components/collection-navigation'
+import { loadPhVisitSummary, type PhVisitSummaryResponse } from '@/lib/collection-ph-visit-api'
 
-type DashboardData = { accounts: PhListResponse; promiseTargets: PhListResponse }
+type DashboardData = { accounts: PhListResponse; promiseTargets: PhListResponse; visits: PhVisitSummaryResponse | null }
 
 function todayWib() {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
@@ -47,8 +51,9 @@ export function MappedPhDashboardPage() {
   const [dateRange, setDateRange] = useState<DashboardDateRange>(defaultDashboardDateRange)
   const rangeStart = dateRange.start
   const actualDate = dateRange.end
-  const closingDate = useMemo(() => closingDateForRange(actualDate), [actualDate])
+  const closingDate = useMemo(() => closingDateForRange(rangeStart), [rangeStart])
   const today = useMemo(todayWib, [])
+  const canLoadVisits = appContext?.menuAccess?.phVisits !== false
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -72,15 +77,22 @@ export function MappedPhDashboardPage() {
       page: '1',
       per_page: '100',
     })
+    const visitParams = new URLSearchParams({
+      created: closingDate,
+      actual_date: actualDate,
+      range_start: rangeStart,
+      lightweight: '1',
+    })
 
     setLoading(true)
     setError('')
     Promise.all([
       loadPhList(basePath, accountParams, controller.signal, true),
       loadPhList(basePath, promiseParams, controller.signal, true),
-    ]).then(([accounts, promiseTargets]) => {
+      canLoadVisits ? loadPhVisitSummary(basePath, visitParams, controller.signal).catch(() => null) : Promise.resolve(null),
+    ]).then(([accounts, promiseTargets, visits]) => {
       if (controller.signal.aborted) return
-      setData({ accounts, promiseTargets })
+      setData({ accounts, promiseTargets, visits })
     }).catch((reason: unknown) => {
       if (reason instanceof DOMException && reason.name === 'AbortError') return
       setError(reason instanceof Error ? reason.message : 'Ringkasan kelolaan gagal dimuat.')
@@ -89,7 +101,7 @@ export function MappedPhDashboardPage() {
     })
 
     return () => controller.abort()
-  }, [actualDate, basePath, closingDate, rangeStart, reload])
+  }, [actualDate, basePath, canLoadVisits, closingDate, rangeStart, reload])
 
   const summary = data?.accounts.summary
   const amountCallAvailable = data?.accounts.amount_call.available === true
@@ -98,12 +110,25 @@ export function MappedPhDashboardPage() {
 
   return (
     <div className="page-stack mapped-ph-dashboard">
-      <DashboardDateRangeControls range={dateRange} closingDate={closingDate} onChange={setDateRange} />
-      <div className="mapped-ph-stats">
-        <MappedStat label="Rekening kelolaan" value={summary ? new Intl.NumberFormat('id-ID').format(summary.total_accounts) : '—'} detail={`PIC Anda · Closing ${formatPhDate(closingDate)}`} icon={<WalletCards size={17} />} tone="blue" />
-        <MappedStat label="Amount Collect" value={amountCallAvailable ? formatPhCurrency(summary?.total_amount_call ?? null) : loading ? '…' : '—'} detail={`Periode ${formatPhDate(rangeStart)} – ${formatPhDate(actualDate)}`} icon={<HandCoins size={17} />} tone="green" />
-        <MappedStat label="Saldo PH kelolaan" value={balanceAvailable ? formatPhCurrency(summary?.total_saldo_ph ?? null) : loading ? '…' : '—'} detail="Closing dikurangi Amount Collect 1–akhir bulan" icon={<BadgeDollarSign size={17} />} tone="blue" />
+      <h1 className="dashboard-page-title">{collectionNavigationLabels.dashboard}</h1>
+      <div className="dashboard-date-filter-bar">
+        <VisitinDateRangeFilter
+          value={{ preset: dateRange.preset, from: dateRange.start, to: dateRange.end }}
+          showAllDates={false}
+          customMeta={(from) => `Closing ${(closingDateForRange(from || dateRange.start)).split('-').reverse().join('/')}`}
+          onChange={(range) => { if (range) setDateRange({ preset: range.preset, start: range.from, end: range.to }) }}
+        />
       </div>
+      <VisitinKpis
+        items={[
+          { id: 'managed-balance', label: 'Saldo PH', value: balanceAvailable ? formatPhCurrency(summary?.total_saldo_ph ?? null) : loading ? '…' : '—', valueSize: 'compact', description: `${summary ? new Intl.NumberFormat('id-ID').format(summary.total_accounts) : loading ? '…' : '—'} rekening dalam cakupan · Snapshot ${formatPhDate(closingDate)}`, icon: <BadgeDollarSign />, accent: 'blue' },
+          { id: 'managed-amount-collect', label: 'Amount Collect', value: amountCallAvailable ? formatPhCurrency(summary?.total_amount_call ?? null) : loading ? '…' : '—', valueSize: 'compact', description: `${formatPhDate(rangeStart)} – ${formatPhDate(actualDate)} · Estimasi reward ${amountCallAvailable ? formatPhCurrency(summary?.total_estimated_reward ?? null) : loading ? 'menghitung…' : 'belum tersedia'}`, icon: <HandCoins />, accent: 'green' },
+          { id: 'managed-ph-visits', label: 'Kunjungan PH', value: !canLoadVisits ? '—' : data?.visits ? new Intl.NumberFormat('id-ID').format(data.visits.summary.visit_count) : loading ? '…' : '—', description: `${formatPhDate(rangeStart)} – ${formatPhDate(actualDate)}`, icon: <CalendarCheck2 />, accent: 'violet' },
+          { id: 'managed-visited-debtors', label: 'Debitur dikunjungi', value: !canLoadVisits ? '—' : data?.visits ? new Intl.NumberFormat('id-ID').format(data.visits.summary.debtor_count) : loading ? '…' : '—', description: `${formatPhDate(rangeStart)} – ${formatPhDate(actualDate)}`, icon: <UsersRound />, accent: 'teal' },
+        ]}
+        ariaLabel="Ringkasan dashboard PH kelolaan"
+        columns={4}
+      />
 
       {data?.accounts.amount_call.message && <p className="mapped-ph-data-note">{data.accounts.amount_call.message}</p>}
       {error && <div className="mapped-ph-error" role="alert"><span>{error}</span><Button variant="outline" size="sm" onClick={() => setReload((value) => value + 1)}><RefreshCw size={14} /> Coba lagi</Button></div>}
@@ -152,21 +177,4 @@ export function MappedPhDashboardPage() {
       </div>
     </div>
   )
-}
-
-function MappedStat({ label, value, detail, icon, tone, children }: {
-  label: string
-  value: string
-  detail: string
-  icon?: ReactNode
-  tone?: string
-  children?: ReactNode
-}) {
-  return <Card className="stat-card mapped-ph-stat"><CardContent className="stat-card-content">
-    {icon && <div className={`stat-icon tone-${tone}`}>{icon}</div>}
-    <span className="stat-label">{label}</span>
-    <strong className="stat-value">{value}</strong>
-    <span className="stat-detail">{detail}</span>
-    {children}
-  </CardContent></Card>
 }

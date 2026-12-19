@@ -13,6 +13,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { appContext } from '@/lib/app-context'
+import { PageHeader } from '@/components/page-header'
+import { collectionNavigationLabels } from '@/components/collection-navigation'
 import {
   loadRbacBootstrap,
   loadRbacMatrix,
@@ -343,6 +345,7 @@ export function RbacAdminPage() {
 
   return (
     <div className="page-stack rbac-admin-page">
+      <PageHeader title={collectionNavigationLabels.accessMatrix} />
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-3 border-b px-4 py-3 sm:px-5">
           <div className="min-w-0">
