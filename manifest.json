@@ -7,8 +7,8 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f7f8fb",
-  "theme_color": "#2563eb",
+  "background_color": "#fbfbfb",
+  "theme_color": "#fbfbfb",
   "icons": [
     {
       "src": "./pwa-icons/visitin-192.png",

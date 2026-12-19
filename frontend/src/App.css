@@ -2527,3 +2527,14 @@
     .dark .mobile-navigation-pill, .dark .notification-button, .dark .mobile-bottom-nav-inner, .dark .ptp-notification-popover { background: rgb(22 22 22 / 72%); }
   }
 }
+
+@media (max-width: 767px) {
+  .platform-android .mobile-navigation-pill,
+  .platform-android .notification-button,
+  .platform-android .mobile-bottom-nav-inner,
+  .ptp-notification-popover.platform-android-glass { background-color: rgb(255 255 255 / 62%); }
+  .dark .platform-android .mobile-navigation-pill,
+  .dark .platform-android .notification-button,
+  .dark .platform-android .mobile-bottom-nav-inner,
+  .dark .ptp-notification-popover.platform-android-glass { background-color: rgb(22 22 22 / 62%); }
+}
