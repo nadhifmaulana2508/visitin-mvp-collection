@@ -1386,7 +1386,7 @@
 .data-table-filter-shortcut-option-meta svg:first-child:not(:last-child) { color: var(--primary); }
 .data-table-filter-shortcut-reset-row { display: flex; justify-content: flex-end; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
 .data-table-filter-shortcut-submenu { position: static; width: auto; max-height: min(66vh, 480px); border: 0; border-radius: 0; padding: 8px; background: transparent; box-shadow: none; }
-.data-table-filter-shortcut-menu[data-filter-nested="true"] .data-table-filter-shortcut-submenu { box-sizing: border-box; width: 100%; min-width: 0; max-height: min(66vh, 480px); border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--popover); box-shadow: 0 8px 24px rgb(15 23 42 / 12%); }
+.data-table-filter-shortcut-menu[data-filter-nested="true"] .data-table-filter-shortcut-submenu { box-sizing: border-box; width: 100%; min-width: 0; max-height: min(66vh, 480px); border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--popover); box-shadow: 0 4px 14px rgb(15 23 42 / 9%); }
 .data-table-filter-shortcut-back { display: inline-flex; min-height: 34px; align-items: center; gap: 5px; margin: -2px 0 8px -5px; border: 0; border-radius: 5px; padding: 0 5px; color: var(--muted-foreground); background: transparent; font: inherit; font-size: 12px; cursor: pointer; }
 .data-table-filter-shortcut-back:hover { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 5%, transparent); }
 .collection-filter-location-options { display: grid; min-width: 0; gap: 8px; }
@@ -1630,7 +1630,7 @@
   .data-table-filter-shortcut-menu[data-filter-nested="true"] { width: min(300px, calc(100vw - 32px)); max-height: none; overflow: visible; }
   .data-table-filter-shortcut-menu[data-filter-nested="true"] .data-table-filter-shortcut-list { display: none; }
   .data-table-filter-shortcut-submenu { position: static; width: auto; max-height: none; margin: 0; border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }
-  .data-table-filter-shortcut-menu[data-filter-nested="true"] .data-table-filter-shortcut-submenu { width: 100%; max-height: min(70dvh, 520px); overflow-y: auto; border: 0; border-radius: 10px; padding: 8px; background: var(--popover); box-shadow: none; }
+  .data-table-filter-shortcut-menu[data-filter-nested="true"] .data-table-filter-shortcut-submenu { width: 100%; max-height: min(70dvh, 520px); overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; padding: 8px; background: var(--popover); box-shadow: 0 4px 14px rgb(15 23 42 / 9%); }
   .data-table-filter-shortcut-menu[data-filter-nested="true"] .data-table-filter-title { margin-bottom: 7px; font-size: 13px; }
   .data-table-filter-shortcut-menu[data-filter-nested="true"] .filter-menu-select-options,
   .data-table-filter-shortcut-menu[data-filter-nested="true"] .collection-filter-location-options .data-table-filter-option-list { max-height: min(48dvh, 340px); }
