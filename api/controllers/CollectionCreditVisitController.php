@@ -42,12 +42,24 @@ class CollectionCreditVisitController
         $actualDate = $this->dateValue($query, 'actual_date', $defaultActualDate);
         $this->validateClosingDate($closingDate);
         if ($actualDate < $closingDate) sendResponse(400, 'Tanggal actual tidak boleh sebelum tanggal closing.', null);
-        $startDate = (new DateTimeImmutable($closingDate, new DateTimeZone('Asia/Jakarta')))->modify('+1 day')->format('Y-m-d');
-        $endDate = $actualDate;
-        $where[] = 'a.created_at >= :visit_created_start';
-        $where[] = 'a.created_at < DATE_ADD(:visit_created_end, INTERVAL 1 DAY)';
-        $bindings[':visit_created_start'] = $startDate;
-        $bindings[':visit_created_end'] = $endDate;
+        $dateAll = trim((string) ($query['date_all'] ?? '')) === '1';
+        if (!$dateAll) {
+            $createdFrom = trim((string) ($query['created_from'] ?? ''));
+            $createdTo = trim((string) ($query['created_to'] ?? ''));
+            if ($createdFrom !== '' || $createdTo !== '') {
+                if ($createdFrom === '' || $createdTo === '') sendResponse(400, 'Rentang tanggal kunjungan harus diisi lengkap.', null);
+                $createdFrom = $this->dateValue(['created_from' => $createdFrom], 'created_from', '');
+                $createdTo = $this->dateValue(['created_to' => $createdTo], 'created_to', '');
+                if ($createdTo < $createdFrom) sendResponse(400, 'Tanggal akhir kunjungan tidak boleh sebelum tanggal awal.', null);
+            } else {
+                $createdFrom = (new DateTimeImmutable($closingDate, new DateTimeZone('Asia/Jakarta')))->modify('+1 day')->format('Y-m-d');
+                $createdTo = $actualDate;
+            }
+            $where[] = 'a.created_at >= :visit_created_start';
+            $where[] = 'a.created_at < DATE_ADD(:visit_created_end, INTERVAL 1 DAY)';
+            $bindings[':visit_created_start'] = $createdFrom;
+            $bindings[':visit_created_end'] = $createdTo;
+        }
 
         $segmentPlaceholders = [];
         foreach ($allowedSegments as $index => $allowedSegment) {
@@ -59,6 +71,34 @@ class CollectionCreditVisitController
         if ($segmentFilter !== '') {
             $where[] = '(a.segment = :visit_filter_segment OR a.segment IS NULL)';
             $bindings[':visit_filter_segment'] = $segmentFilter;
+        }
+
+        $columnFilters = [
+            'visit_date' => ['a.created_at', 'date'],
+            'debtor' => ['a.nama_nasabah', 'text'],
+            'account' => ['a.no_rekening', 'text'],
+            'action_type_filter' => ['a.jenis_tindakan', 'exact'],
+            'location' => ['a.lokasi_tindakan', 'text'],
+            'promise_amount' => ['a.nominal_janji', 'text'],
+            'amount_collect' => ['a.total_transaksi_kredit', 'text'],
+            'baki_debet' => ['a.nominal_actual', 'text'],
+            'branch' => ['CONCAT(COALESCE(a.kode_kantor, \'\'), \' \, COALESCE(a.nama_kantor, \'\'))', 'text'],
+            'ao' => ['a.kode_ao', 'text'],
+            'author' => ['CONCAT(COALESCE(a.created_by, \'\'), \' \, COALESCE(a.created_by_name, \'\'))', 'text'],
+        ];
+        foreach ($columnFilters as $filterKey => [$expression, $filterType]) {
+            $value = trim((string) ($query[$filterKey] ?? ''));
+            if ($value === '') continue;
+            $parameter = ':visit_column_' . $filterKey;
+            if ($filterType === 'date') {
+                $value = $this->dateValue([$filterKey => $value], $filterKey, '');
+                $where[] = $expression . ' >= ' . $parameter . ' AND ' . $expression . ' < DATE_ADD(' . $parameter . ', INTERVAL 1 DAY)';
+                $bindings[$parameter] = $value;
+            } else {
+                if (strlen($value) > 100) sendResponse(400, 'Nilai filter kolom terlalu panjang.', null);
+                $where[] = $filterType === 'exact' ? $expression . ' = ' . $parameter : $expression . ' LIKE ' . $parameter;
+                $bindings[$parameter] = $filterType === 'exact' ? strtoupper($value) : '%' . $value . '%';
+            }
         }
 
         $search = trim((string) ($query['q'] ?? ''));
@@ -123,6 +163,18 @@ class CollectionCreditVisitController
             $where[] = 'LPAD(a.kode_kantor, 3, \'0\') IN (' . implode(', ', $placeholders) . ')';
         }
 
+        $sortBy = trim((string) ($query['sort_by'] ?? ''));
+        $sortExpressions = [
+            'visitDate' => 'a.created_at', 'debtor' => 'a.nama_nasabah', 'account' => 'a.no_rekening',
+            'segment' => 'a.segment', 'actionCode' => 'a.kode_tindakan', 'location' => 'a.lokasi_tindakan',
+            'promiseAmount' => 'a.nominal_janji', 'amountCollect' => 'a.total_transaksi_kredit',
+            'bakiDebet' => 'a.nominal_actual', 'branch' => 'a.nama_kantor', 'ao' => 'a.kode_ao', 'author' => 'a.created_by_name',
+        ];
+        if ($sortBy !== '' && !isset($sortExpressions[$sortBy])) sendResponse(400, 'Kolom urutan tidak valid.', null);
+        $sortDirection = strtolower(trim((string) ($query['sort_dir'] ?? 'desc')));
+        if (!in_array($sortDirection, ['asc', 'desc'], true)) sendResponse(400, 'Arah urutan tidak valid.', null);
+        $orderBy = $sortBy !== '' ? $sortExpressions[$sortBy] . ' ' . strtoupper($sortDirection) . ', a.id DESC' : 'a.created_at DESC, a.id DESC';
+
         $page = $this->positiveInteger($query['page'] ?? 1, 'Halaman', 2147483647);
         $perPage = $this->positiveInteger($query['per_page'] ?? 25, 'Jumlah baris', 100);
         if (!in_array($perPage, [25, 50, 100], true)) sendResponse(400, 'Jumlah baris harus 25, 50, atau 100.', null);
@@ -149,7 +201,7 @@ class CollectionCreditVisitController
             $statement = $this->db->prepare('SELECT a.id, a.no_rekening, a.kode_kantor, a.kode_ao, a.ao_employee_id, a.jenis_tindakan, a.kode_tindakan, a.lokasi_tindakan, a.orang_ditemui, a.nominal_janji, a.tanggal_janji, a.keterangan, a.geo_address, a.foto_path, a.created_by, a.created_by_name, a.created_at,
                     a.nama_nasabah, a.alamat, a.nama_kantor, a.segment, a.closing_date, a.actual_date, a.nominal_actual, a.total_transaksi_kredit,
                     ' . $latestPromiseSelect . '
-                FROM ao_credit_portfolio_activities a' . $whereSql . ' ORDER BY a.created_at DESC, a.id DESC LIMIT :visit_limit OFFSET :visit_offset');
+                FROM ao_credit_portfolio_activities a' . $whereSql . ' ORDER BY ' . $orderBy . ' LIMIT :visit_limit OFFSET :visit_offset');
             foreach ($bindings as $key => $value) $statement->bindValue($key, $value);
             $statement->bindValue(':visit_limit', $perPage, PDO::PARAM_INT);
             $statement->bindValue(':visit_offset', $offset, PDO::PARAM_INT);
@@ -229,6 +281,11 @@ class CollectionCreditVisitController
                 'segment' => $segmentFilter,
                 'closing_date' => $closingDate,
                 'actual_date' => $actualDate,
+                'created_from' => $dateAll ? '' : ($createdFrom ?? ''),
+                'created_to' => $dateAll ? '' : ($createdTo ?? ''),
+                'date_all' => $dateAll,
+                'sort_by' => $sortBy,
+                'sort_dir' => $sortDirection,
             ],
             'pagination' => ['page' => $page, 'per_page' => $perPage, 'total_rows' => $total, 'total_pages' => max(1, (int) ceil($total / $perPage))],
         ]);
