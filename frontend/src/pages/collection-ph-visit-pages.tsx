@@ -182,7 +182,7 @@ function shiftIsoDate(value: string, amount: number, unit: 'day' | 'month' | 'ye
 }
 
 function priorVisitPeriod(range: DataTableDateRange): { from: string; to: string; label: string } | null {
-  if (!range || range.preset === 'custom') return null
+  if (!range) return null
   if (range.preset === 'today') {
     const previous = shiftIsoDate(range.from, -1, 'day')
     return { from: previous, to: previous, label: 'vs kemarin' }
@@ -194,7 +194,10 @@ function priorVisitPeriod(range: DataTableDateRange): { from: string; to: string
     const to = shiftIsoDate(range.from, -1, 'day')
     return { from: shiftIsoDate(to, -(length - 1), 'day'), to, label: 'vs 30 hari sebelumnya' }
   }
-  return { from: shiftIsoDate(range.from, -1, 'year'), to: shiftIsoDate(range.to, -1, 'year'), label: 'vs tahun lalu' }
+  if (range.preset === 'year') return { from: shiftIsoDate(range.from, -1, 'year'), to: shiftIsoDate(range.to, -1, 'year'), label: 'vs tahun lalu' }
+  const length = Math.round((Date.parse(`${range.to}T00:00:00Z`) - Date.parse(`${range.from}T00:00:00Z`)) / 86400000) + 1
+  const to = shiftIsoDate(range.from, -1, 'day')
+  return { from: shiftIsoDate(to, -(length - 1), 'day'), to, label: 'vs periode sebelumnya' }
 }
 
 function inferVisitDatePreset(from: string, to: string): DataTableDateRange {
@@ -1073,7 +1076,6 @@ export function CollectionPhVisitRecapPage() {
   const [exporting, setExporting] = useState(false)
   const [state, setState] = useState<VisitRequestState>('loading')
   const [data, setData] = useState<PhVisitListResponse | null>(null)
-  const [kpiSummary, setKpiSummary] = useState<PhVisitSummaryResponse | null>(null)
   const [comparison, setComparison] = useState<PhVisitSummaryResponse | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
   const paramsKey = useMemo(() => {
@@ -1153,15 +1155,6 @@ export function CollectionPhVisitRecapPage() {
       })
     return () => controller.abort()
   }, [basePath, paramsKey, paymentStatus])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    setKpiSummary(null)
-    loadPhVisitSummary(basePath, new URLSearchParams(kpiParamsKey), controller.signal)
-      .then((result) => setKpiSummary(result))
-      .catch((error: unknown) => { if (!(error instanceof DOMException && error.name === 'AbortError')) setKpiSummary(null) })
-    return () => controller.abort()
-  }, [basePath, kpiParamsKey])
 
   useEffect(() => {
     if (!comparisonParamsKey) {
@@ -1328,8 +1321,6 @@ export function CollectionPhVisitRecapPage() {
     resetAdditionalFilters()
   }
   const filtersActive = search.trim() !== '' || korwilFilter !== 'all' || officeFilter !== 'all' || employeeFilter !== 'all' || Boolean(visitDateFilter || debtorFilter || accountFilter || actionCodeFilter || locationFilter || promiseAmountFilter || amountCallFilter || phBalanceFilter) || writeoffYear !== 'all' || paymentStatus !== 'all' || visitStatus !== 'all' || promiseAction !== 'all' || visitFrequency !== 'all' || Boolean(kabupatenFilter !== 'all' || kecamatanFilter !== 'all' || desaFilter !== 'all') || closingDate !== '2026-11-30' || actualDate !== defaultActualDate('2026-11-30')
-  const kpiMetrics = kpiSummary?.summary
-  const kpiAmountCall = kpiSummary?.amount_call
   const priorSummary = comparison?.summary
   const comparisonRange = comparisonPeriod ? {
     context: comparisonPeriod.label,
@@ -1343,11 +1334,11 @@ export function CollectionPhVisitRecapPage() {
     return { direction: difference > 0 ? 'up' as const : difference < 0 ? 'down' as const : 'flat' as const, icon: difference > 0 ? <ArrowUp size={14} /> : difference < 0 ? <ArrowDown size={14} /> : <Minus size={14} />, label, context: comparisonRange?.context, title: comparisonRange?.title, tone: neutral ? 'neutral' as const : difference > 0 ? 'positive' as const : difference < 0 ? 'negative' as const : 'neutral' as const }
   }
   const kpiItems: VisitinKpiItem[] = [
-    { id: 'visits', label: 'Kunjungan', value: kpiMetrics ? countFormatter.format(kpiMetrics.visit_count) : '—', icon: <MapPin size={16} />, trend: kpiMetrics && priorSummary && comparisonRange ? makeTrend(kpiMetrics.visit_count, priorSummary.visit_count) : undefined },
-    { id: 'debtors', label: 'Debitur dikunjungi', value: kpiMetrics ? countFormatter.format(kpiMetrics.debtor_count) : '—', icon: <UserRound size={16} />, trend: kpiMetrics && priorSummary && comparisonRange ? makeTrend(kpiMetrics.debtor_count, priorSummary.debtor_count) : undefined },
-    { id: 'employees', label: 'Petugas', value: kpiMetrics ? countFormatter.format(kpiMetrics.employee_count) : '—', icon: <UserRound size={16} />, trend: kpiMetrics && priorSummary && comparisonRange ? makeTrend(kpiMetrics.employee_count, priorSummary.employee_count) : undefined },
-    { id: 'promises', label: 'Nominal janji bayar', value: kpiMetrics ? formatPhCurrency(kpiMetrics.total_promise_amount) : '—', valueSize: 'compact', icon: <CalendarClock size={16} />, trend: kpiMetrics && priorSummary && comparisonRange ? makeTrend(Number(kpiMetrics.total_promise_amount || 0), Number(priorSummary.total_promise_amount || 0)) : undefined },
-    { id: 'amount-call', label: 'Amount Call', value: kpiMetrics && kpiAmountCall?.available ? formatPhCurrency(kpiMetrics.total_amount_call) : '—', valueSize: 'compact', icon: <Wallet size={16} />, trend: kpiMetrics && kpiAmountCall?.available && comparisonRange ? comparison?.amount_call.available && priorSummary ? makeTrend(Number(kpiMetrics.total_amount_call || 0), Number(priorSummary.total_amount_call || 0)) : { direction: 'flat', icon: null, label: '', status: 'Data pembanding belum tersedia', title: 'Data pembanding Amount Call belum tersedia', tone: 'neutral' } : undefined },
+    { id: 'visits', label: 'Kunjungan', value: countFormatter.format(summary.visit_count), icon: <MapPin size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.visit_count, priorSummary.visit_count) : undefined },
+    { id: 'debtors', label: 'Debitur dikunjungi', value: countFormatter.format(summary.debtor_count), icon: <UserRound size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.debtor_count, priorSummary.debtor_count) : undefined },
+    { id: 'employees', label: 'Petugas', value: countFormatter.format(summary.employee_count), icon: <UserRound size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.employee_count, priorSummary.employee_count) : undefined },
+    { id: 'promises', label: 'Nominal janji bayar', value: formatPhCurrency(summary.total_promise_amount), valueSize: 'compact', icon: <CalendarClock size={16} />, trend: priorSummary && comparisonRange ? makeTrend(Number(summary.total_promise_amount || 0), Number(priorSummary.total_promise_amount || 0)) : undefined },
+    { id: 'amount-call', label: 'Amount Call', value: amountCall.available ? formatPhCurrency(summary.total_amount_call) : '—', valueSize: 'compact', icon: <Wallet size={16} />, trend: amountCall.available && comparisonRange ? comparison?.amount_call.available && priorSummary ? makeTrend(Number(summary.total_amount_call || 0), Number(priorSummary.total_amount_call || 0)) : { direction: 'flat', icon: null, label: '', status: 'Data pembanding belum tersedia', title: 'Data pembanding Amount Call belum tersedia', tone: 'neutral' } : undefined },
   ]
   const advancedFilters = <CollectionFiltersPopover
     korwils={korwils}
