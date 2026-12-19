@@ -42,7 +42,9 @@ class CollectionCreditVisitController
         $actualDate = $this->dateValue($query, 'actual_date', $defaultActualDate);
         $this->validateClosingDate($closingDate);
         if ($actualDate < $closingDate) sendResponse(400, 'Tanggal actual tidak boleh sebelum tanggal closing.', null);
-        $dateAll = trim((string) ($query['date_all'] ?? '')) === '1';
+        $dateAllInput = trim((string) ($query['date_all'] ?? ''));
+        if (!in_array($dateAllInput, ['', '0', '1'], true)) sendResponse(400, 'Parameter rentang tanggal tidak valid.', null);
+        $dateAll = $dateAllInput === '1';
         if (!$dateAll) {
             $createdFrom = trim((string) ($query['created_from'] ?? ''));
             $createdTo = trim((string) ($query['created_to'] ?? ''));
@@ -79,7 +81,10 @@ class CollectionCreditVisitController
             'account' => ['a.no_rekening', 'text'],
             'action_type_filter' => ['a.jenis_tindakan', 'exact'],
             'location' => ['a.lokasi_tindakan', 'text'],
-            'promise_amount' => ['a.nominal_janji', 'text'],
+            'promise_amount' => ["(SELECT promise.nominal_janji FROM ao_credit_portfolio_activities promise
+                WHERE promise.no_rekening = a.no_rekening AND promise.kode_kantor = a.kode_kantor
+                  AND promise.kode_tindakan IN ('PTP', 'PET', 'PPK', 'LNS', 'RES') AND promise.tanggal_janji IS NOT NULL
+                ORDER BY promise.created_at DESC, promise.id DESC LIMIT 1)", 'text'],
             'amount_collect' => ['a.total_transaksi_kredit', 'text'],
             'baki_debet' => ['a.nominal_actual', 'text'],
             'branch' => ['CONCAT(COALESCE(a.kode_kantor, \'\'), \' \, COALESCE(a.nama_kantor, \'\'))', 'text'],
@@ -89,11 +94,14 @@ class CollectionCreditVisitController
         foreach ($columnFilters as $filterKey => [$expression, $filterType]) {
             $value = trim((string) ($query[$filterKey] ?? ''));
             if ($value === '') continue;
-            $parameter = ':visit_column_' . $filterKey;
+                $parameter = ':visit_column_' . $filterKey;
             if ($filterType === 'date') {
                 $value = $this->dateValue([$filterKey => $value], $filterKey, '');
-                $where[] = $expression . ' >= ' . $parameter . ' AND ' . $expression . ' < DATE_ADD(' . $parameter . ', INTERVAL 1 DAY)';
-                $bindings[$parameter] = $value;
+                    $startParameter = $parameter . '_start';
+                    $endParameter = $parameter . '_end';
+                    $where[] = $expression . ' >= ' . $startParameter . ' AND ' . $expression . ' < DATE_ADD(' . $endParameter . ', INTERVAL 1 DAY)';
+                    $bindings[$startParameter] = $value;
+                    $bindings[$endParameter] = $value;
             } else {
                 if (strlen($value) > 100) sendResponse(400, 'Nilai filter kolom terlalu panjang.', null);
                 $where[] = $filterType === 'exact' ? $expression . ' = ' . $parameter : $expression . ' LIKE ' . $parameter;

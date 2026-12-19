@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarClock, Check, ChevronRight, CreditCard, MapPin, Minus, Search, UserRound, Wallet } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarClock, Check, ChevronRight, CreditCard, MapPin, Minus, Search, UserRound, Wallet } from 'lucide-react'
 import { CollectionVisitActionBadge } from '@/components/collection-visit-action-badge'
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
@@ -363,14 +363,6 @@ function RequestState({ title, message }: { title: string; message: string }) {
   return <Card className="ph-request-card"><CardContent className="ph-request-state"><Search size={20} /><strong>{title}</strong><p>{message}</p></CardContent></Card>
 }
 
-function SummaryMetric({ label, value, icon }: { label: string; value: string; icon: ReactNode }) {
-  return <Card className="summary-mini"><CardContent><span className="summary-mini-icon">{icon}</span><span className="summary-mini-label">{label}</span><strong>{value}</strong></CardContent></Card>
-}
-
 function VisitField({ label, value }: { label: string; value: string | null | undefined }) {
   return <div className="ph-visit-field"><span>{label}</span><strong>{value || '—'}</strong></div>
-}
-
-function VisitPagination({ page, totalPages, total, onPageChange }: { page: number; totalPages: number; total: number; onPageChange: (page: number) => void }) {
-  return <div className="ph-visit-pagination"><span>Halaman {page} dari {totalPages} · {countFormatter.format(total)} kunjungan</span><div><Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPageChange(page - 1)}><ChevronLeft size={15} /> Sebelumnya</Button><Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>Berikutnya <ChevronRight size={15} /></Button></div></div>
 }
