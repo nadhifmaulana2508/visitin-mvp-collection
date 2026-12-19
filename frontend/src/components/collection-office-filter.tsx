@@ -183,7 +183,7 @@ export function CollectionFiltersPopover({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        align="end"
+        align={standardTrigger && mobileViewport ? 'start' : 'end'}
         side={standardTrigger && mobileViewport ? 'bottom' : undefined}
         avoidCollisions
         sideOffset={7}
