@@ -1,26 +1,32 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowDown, ArrowLeft, ArrowRight, CalendarClock, Check, ChevronLeft, ChevronRight, CreditCard, Download, ListFilter, MapPin, Minus, RotateCcw, Search, UserRound, Wallet } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarClock, Check, ChevronRight, CreditCard, MapPin, Minus, Search, UserRound, Wallet } from 'lucide-react'
 import { CollectionVisitActionBadge } from '@/components/collection-visit-action-badge'
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
 import { VisitinKpis, type VisitinKpiItem } from '@/components/visitin-kpis'
 import { VisitinTable, type DataTableDateRange, type DataTableServerColumnFilter, type DataTableServerSorting } from '@/components/data-table'
 import { PageHeader } from '@/components/page-header'
-import { Badge, PillBadge } from '@/components/ui/badge'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { formatPhCurrency } from '@/lib/collection-ph-api'
 import { appContext } from '@/lib/app-context'
 import { CreditVisitApiError, loadCreditVisit, loadCreditVisits, loadCreditVisitActionCatalog, type CreditVisit, type CreditVisitAction, type CreditVisitListResponse } from '@/lib/collection-credit-visit-api'
+import type { ColumnDef } from '@tanstack/react-table'
 
 type RequestState = 'loading' | 'ready' | 'error' | 'forbidden' | 'unauthorized' | 'unavailable' | 'not-found'
 const countFormatter = new Intl.NumberFormat('id-ID')
 
 function localDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function addDays(value: string, amount: number) {
+  const date = new Date(`${value}T00:00:00`)
+  date.setDate(date.getDate() + amount)
+  return localDate(date)
 }
 
 function defaultClosingDate() {
@@ -85,18 +91,16 @@ export function CollectionCreditVisitRecapPage() {
   const [korwil, setKorwil] = useState(searchParams.get('korwil') || 'all')
   const [office, setOffice] = useState(searchParams.get('kode_kantor') || 'all')
   const [actionType, setActionType] = useState(searchParams.get('jenis_tindakan') || '')
-  const [actionCode, setActionCode] = useState(searchParams.get('kode_tindakan') || '')
-  const [segmentFilter, setSegmentFilter] = useState(searchParams.get('segment') || '')
   const [search, setSearch] = useState(searchParams.get('q') || '')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [dateRange, setDateRange] = useState<DataTableDateRange>(() => {
-    const from = searchParams.get('created_from') || (searchParams.has('closing_date') ? localDate(new Date(`${initialClosingDate}T00:00:00`).setDate(new Date(`${initialClosingDate}T00:00:00`).getDate() + 1)) : `${today.slice(0, 7)}-01`)
+    const from = searchParams.get('created_from') || (searchParams.has('closing_date') ? addDays(initialClosingDate, 1) : `${today.slice(0, 7)}-01`)
     const to = searchParams.get('created_to') || initialActualDate
     if (searchParams.get('date_all') === '1') return null
     const preset = from === `${today.slice(0, 7)}-01` && to === today ? 'month' : 'custom'
     return { preset, from, to }
   })
-  const [columnFilters, setColumnFilters] = useState<Record<string, string>>(() => Object.fromEntries(['visitDate', 'debtor', 'account', 'segment', 'actionType', 'actionCode', 'location', 'promiseAmount', 'amountCollect', 'bakiDebet', 'branch', 'ao', 'author'].map((key) => [key, searchParams.get(({ visitDate: 'visit_date', actionType: 'action_type_filter', actionCode: 'kode_tindakan', promiseAmount: 'promise_amount', amountCollect: 'amount_collect', bakiDebet: 'baki_debet' } as Record<string, string>)[key] || key) || ''])))
+  const [columnFilters, setColumnFilters] = useState<Record<string, string>>(() => Object.fromEntries(['visitDate', 'debtor', 'account', 'segment', 'actionCode', 'location', 'promiseAmount', 'amountCollect', 'bakiDebet', 'ao', 'author'].map((key) => [key, searchParams.get(({ visitDate: 'visit_date', actionCode: 'kode_tindakan', promiseAmount: 'promise_amount', amountCollect: 'amount_collect', bakiDebet: 'baki_debet' } as Record<string, string>)[key] || key) || ''])))
   const [sortBy, setSortBy] = useState(searchParams.get('sort_by') || '')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>(searchParams.get('sort_dir') === 'asc' ? 'asc' : 'desc')
   const [page, setPage] = useState(Math.max(1, Number(searchParams.get('page')) || 1))
@@ -121,7 +125,7 @@ export function CollectionCreditVisitRecapPage() {
     if (actionType) params.set('jenis_tindakan', actionType)
     if (debouncedSearch) params.set('q', debouncedSearch)
     if (sortBy) { params.set('sort_by', sortBy); params.set('sort_dir', sortDirection) }
-    const queryKeys: Record<string, string> = { visitDate: 'visit_date', debtor: 'debtor', account: 'account', segment: 'segment', actionType: 'action_type_filter', actionCode: 'kode_tindakan', location: 'location', promiseAmount: 'promise_amount', amountCollect: 'amount_collect', bakiDebet: 'baki_debet', branch: 'branch', ao: 'ao', author: 'author' }
+    const queryKeys: Record<string, string> = { visitDate: 'visit_date', debtor: 'debtor', account: 'account', segment: 'segment', actionCode: 'kode_tindakan', location: 'location', promiseAmount: 'promise_amount', amountCollect: 'amount_collect', bakiDebet: 'baki_debet', ao: 'ao', author: 'author' }
     for (const [key, value] of Object.entries(columnFilters)) if (value) params.set(queryKeys[key] || key, value)
     return params.toString()
   }, [closingDate, actualDate, dateRange, page, perPage, office, korwil, actionType, debouncedSearch, sortBy, sortDirection, columnFilters])
@@ -213,12 +217,10 @@ export function CollectionCreditVisitRecapPage() {
   function makeTrend(current: number, previous: number) {
     const difference = current - previous
     const percent = previous === 0 ? null : Math.round(Math.abs(difference) / previous * 100)
-    return { direction: difference > 0 ? 'up' as const : difference < 0 ? 'down' as const : 'flat' as const, icon: difference > 0 ? <ArrowRight size={13} /> : difference < 0 ? <ArrowDown size={13} /> : <Minus size={13} />, label: difference === 0 ? '0%' : `${difference > 0 ? '+' : ''}${countFormatter.format(difference)}${percent === null ? '' : ` · ${percent}%`}`, context: comparisonRange?.label, tone: difference > 0 ? 'positive' as const : difference < 0 ? 'negative' as const : 'neutral' as const }
+    return { direction: difference > 0 ? 'up' as const : difference < 0 ? 'down' as const : 'flat' as const, icon: difference > 0 ? <ArrowUp size={13} /> : difference < 0 ? <ArrowDown size={13} /> : <Minus size={13} />, label: difference === 0 ? '0%' : `${difference > 0 ? '+' : ''}${countFormatter.format(difference)}${percent === null ? '' : ` · ${percent}%`}`, context: comparisonRange?.label, tone: difference > 0 ? 'positive' as const : difference < 0 ? 'negative' as const : 'neutral' as const }
   }
 
   const pagination = data?.pagination
-  const selectedOffice = data?.offices.find((item) => item.kode_kantor === office)
-  const selectedKorwil = data?.korwils.find((item) => item.key === korwil)
   const summary = data?.summary
   const previousSummary = comparison?.summary
   const kpiItems: VisitinKpiItem[] = [
@@ -232,7 +234,7 @@ export function CollectionCreditVisitRecapPage() {
     { id: 'debtor', label: 'Debitur', value: columnFilters.debtor || '', onChange: (value) => updateColumnFilter('debtor', value), placeholder: 'Cari nama debitur' },
     { id: 'account', label: 'Rekening', value: columnFilters.account || '', onChange: (value) => updateColumnFilter('account', value), placeholder: 'Cari nomor rekening' },
     { id: 'segment', label: 'Status kredit', value: columnFilters.segment || '', onChange: (value) => updateColumnFilter('segment', value), options: (data?.allowed_segments || []).map((value) => ({ value, label: value })) },
-    { id: 'actionType', label: 'Jenis tindakan', value: actionType, onChange: setActionType, options: [{ value: 'KUNJUNGAN', label: 'Kunjungan' }, { value: 'TELEPON', label: 'Telepon' }] },
+    { id: 'actionType', label: 'Jenis tindakan', value: actionType, onChange: (value) => { setActionType(value); setPage(1) }, options: [{ value: 'KUNJUNGAN', label: 'Kunjungan' }, { value: 'TELEPON', label: 'Telepon' }, { value: 'LAINNYA', label: 'Lainnya' }] },
     { id: 'actionCode', label: 'Hasil kunjungan', value: columnFilters.actionCode || '', onChange: (value) => updateColumnFilter('actionCode', value), options: actionCatalog.map((action) => ({ value: action.kode_tindakan, label: `${action.kode_tindakan} · ${action.nama_tindakan}` })) },
     { id: 'location', label: 'Lokasi', value: columnFilters.location || '', onChange: (value) => updateColumnFilter('location', value), options: ['Rumah', 'Tempat Usaha', 'Kantor'].map((value) => ({ value, label: value })) },
     { id: 'promiseAmount', label: 'Nominal janji', value: columnFilters.promiseAmount || '', onChange: (value) => updateColumnFilter('promiseAmount', value), placeholder: 'Cari nominal' },
@@ -243,7 +245,7 @@ export function CollectionCreditVisitRecapPage() {
     { id: 'author', label: 'Petugas', value: columnFilters.author || '', onChange: (value) => updateColumnFilter('author', value), placeholder: 'Cari nama petugas' },
     { id: 'korwil', label: 'Korwil', value: korwil === 'all' ? '' : korwil, onChange: (value) => { setKorwil(value || 'all'); setPage(1) }, options: (data?.korwils || []).map((item) => ({ value: item.key, label: item.label })) },
   ]
-  const columns = [
+  const columns: ColumnDef<CreditVisit>[] = [
     { accessorKey: 'created_at', id: 'visitDate', header: 'Waktu', cell: ({ row }: any) => <Link to={visitHref(row.original.id, recapReturnTo)} className="ph-visit-time-link">{formatDateTime(row.original.created_at)}</Link> },
     { accessorKey: 'debtor_name', id: 'debtor', header: 'Debitur', cell: ({ row }: any) => <Link to={visitHref(row.original.id, recapReturnTo)} className="ph-visit-debtor-link"><strong>{row.original.debtor_name || 'Nama tidak tersedia'}</strong><small className="ph-visit-secondary">{row.original.address || 'Alamat belum tersedia'}</small></Link> },
     { accessorKey: 'account', id: 'account', header: 'Rekening', cell: ({ row }: any) => <Link to={visitHref(row.original.id, recapReturnTo)} className="ph-visit-debtor-link"><strong>{row.original.account}</strong><small>{row.original.branch_code} · {row.original.branch_name || 'Kantor'}</small></Link> },
@@ -257,7 +259,7 @@ export function CollectionCreditVisitRecapPage() {
     { accessorKey: 'author_name', id: 'author', header: 'Petugas', enableSorting: false, cell: ({ row }: any) => row.original.author_name || 'Petugas' },
   ]
   const hasExternalFilters = Boolean(search.trim() || office !== 'all' || korwil !== 'all' || actionType || Object.values(columnFilters).some(Boolean) || dateRange === null || (dateRange && (dateRange.from !== `${today.slice(0, 7)}-01` || dateRange.to !== today)) || closingDate !== defaultClosingDate() || actualDate !== today)
-  const resetTableFilters = () => { setSearch(''); setColumnFilters({}); setOffice('all'); setKorwil('all'); setActionType(''); setDateRange({ preset: 'month', from: `${today.slice(0, 7)}-01`, to: today }); setPage(1) }
+  const resetTableFilters = () => { setSearch(''); setColumnFilters({}); setOffice('all'); setKorwil('all'); setActionType(''); setDateRange({ preset: 'month', from: `${today.slice(0, 7)}-01`, to: today }); setClosingDate(defaultClosingDate()); setActualDate(today); setPerPage(25); setSortBy(''); setSortDirection('desc'); setPage(1) }
   const recapReturnTo = `/collection/kredit/kunjungan?${paramsKey}`
   return <div className="page-stack credit-visit-recap-page">
     <VisitinKpis items={kpiItems} ariaLabel="Ringkasan rekap kunjungan kredit" columns={3} className="ph-visit-recap-kpis" />
