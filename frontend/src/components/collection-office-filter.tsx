@@ -185,7 +185,7 @@ export function CollectionFiltersPopover({
       <PopoverContent
         align="end"
         side={standardTrigger && mobileViewport ? 'bottom' : undefined}
-        avoidCollisions={!(standardTrigger && mobileViewport)}
+        avoidCollisions
         sideOffset={7}
         className={standardTrigger ? 'data-table-filter-shortcut-menu ring-0' : `collection-office-filter-panel ${panelClassName}`.trim()}
         data-filter-nested={standardTrigger && activeSubmenu ? 'true' : undefined}
