@@ -1415,9 +1415,8 @@ class CollectionPhController
         $rangeStart = $rangeStartInput !== ''
             ? $rangeStartInput
             : (new DateTimeImmutable($closingDate))->modify('+1 day')->format('Y-m-d');
-        if (!$this->isValidDate($rangeStart) || $rangeStart <= $closingDate || $rangeStart > $actualDate
-            || ($rangeStartInput !== '' && substr($rangeStart, 0, 7) !== substr($actualDate, 0, 7))) {
-            sendResponse(422, 'Rentang tanggal harus berada dalam bulan yang sama dan sesudah Closing.', null);
+        if (!$this->isValidDate($rangeStart) || $rangeStart <= $closingDate || $rangeStart > $actualDate) {
+            sendResponse(422, 'Rentang tanggal harus sesudah Closing dan tidak melewati tanggal Actual.', null);
         }
 
         [$scopeConditions, $scopeBindings] = $this->scopeConditions($scope, 'p');
@@ -1648,9 +1647,8 @@ class CollectionPhController
         $rangeStart = $rangeStartInput !== ''
             ? $rangeStartInput
             : (new DateTimeImmutable($created))->modify('+1 day')->format('Y-m-d');
-        if (!$this->isValidDate($rangeStart) || $rangeStart <= $created || $rangeStart > $actualDate
-            || ($rangeStartInput !== '' && substr($rangeStart, 0, 7) !== substr($actualDate, 0, 7))) {
-            sendResponse(422, 'Rentang tanggal harus berada dalam bulan yang sama dan sesudah Closing.', null);
+        if (!$this->isValidDate($rangeStart) || $rangeStart > $actualDate) {
+            sendResponse(422, 'Rentang tanggal tidak valid atau melewati tanggal Actual.', null);
         }
 
         $selectedKabupaten = $this->queryString($query, 'kabupaten_kota', 150);
@@ -2189,8 +2187,31 @@ class CollectionPhController
             sendResponse(422, 'Parameter lightweight tidak valid.', null);
         }
         $lightweight = $lightweightInput === '1';
+        $summaryOnlyInput = $this->queryString($query, 'summary_only', 1);
+        if (!in_array($summaryOnlyInput, ['', '0', '1'], true)) {
+            sendResponse(422, 'Parameter summary_only tidak valid.', null);
+        }
+        $summaryOnly = $summaryOnlyInput === '1';
+        if ($summaryOnly) $lightweight = true;
         $search = $this->queryString($query, 'q', 120);
         $employeeId = $this->queryString($query, 'employee_id', 40);
+        $visitDate = $this->queryString($query, 'visit_date', 10);
+        $debtorFilter = $this->queryString($query, 'debtor', 120);
+        $accountFilter = $this->queryString($query, 'account', 40);
+        if ($visitDate !== '' && !$this->isValidDate($visitDate)) {
+            sendResponse(422, 'Tanggal kunjungan tidak valid.', null);
+        }
+        $visitActionCode = strtoupper($this->queryString($query, 'visit_action_code', 8));
+        if ($visitActionCode !== '' && !preg_match('/^[A-Z0-9]{2,8}$/', $visitActionCode)) {
+            sendResponse(422, 'Hasil kunjungan tidak valid.', null);
+        }
+        $visitLocation = $this->queryString($query, 'visit_location', 30);
+        if ($visitLocation !== '' && !in_array($visitLocation, ['Rumah', 'Tempat Usaha', 'Kantor'], true)) {
+            sendResponse(422, 'Lokasi kunjungan tidak valid.', null);
+        }
+        $promiseAmountFilter = $this->queryString($query, 'promise_amount', 32);
+        $amountCallFilter = $this->queryString($query, 'amount_call', 32);
+        $phBalanceFilter = $this->queryString($query, 'ph_balance', 32);
         $officeFilters = $this->resolveOfficeFilters($query, $scope, 'p');
         $selectedOffice = $officeFilters['selected_office'];
         $selectedKorwil = $officeFilters['selected_korwil'];
@@ -2206,13 +2227,25 @@ class CollectionPhController
         if (!$this->isValidDate($actualDate) || $actualDate <= $closingDate) {
             sendResponse(422, 'Tanggal Actual harus sesudah tanggal Closing.', null);
         }
-        $rangeStartInput = $this->queryString($query, 'range_start', 10);
-        $rangeStart = $rangeStartInput !== ''
-            ? $rangeStartInput
-            : (new DateTimeImmutable($closingDate))->modify('+1 day')->format('Y-m-d');
-        if (!$this->isValidDate($rangeStart) || $rangeStart <= $closingDate || $rangeStart > $actualDate
-            || ($rangeStartInput !== '' && substr($rangeStart, 0, 7) !== substr($actualDate, 0, 7))) {
-            sendResponse(422, 'Rentang tanggal harus berada dalam bulan yang sama dan sesudah Closing.', null);
+        $legacyRangeStart = $this->queryString($query, 'range_start', 10);
+        $visitPeriod = $this->queryString($query, 'visit_period', 8);
+        if ($visitPeriod !== '' && $visitPeriod !== 'all') {
+            sendResponse(422, 'Pilihan periode kunjungan tidak valid.', null);
+        }
+        $visitFrom = $this->queryString($query, 'visit_from', 10);
+        $visitTo = $this->queryString($query, 'visit_to', 10);
+        if ($visitPeriod === 'all') {
+            $visitFrom = '';
+            $visitTo = '';
+        } elseif ($visitFrom === '' && $visitTo === '' && $legacyRangeStart !== '') {
+            $visitFrom = $legacyRangeStart;
+            $visitTo = $actualDate;
+        } elseif ($visitFrom === '' && $visitTo === '') {
+            $visitFrom = (new DateTimeImmutable($closingDate))->modify('+1 day')->format('Y-m-d');
+            $visitTo = $actualDate;
+        }
+        if ($visitPeriod !== 'all' && (!$this->isValidDate($visitFrom) || !$this->isValidDate($visitTo) || $visitFrom > $visitTo)) {
+            sendResponse(422, 'Rentang waktu kunjungan tidak valid.', null);
         }
 
         $selectedKabupaten = $this->queryString($query, 'kabupaten_kota', 150);
@@ -2257,6 +2290,16 @@ class CollectionPhController
         if (!in_array($perPage, [25, 50, 100], true)) {
             sendResponse(422, 'Jumlah baris harus 25, 50, atau 100.', null);
         }
+        $visitSortableColumns = ['visitDate', 'debtor', 'account', 'actionCode', 'location', 'promiseAmount', 'amountCall', 'phBalance', 'author'];
+        $sortBy = $this->queryString($query, 'sort_by', 24);
+        if ($sortBy !== '' && !in_array($sortBy, $visitSortableColumns, true)) {
+            sendResponse(422, 'Kolom pengurutan kunjungan tidak valid.', null);
+        }
+        $sortDirection = strtolower($this->queryString($query, 'sort_dir', 4));
+        if ($sortDirection === '') $sortDirection = 'desc';
+        if (!in_array($sortDirection, ['asc', 'desc'], true)) {
+            sendResponse(422, 'Arah pengurutan kunjungan tidak valid.', null);
+        }
         $exportXlsxInput = $this->queryString($query, 'export_xlsx', 1);
         if (!in_array($exportXlsxInput, ['', '0', '1'], true)) {
             sendResponse(422, 'Parameter ekspor Excel tidak valid.', null);
@@ -2272,21 +2315,62 @@ class CollectionPhController
                 static fn(string $code): bool => (collectionOfficeKorwilByOfficeCode($code)['key'] ?? '') === $selectedKorwil
             ));
         }
-        $amountCallClosingDate = (new DateTimeImmutable($rangeStart))->modify('-1 day')->format('Y-m-d');
-        $amountCall = $lightweight && $paymentStatus === 'all'
-            ? ['cache_key' => '', 'ready' => false, 'stale' => false, 'error' => null]
-            : $this->ensureAmountCallCache($amountCallClosingDate, $actualDate, $amountOfficeCodes);
+        $amountCallClosingDate = $closingDate;
+        $amountCall = $summaryOnly
+            ? $this->ensureAmountCallCache($amountCallClosingDate, $actualDate, $amountOfficeCodes, true, true)
+            : (($lightweight && $paymentStatus === 'all')
+                ? ['cache_key' => '', 'ready' => false, 'stale' => false, 'error' => null]
+                : $this->ensureAmountCallCache($amountCallClosingDate, $actualDate, $amountOfficeCodes));
         $paymentFilterWasReset = $paymentStatus !== 'all' && !$amountCall['ready'];
         if ($paymentFilterWasReset) $paymentStatus = 'all';
+        $visitSortExpressions = [
+            'visitDate' => 'v.created_at',
+            'debtor' => 'p.nama_nasabah',
+            'account' => 'p.nomor_rekening',
+            'actionCode' => 'v.kode_tindakan',
+            'location' => 'v.lokasi_tindakan',
+            'promiseAmount' => 'v.nominal_janji',
+            'amountCall' => $amountCall['ready'] ? 'ac.amount_call' : 'NULL',
+            'phBalance' => $amountCall['ready'] ? '(p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00))' : 'NULL',
+            'author' => 'v.created_by_name',
+        ];
 
-        $visitStart = $rangeStart . ' 00:00:00';
-        $visitEnd = (new DateTimeImmutable($actualDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+        $visitStart = $visitFrom !== '' ? $visitFrom . ' 00:00:00' : '1000-01-01 00:00:00';
+        $visitEnd = $visitTo !== '' ? (new DateTimeImmutable($visitTo))->modify('+1 day')->format('Y-m-d') . ' 00:00:00' : '9999-12-31 23:59:59';
 
         $conditions = $officeFilters['conditions'];
         $bindings = $officeFilters['bindings'];
         $conditions[] = 'p.is_current = 1';
         $conditions[] = 'p.created = :visit_closing_date';
         $bindings[':visit_closing_date'] = $closingDate;
+        if ($visitPeriod !== 'all') {
+            $conditions[] = 'v.created_at >= :visit_range_start AND v.created_at < :visit_range_end';
+            $bindings[':visit_range_start'] = $visitStart;
+            $bindings[':visit_range_end'] = $visitEnd;
+        }
+        if ($visitDate !== '') {
+            $conditions[] = 'v.created_at >= :visit_date_start AND v.created_at < :visit_date_end';
+            $bindings[':visit_date_start'] = $visitDate . ' 00:00:00';
+            $bindings[':visit_date_end'] = (new DateTimeImmutable($visitDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+        }
+        if ($visitActionCode !== '') {
+            $conditions[] = 'v.kode_tindakan = :visit_action_code';
+            $bindings[':visit_action_code'] = $visitActionCode;
+        }
+        if ($visitLocation !== '') {
+            $conditions[] = 'v.lokasi_tindakan = :visit_location';
+            $bindings[':visit_location'] = $visitLocation;
+        }
+        foreach ([
+            'debtor' => [$debtorFilter, ['p.nama_nasabah']],
+            'account' => [$accountFilter, ['p.nomor_rekening', 'p.nomor_rekening_lama']],
+            'promise_amount' => [$promiseAmountFilter, ['CAST(COALESCE(v.nominal_janji, 0.00) AS CHAR)']],
+        ] as $filterKey => [$filterValue, $expressions]) {
+            if ($filterValue === '') continue;
+            $parameter = ':visit_column_' . $filterKey;
+            $conditions[] = '(' . implode(' OR ', array_map(static fn(string $expression): string => $expression . " LIKE {$parameter} ESCAPE '!'", $expressions)) . ')';
+            $bindings[$parameter] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $filterValue) . '%';
+        }
         if ($selectedPicEmployeeId !== '') {
             $conditions[] = 'EXISTS (
                 SELECT 1 FROM collection_ph_debtor_pic mapped_pic
@@ -2362,14 +2446,36 @@ class CollectionPhController
                 ? 'COALESCE(ac.amount_call, 0) > 0'
                 : 'COALESCE(ac.amount_call, 0) <= 0';
         }
+        if ($amountCallFilter !== '' || $phBalanceFilter !== '') {
+            if (!$amountCall['ready']) {
+                sendResponse(409, 'Filter Amount Call dan Saldo PH belum tersedia karena data Amount Call belum siap.', null);
+            }
+            if ($amountCallFilter !== '') {
+                $conditions[] = "CAST(COALESCE(ac.amount_call, 0.00) AS CHAR) LIKE :visit_column_amount_call ESCAPE '!'";
+                $bindings[':visit_column_amount_call'] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $amountCallFilter) . '%';
+            }
+            if ($phBalanceFilter !== '') {
+                $conditions[] = "CAST((p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00)) AS CHAR) LIKE :visit_column_ph_balance ESCAPE '!'";
+                $bindings[':visit_column_ph_balance'] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $phBalanceFilter) . '%';
+            }
+        }
 
         if ($search !== '') {
             $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
             $searchColumns = [
-                'p.nama_nasabah', 'p.nomor_rekening', 'p.nomor_rekening_lama', 'p.alamat',
-                'p.desa', 'p.kecamatan', 'p.kabupaten_kota', 'p.kode_kantor', 'p.nama_kantor',
-                'v.kode_tindakan', 'v.lokasi_tindakan', 'v.keterangan', 'v.created_by_name',
+                'DATE_FORMAT(v.created_at, "%Y-%m-%d %H:%i:%s")',
+                'p.nama_nasabah', 'p.nomor_rekening', 'p.nomor_rekening_lama', 'p.kode_kantor', 'p.nama_kantor',
+                'p.alamat', 'p.desa', 'p.kecamatan', 'p.kabupaten_kota',
+                'v.kode_tindakan', 'v.jenis_tindakan', 'v.lokasi_tindakan', 'v.orang_ditemui', 'v.keterangan',
+                'CAST(COALESCE(v.nominal_janji, 0.00) AS CHAR)',
+                'CAST(COALESCE(p.saldo_hapus_buku, 0.00) AS CHAR)',
+                'DATE_FORMAT(v.tanggal_janji, "%Y-%m-%d")',
+                'v.created_by_name',
             ];
+            if ($amountCall['ready']) {
+                $searchColumns[] = 'CAST(COALESCE(ac.amount_call, 0.00) AS CHAR)';
+                $searchColumns[] = 'DATE_FORMAT(ac.last_payment_date, "%Y-%m-%d")';
+            }
             $searchConditions = [];
             foreach ($searchColumns as $index => $column) {
                 $parameter = ':visit_search_' . $index;
@@ -2397,25 +2503,24 @@ class CollectionPhController
             if ($amountCall['ready']) {
                 $countBindings[':visit_amount_call_cache_key'] = $amountCall['cache_key'];
             }
-            $promiseMonthStart = substr($actualDate, 0, 7) . '-01';
-            $promiseMonthEnd = (new DateTimeImmutable($promiseMonthStart))->modify('+1 month')->format('Y-m-d');
-            $summaryBindings = $countBindings + [
-                ':visit_promise_month_start' => $promiseMonthStart,
-                ':visit_promise_month_end' => $promiseMonthEnd,
-            ];
+            $snapshotAvailable = false;
+            if ($summaryOnly) {
+                $snapshotQuery = $this->db->prepare(
+                    'SELECT EXISTS (SELECT 1 FROM collection_ph_unhandled p WHERE '
+                    . implode(' AND ', [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :visit_snapshot_date'])
+                    . ')'
+                );
+                $snapshotQuery->execute($officeFilters['bindings'] + [':visit_snapshot_date' => $closingDate]);
+                $snapshotAvailable = (bool) $snapshotQuery->fetchColumn();
+            }
             $count = $this->db->prepare(
                 'SELECT COUNT(*) AS visit_count,
                         COUNT(DISTINCT v.ph_account_id) AS debtor_count,
                         COUNT(DISTINCT v.created_by_employee_id) AS employee_count,
-                        COALESCE(SUM(CASE
-                            WHEN v.tanggal_janji >= :visit_promise_month_start
-                             AND v.tanggal_janji < :visit_promise_month_end
-                            THEN COALESCE(v.nominal_janji, 0.00)
-                            ELSE 0.00
-                        END), 0.00) AS total_promise_amount
+                        COALESCE(SUM(COALESCE(v.nominal_janji, 0.00)), 0.00) AS total_promise_amount
                  ' . $joinedFrom . $where
             );
-            $count->execute($summaryBindings);
+            $count->execute($countBindings);
             $summary = $count->fetch(PDO::FETCH_ASSOC) ?: [];
             $totalRows = (int) ($summary['visit_count'] ?? 0);
             $totalPages = max(1, intdiv($totalRows + $perPage - 1, $perPage));
@@ -2461,20 +2566,20 @@ class CollectionPhController
                 'SELECT v.id, v.ph_account_id, p.nomor_rekening, p.nama_nasabah, p.kode_kantor,
                         p.nama_kantor, p.alamat, p.desa, p.kecamatan, p.kabupaten_kota,
                         v.created_by_employee_id, v.created_by_name, v.kode_tindakan, v.jenis_tindakan,
+                        (SELECT action.status_kunjungan FROM collection_visit_action_catalog action
+                         WHERE action.kode_tindakan = v.kode_tindakan LIMIT 1) AS action_status,
                         v.lokasi_tindakan, v.orang_ditemui, v.nominal_janji, v.tanggal_janji,
                         v.keterangan, v.latitude, v.longitude, v.created_at, ' . $amountCallSelect . ',
                         (v.foto_data IS NOT NULL) AS has_photo
                  ' . $joinedFrom . $where . '
-                 ORDER BY v.created_at DESC, v.id DESC';
-            if (!$exportXlsx) {
-                $rowsSql .= ' LIMIT :limit OFFSET :offset';
-            }
+                 ORDER BY ' . ($sortBy !== '' ? $visitSortExpressions[$sortBy] . ' ' . strtoupper($sortDirection) . ', v.id DESC' : 'v.created_at DESC, v.id DESC');
+            if (!$exportXlsx) $rowsSql .= ' LIMIT :limit OFFSET :offset';
             $rows = $this->db->prepare($rowsSql);
             foreach ($countBindings as $name => $value) {
                 $rows->bindValue($name, $value, PDO::PARAM_STR);
             }
             if (!$exportXlsx) {
-                $rows->bindValue(':limit', $perPage, PDO::PARAM_INT);
+                $rows->bindValue(':limit', $summaryOnly ? 0 : $perPage, PDO::PARAM_INT);
                 $rows->bindValue(':offset', $offset, PDO::PARAM_INT);
             }
             $rows->execute();
@@ -2583,7 +2688,9 @@ class CollectionPhController
                     'pic_employee_id' => $selectedPicEmployeeId,
                     'created' => $closingDate,
                     'actual_date' => $actualDate,
-                    'range_start' => $rangeStart,
+                    'visit_from' => $visitFrom,
+                    'visit_to' => $visitTo,
+                    'visit_period' => $visitPeriod === 'all' ? 'all' : '',
                     'writeoff_year' => $writeoffYear,
                     'payment_status' => $paymentStatus,
                     'visit_status' => $visitStatus,
@@ -2593,6 +2700,9 @@ class CollectionPhController
                     'kecamatan' => $selectedKecamatan,
                     'desa' => $selectedDesa,
                     'employee_id' => $employeeId,
+                    'visit_date' => $visitDate,
+                    'visit_action_code' => $visitActionCode,
+                    'visit_location' => $visitLocation,
                 ],
                 'amount_call' => [
                     'available' => $amountCall['ready'],
@@ -2602,6 +2712,7 @@ class CollectionPhController
                         : $amountCall['error'],
                 ],
                 'scope' => ['type' => $scope['type'], 'label' => $scope['label']],
+                'snapshot_available' => $summaryOnly ? $snapshotAvailable : null,
                 'pagination' => [
                     'page' => $page,
                     'per_page' => $perPage,
@@ -3270,6 +3381,9 @@ class CollectionPhController
             'employeeId' => (string) $row['created_by_employee_id'],
             'author' => (string) $row['created_by_name'],
             'actionCode' => (string) $row['kode_tindakan'],
+            'actionStatus' => isset($row['action_status']) && in_array($row['action_status'], ['contacted', 'non_contacted'], true)
+                ? (string) $row['action_status']
+                : null,
             'actionType' => (string) $row['jenis_tindakan'],
             'location' => (string) $row['lokasi_tindakan'],
             'personMet' => (string) $row['orang_ditemui'],

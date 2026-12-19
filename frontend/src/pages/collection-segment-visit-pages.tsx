@@ -32,7 +32,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { appContext } from '@/lib/app-context'
 import { createCreditVisit, CreditVisitApiError, loadCreditVisitActionCatalog, loadCreditVisitHistory, type CreditVisit, type CreditVisitAction, type CreditVisitHistoryResponse, type CreateCreditVisitInput, type CreditVisitPersonOption } from '@/lib/collection-credit-visit-api'
 import { CollectionSegmentApiError, loadCollectionSegmentDetail, type CollectionAccount, type CollectionSegment } from '@/lib/collection-segment-api'
-import { compressPhotoToWebp, maxVisitSourcePhotoBytes } from '@/lib/visit-photo'
+import { compressPhotoToWebp, isSupportedVisitPhoto, maxVisitSourcePhotoBytes } from '@/lib/visit-photo'
 
 type RequestState = 'loading' | 'ready' | 'error' | 'forbidden' | 'unauthorized' | 'unavailable' | 'not-found'
 
@@ -312,15 +312,15 @@ export function CollectionSegmentVisitCreatePage() {
       if (photoInputRef.current) photoInputRef.current.value = ''
       return
     }
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setPhotoError('Pilih foto JPG, PNG, atau WebP.')
+    if (!isSupportedVisitPhoto(file)) {
+      setPhotoError('Pilih foto JPG, PNG, WebP, HEIC, atau HEIF.')
       setPhotoName('')
       setPhotoSize(0)
       setPhotoData('')
       return
     }
     if (file.size > maxVisitSourcePhotoBytes) {
-      setPhotoError('Ukuran foto asli maksimal 3 MB.')
+      setPhotoError('Ukuran foto asli maksimal 10 MB.')
       setPhotoName('')
       setPhotoSize(0)
       setPhotoData('')
@@ -502,7 +502,7 @@ export function CollectionSegmentVisitCreatePage() {
           <section className="ph-visit-form-section"><div className="ph-visit-form-section-title"><span>{needsPromise ? '03' : '02'}</span><div><strong>Catatan</strong><small>Ringkasan hasil di lapangan.</small></div></div><div className="form-field"><Label htmlFor="credit-visit-note">Keterangan <span className="required-star">*</span></Label><Textarea id="credit-visit-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Tuliskan hasil kunjungan…" required minLength={3} rows={4} /></div></section>
           <section className="ph-visit-form-section"><div className="ph-visit-form-section-title"><span>{needsPromise ? '04' : '03'}</span><div><strong>Lokasi dan foto</strong><small>Opsional; koordinat hanya dibaca setelah tombol ditekan.</small></div></div>
             <div className="ph-visit-location-row"><div className="ph-visit-coordinate-box"><MapPinned size={16} /><span>{coordinates ? `${coordinates.latitude}, ${coordinates.longitude}` : 'Koordinat belum diambil'}</span></div><Button type="button" variant="outline" onClick={locateDevice} disabled={locating}><Navigation size={15} /> {locating ? 'Mengambil…' : coordinates ? 'Ambil ulang lokasi' : 'Ambil lokasi'}</Button></div>
-            <div className="form-field"><Label>Foto kunjungan</Label><div className="ph-visit-photo-actions"><Button type="button" variant="outline" onClick={() => void openCamera()} disabled={photoProcessing}><Camera size={15} /> Ambil foto</Button><Button type="button" variant="outline" onClick={() => photoInputRef.current?.click()} disabled={photoProcessing}><Upload size={15} /> Pilih foto</Button><Input ref={photoInputRef} id="credit-visit-photo-upload" className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Pilih foto dari perangkat" onChange={(event) => void handlePhotoChange(event.target.files?.[0])} /></div><span className="field-hint">{photoProcessing ? 'Mengompres foto ke WebP…' : 'Foto JPG/PNG/WebP maks. 3 MB; dikonversi ke WebP dan dikompres di bawah 1 MB.'}</span>{photoError && <span className="field-error" role="alert">{photoError}</span>}{photoData && <div className="ph-visit-photo-preview-wrap"><img className="ph-visit-photo-preview" src={photoData} alt={`Pratinjau foto kunjungan ${item.nama_nasabah || item.no_rekening}`} /><div className="ph-visit-photo-selected"><FileImage size={15} /><span>{photoName} · {Math.ceil(photoSize / 1024)} KB</span><Button type="button" variant="ghost" size="sm" onClick={() => void handlePhotoChange()}>Hapus foto</Button></div></div>}</div>
+            <div className="form-field"><Label>Foto kunjungan</Label><div className="ph-visit-photo-actions"><Button type="button" variant="outline" onClick={() => void openCamera()} disabled={photoProcessing}><Camera size={15} /> Ambil foto</Button><Button type="button" variant="outline" onClick={() => photoInputRef.current?.click()} disabled={photoProcessing}><Upload size={15} /> Pilih foto</Button><Input ref={photoInputRef} id="credit-visit-photo-upload" className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" aria-label="Pilih foto dari perangkat" onChange={(event) => void handlePhotoChange(event.target.files?.[0])} /></div><span className="field-hint">{photoProcessing ? 'Mengompres foto ke WebP…' : 'Foto JPG/PNG/WebP/HEIC/HEIF maks. 10 MB; otomatis dikompres ke WebP di bawah 1 MB.'}</span>{photoError && <span className="field-error" role="alert">{photoError}</span>}{photoData && <div className="ph-visit-photo-preview-wrap"><img className="ph-visit-photo-preview" src={photoData} alt={`Pratinjau foto kunjungan ${item.nama_nasabah || item.no_rekening}`} /><div className="ph-visit-photo-selected"><FileImage size={15} /><span>{photoName} · {Math.ceil(photoSize / 1024)} KB</span><Button type="button" variant="ghost" size="sm" onClick={() => void handlePhotoChange()}>Hapus foto</Button></div></div>}</div>
           </section>
           <div className="ph-visit-form-actions"><span><UserRound size={14} /> Petugas: {appContext?.user?.name || 'Pengguna aktif'}</span><div><Button asChild variant="outline"><Link to={detailHref}>Batal</Link></Button><Button type="submit" className="primary-action" disabled={saving || photoProcessing || catalogLoading || !!catalogError || !actionCode || !location || !person || !note.trim() || (needsPromise && (!promiseAmountValue || !promiseDate))}>{saving ? 'Menyimpan…' : 'Simpan kunjungan'} <Check size={15} /></Button></div></div>
         </form></CardContent>

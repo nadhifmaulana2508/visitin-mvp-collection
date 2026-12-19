@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Check, ChevronLeft, ChevronRight, ListFilter, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -14,9 +14,11 @@ type CollectionOfficeFilterProps = {
   officeValue: string
   additionalActiveCount?: number
   panelClassName?: string
+  standardTrigger?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void
   children?: ReactNode
+  filterItems?: Array<{ id: string; label: string; active?: boolean; content: ReactNode }>
   onKorwilChange: (value: string) => void
   onOfficeChange: (value: string) => void
   onResetAdditional?: () => void
@@ -65,13 +67,27 @@ export function CollectionFiltersPopover({
   officeValue,
   additionalActiveCount = 0,
   panelClassName = '',
+  standardTrigger = false,
   open,
   onOpenChange,
   children,
+  filterItems,
   onKorwilChange,
   onOfficeChange,
   onResetAdditional,
 }: CollectionOfficeFilterProps) {
+  const [internalOpen, setInternalOpen] = useState(false)
+  const [activeSubmenu, setActiveSubmenu] = useState<string | null>(null)
+  const [mobileViewport, setMobileViewport] = useState(false)
+  const isOpen = open ?? internalOpen
+  const setIsOpen = onOpenChange ?? setInternalOpen
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 767px)')
+    const updateViewport = () => setMobileViewport(media.matches)
+    updateViewport()
+    media.addEventListener('change', updateViewport)
+    return () => media.removeEventListener('change', updateViewport)
+  }, [])
   const hasOfficeFilter = officeValue !== 'all'
   const hasLocationFilter = hasOfficeFilter || korwilValue !== 'all'
   const selectedFilter = hasOfficeFilter
@@ -129,40 +145,58 @@ export function CollectionFiltersPopover({
     }
   }
 
+  const locationFilterContent = <div className="collection-office-filter-field">
+    <Label htmlFor="collection-filter-location">Wilayah / kantor</Label>
+    <FilterMenuSelect id="collection-filter-location" ariaLabel="Pilih semua kantor, Korwil, atau kantor cabang" value={selectedFilter} options={locationOptions} onValueChange={updateFilter} />
+  </div>
+  const standardItems = [
+    { id: 'location', label: 'Wilayah / kantor', active: hasLocationFilter, content: locationFilterContent },
+    ...(filterItems ?? (children ? [{ id: 'additional', label: 'Filter lainnya', active: additionalActiveCount > 0, content: <div className="collection-filter-additional">{children}</div> }] : [])),
+  ]
+
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover open={isOpen} onOpenChange={(nextOpen) => { setIsOpen(nextOpen); if (!nextOpen) setActiveSubmenu(null) }}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" className="collection-office-filter-trigger" aria-label="Buka filter" title="Filter">
-          <SlidersHorizontal size={14} />
+        <Button type="button" variant="outline" className={standardTrigger ? 'collection-office-filter-trigger data-table-filter-shortcut' : 'collection-office-filter-trigger'} aria-label="Buka filter" title="Filter">
+          {standardTrigger ? <ListFilter size={16} /> : <SlidersHorizontal size={14} />}
           <span className="sr-only">Filter</span>
-          {activeCount > 0 && <Badge variant="secondary">{activeCount}</Badge>}
+          {!standardTrigger && activeCount > 0 && <Badge variant="secondary">{activeCount}</Badge>}
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        side={standardTrigger && mobileViewport ? 'bottom' : undefined}
+        avoidCollisions={!(standardTrigger && mobileViewport)}
         sideOffset={7}
-        className={`collection-office-filter-panel ${panelClassName}`.trim()}
+        className={standardTrigger ? 'data-table-filter-shortcut-menu ring-0' : `collection-office-filter-panel ${panelClassName}`.trim()}
+        data-filter-nested={standardTrigger && activeSubmenu ? 'true' : undefined}
         onInteractOutside={(event) => {
           if (event.target instanceof Element && event.target.closest('[data-slot="dropdown-menu-content"], [data-slot="select-content"]')) event.preventDefault()
         }}
       >
-        <div className="collection-office-filter-heading">
-          <strong>Filter</strong>
-          <Button type="button" variant="ghost" size="sm" onClick={reset} disabled={activeCount === 0}>
-            <RotateCcw size={13} /> Reset
-          </Button>
-        </div>
-        <div className="collection-office-filter-field">
-          <Label htmlFor="collection-filter-location">Wilayah / kantor</Label>
-          <FilterMenuSelect
-            id="collection-filter-location"
-            ariaLabel="Pilih semua kantor, Korwil, atau kantor cabang"
-            value={selectedFilter}
-            options={locationOptions}
-            onValueChange={updateFilter}
-          />
-        </div>
-        {children && <div className="collection-filter-additional">{children}</div>}
+        {standardTrigger ? <>
+          <div className="data-table-filter-shortcut-list">
+            {standardItems.map((item) => <button type="button" className={`data-table-filter-shortcut-option${activeSubmenu === item.id ? ' is-open' : ''}`} key={item.id} aria-expanded={activeSubmenu === item.id} onClick={() => setActiveSubmenu((current) => current === item.id ? null : item.id)}>
+              <span>{item.label}</span><span className="data-table-filter-shortcut-option-meta">{item.active && <Check size={14} aria-label="Filter aktif" />}<ChevronRight size={14} /></span>
+            </button>)}
+            <div className="data-table-filter-shortcut-reset-row"><Button type="button" variant="ghost" size="sm" onClick={reset} disabled={activeCount === 0}><RotateCcw size={13} />Reset filter</Button></div>
+          </div>
+          {activeSubmenu && standardItems.some((item) => item.id === activeSubmenu) && <div className="data-table-filter-popover data-table-filter-shortcut-submenu">
+            <button type="button" className="data-table-filter-shortcut-back" onClick={() => setActiveSubmenu(null)}><ChevronLeft size={16} />Kembali</button>
+            <div className="data-table-filter-title">Filter {standardItems.find((item) => item.id === activeSubmenu)?.label}</div>
+            {standardItems.find((item) => item.id === activeSubmenu)?.content}
+          </div>}
+        </> : <>
+          <div className="collection-office-filter-heading">
+            <strong>Filter</strong>
+            <Button type="button" variant="ghost" size="sm" onClick={reset} disabled={activeCount === 0}><RotateCcw size={13} /> Reset</Button>
+          </div>
+          <div className="collection-office-filter-field">
+            <Label htmlFor="collection-filter-location">Wilayah / kantor</Label>
+            <FilterMenuSelect id="collection-filter-location" ariaLabel="Pilih semua kantor, Korwil, atau kantor cabang" value={selectedFilter} options={locationOptions} onValueChange={updateFilter} />
+          </div>
+          {children && <div className="collection-filter-additional">{children}</div>}
+        </>}
       </PopoverContent>
     </Popover>
   )

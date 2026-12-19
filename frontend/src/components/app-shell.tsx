@@ -559,7 +559,7 @@ export function AppShell() {
               <Link to="/credit/referrals?new=1" aria-label="Input prospek kredit"><Plus size={15} /><span>Input Prospek</span></Link>
             </Button>}
             <Popover open={notificationOpen} onOpenChange={changeNotificationOpen}>
-              <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="notification-button" aria-label={`Buka notifikasi${ptpNotifications.length ? `, ${ptpNotifications.length} janji PTP` : ''}`}><Bell size={17} />{ptpNotifications.length > 0 && <span className="notification-count">{ptpNotifications.length > 99 ? '99+' : ptpNotifications.length}</span>}</Button></PopoverTrigger>
+              <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="notification-button" aria-label={`Buka notifikasi${ptpNotifications.length ? `, ${ptpNotifications.length} janji PTP` : ''}`}><Bell size={17} />{ptpNotifications.length > 0 && <Badge variant="destructive" className="notification-count" aria-hidden="true">{ptpNotifications.length > 99 ? '99+' : ptpNotifications.length}</Badge>}</Button></PopoverTrigger>
               <PopoverContent align="end" className="notification-popover ptp-notification-popover">
                 <div className="ptp-notification-heading"><div><strong>Janji PTP</strong><span>Pengingat H-3 sampai hari H</span></div><Button type="button" variant="ghost" size="icon-sm" aria-label="Muat ulang notifikasi" onClick={() => void refreshPtpNotifications()} disabled={notificationLoading}><RefreshCw size={14} className={notificationLoading ? 'animate-spin' : ''} /></Button></div>
                 {notificationLoading && <p role="status">Memuat pengingat…</p>}
@@ -589,7 +589,6 @@ export function AppShell() {
             <Badge variant="secondary" className="demo-only-badge">Simulasi</Badge>
           </div>}
           <Outlet />
-          {!pathname.startsWith('/credit') && <footer className="app-footer"><span>Visitin Collection</span><span>{appContext?.auditLogOnly ? 'Waktu Asia/Jakarta (WIB)' : 'UI MVP 1 · Penagihan'}</span></footer>}
         </main>
       </div>
       <Dialog open={areaPickerOpen} onOpenChange={setAreaPickerOpen}>
@@ -615,9 +614,10 @@ export function AppShell() {
             {appContext?.creditAccess?.canViewReferrals && <NavLink to="/credit/referrals" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><BriefcaseBusiness size={19} /><span>Prospek</span></NavLink>}
             {appContext?.creditAccess?.canViewPipeline && <NavLink to="/credit/pipeline" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><Landmark size={19} /><span>Pipeline</span></NavLink>}
           </> : <>
-            {appContext?.menuAccess?.dashboard !== false && <NavLink to="/" end className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><LayoutDashboard size={19} /><span>Ringkasan</span></NavLink>}
-            {collectionLinks.filter(({ line }) => appContext?.menuAccess?.collection?.[line] !== false).length > 0 && <NavLink to={collectionTarget === '/' ? '/collection/hapus-buku' : collectionTarget} className={({ isActive }) => `mobile-bottom-link${isActive && pathname.startsWith('/collection/') && !pathname.includes('/kunjungan') ? ' active' : ''}`}><HandCoins size={19} /><span>Penagihan</span></NavLink>}
-            {(appContext?.menuAccess?.phVisits !== false || appContext?.menuAccess?.collection?.be !== false || appContext?.menuAccess?.collection?.fe !== false || appContext?.menuAccess?.collection?.sc !== false) && <NavLink to={collectionVisitsTarget} className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><ClipboardClock size={19} /><span>Kunjungan</span></NavLink>}
+            {appContext?.menuAccess?.dashboard !== false && <NavLink to="/" end className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><LayoutDashboard size={19} /><span>Dashboard</span></NavLink>}
+            {appContext?.menuAccess?.phVisits !== false && <NavLink to="/collection/hapus-buku/kunjungan" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><ClipboardClock size={19} /><span>Rekap kunjungan PH</span></NavLink>}
+            {appContext?.menuAccess?.phMappingProgress !== false && <NavLink to="/collection/hapus-buku/progres-mapping" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><UsersRound size={19} /><span>Progres Mapping PH</span></NavLink>}
+            {appContext?.menuAccess?.collection?.['hapus-buku'] !== false && <NavLink to="/collection/hapus-buku" className={() => `mobile-bottom-link${pathname.startsWith('/collection/hapus-buku') && !pathname.includes('/kunjungan') && !pathname.includes('/progres-mapping') && !pathname.includes('/laporan') ? ' active' : ''}`}><HandCoins size={19} /><span>Hapus Buku</span></NavLink>}
           </>}
           <button type="button" className="mobile-bottom-link" onClick={() => setMobileOpen(true)} aria-label="Buka menu lainnya"><MoreHorizontal size={19} /><span>Lainnya</span></button>
         </div>

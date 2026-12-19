@@ -1,5 +1,11 @@
-export const maxVisitSourcePhotoBytes = 3 * 1024 * 1024
+export const maxVisitSourcePhotoBytes = 10 * 1024 * 1024
 const maxCompressedPhotoBytes = 900 * 1024
+const supportedVisitPhotoTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'])
+
+export function isSupportedVisitPhoto(file: File): boolean {
+  const extension = file.name.split('.').pop()?.toLocaleLowerCase('en-US')
+  return supportedVisitPhotoTypes.has(file.type.toLocaleLowerCase('en-US')) || ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'].includes(extension ?? '')
+}
 
 export async function compressPhotoToWebp(file: File): Promise<{ blob: Blob; dataUrl: string }> {
   const sourceUrl = URL.createObjectURL(file)

@@ -17,6 +17,7 @@ export type PhVisit = {
   employeeId: string
   author: string
   actionCode: string
+  actionStatus: 'contacted' | 'non_contacted' | null
   actionType: string
   location: string
   personMet: string
@@ -48,6 +49,8 @@ export type PhVisitListResponse = {
     created: string
     actual_date: string
     range_start?: string
+    visit_from?: string
+    visit_to?: string
     pic_employee_id?: string
     writeoff_year: string
     payment_status: string
@@ -58,11 +61,17 @@ export type PhVisitListResponse = {
     kecamatan: string
     desa: string
     employee_id: string
+    visit_date?: string
+    visit_action_code?: string
+    visit_location?: string
   }
   amount_call: { available: boolean; stale: boolean; message: string | null }
   scope: PhScope
   pagination: { page: number; per_page: number; total_rows: number; total_pages: number }
+  snapshot_available?: boolean | null
 }
+
+export type PhVisitSummaryResponse = Pick<PhVisitListResponse, 'summary' | 'amount_call' | 'snapshot_available'>
 
 export type PhVisitHistoryResponse = {
   items: PhVisit[]
@@ -144,6 +153,30 @@ export async function loadPhVisits(
     if (error instanceof DOMException && error.name === 'AbortError') throw error
     if (error instanceof PhVisitApiError) throw error
     throw new PhVisitApiError('Rekap kunjungan PH gagal dimuat. Periksa koneksi lalu coba lagi.')
+  }
+}
+
+export async function loadPhVisitSummary(
+  basePath: string,
+  params: URLSearchParams,
+  signal?: AbortSignal,
+): Promise<PhVisitSummaryResponse> {
+  params.set('action', 'collection_ph_visit_list')
+  params.set('summary_only', '1')
+  params.set('per_page', '25')
+  params.set('page', '1')
+  try {
+    const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+      signal,
+    })
+    return await readResponse<PhVisitSummaryResponse>(response)
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    if (error instanceof PhVisitApiError) throw error
+    throw new PhVisitApiError('Pembanding rekap kunjungan PH gagal dimuat. Periksa koneksi lalu coba lagi.')
   }
 }
 
