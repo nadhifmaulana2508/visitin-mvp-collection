@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Archive,
+  ArrowLeftRight,
   Bell,
   BriefcaseBusiness,
   ClipboardList,
   ClipboardClock,
   ClipboardCheck,
+  ChevronLeft,
   Download,
   HandCoins,
   Info,
@@ -14,6 +16,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
@@ -44,8 +47,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
-  SheetHeader,
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
@@ -186,7 +187,7 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
           <span className="nav-group-count">{visibleCollectionLinks.length}</span>
         </div>
         {visibleCollectionLinks.map(({ line, icon: Icon }) => (
-          <NavLink key={line} to={`/collection/${line}`} onClick={onNavigate} className={({ isActive }) => `nav-link collection-nav-link${isActive ? ' active' : ''}`} title={lineInfo[line].label}>
+          <NavLink key={line} to={`/collection/${line}`} onClick={onNavigate} data-grid-active={line === 'hapus-buku' ? String(pathname === '/collection/hapus-buku' || (pathname.startsWith('/collection/hapus-buku/') && !pathname.includes('/kunjungan') && !pathname.includes('/progres-mapping') && !pathname.includes('/laporan'))) : undefined} className={({ isActive }) => `nav-link collection-nav-link${isActive ? ' active' : ''}`} title={lineInfo[line].label}>
             <Icon size={18} />
             <span className="nav-label">{lineInfo[line].label}</span>
           </NavLink>
@@ -346,6 +347,7 @@ function shouldShowWorkspaceRail() {
 
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [areaPickerOpen, setAreaPickerOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
@@ -360,6 +362,24 @@ export function AppShell() {
   const [notificationAssignedOnly, setNotificationAssignedOnly] = useState(false)
   const { resolvedTheme, setTheme } = useTheme()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const isCreditWorkspace = pathname.startsWith('/credit')
+  const collectionTarget = appContext?.menuAccess?.dashboard !== false
+    ? '/'
+    : appContext?.menuAccess?.collection?.['hapus-buku'] !== false
+      ? '/collection/hapus-buku'
+      : appContext?.menuAccess?.collection?.be !== false
+        ? '/collection/be'
+        : appContext?.menuAccess?.collection?.fe !== false
+          ? '/collection/fe'
+          : '/collection/sc'
+  const collectionVisitsTarget = appContext?.menuAccess?.phVisits !== false
+    ? '/collection/hapus-buku/kunjungan'
+    : '/collection/kredit/kunjungan'
+  const canOpenCredit = appContext?.menuAccess?.creditWorkspace !== false
+    && (appContext?.creditAccess?.canViewReferrals === true || appContext?.creditAccess?.canViewPipeline === true)
+  const canOpenCollection = appContext?.menuAccess?.collectionWorkspace !== false
+    && (appContext?.menuAccess?.dashboard !== false || appContext?.accountHandle?.ph === true || Object.values(appContext?.menuAccess?.collection || {}).some((enabled) => enabled !== false))
   const showDemoNotice = demoIdentity.isPreview
     && !appContext?.auditLogOnly
     && !pathname.startsWith('/collection/')
@@ -491,6 +511,19 @@ export function AppShell() {
       <Sidebar profileName={displayName} profileRole={displayRole} onProfile={() => setProfileOpen(true)} onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} themeIsDark={resolvedTheme === 'dark'} onReload={() => window.location.reload()} onLogout={() => void logout()} loggingOut={loggingOut} />
       <div className="app-main-column">
         <header className="app-topbar">
+          <div className="mobile-topbar">
+            <div className="mobile-navigation-pill">
+              <Button type="button" variant="ghost" size="icon" className="mobile-back-button" aria-label="Kembali" onClick={() => window.history.length > 1 ? navigate(-1) : navigate(isCreditWorkspace ? '/credit' : collectionTarget)}>
+                <ChevronLeft size={21} />
+              </Button>
+              {(canOpenCollection || canOpenCredit) && <>
+                <span className="mobile-navigation-divider" aria-hidden="true" />
+                <Button type="button" variant="ghost" size="icon" className="mobile-area-switch" onClick={() => setAreaPickerOpen(true)} aria-haspopup="dialog" aria-label={`Pilih area. Saat ini ${isCreditWorkspace ? 'Kredit' : 'Collection'}`}>
+                  <ArrowLeftRight size={17} />
+                </Button>
+              </>}
+            </div>
+          </div>
           <div className="topbar-heading">
             {!appContext?.auditLogOnly && <Button type="button" variant="ghost" size="icon-sm" className="sidebar-collapse-trigger topbar-sidebar-collapse-trigger" onClick={() => setSidebarCollapsed((value) => !value)} aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed ? 'Buka sidebar' : 'Ciutkan sidebar'} title={sidebarCollapsed ? 'Buka sidebar' : 'Ciutkan sidebar'}>
               {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
@@ -499,12 +532,8 @@ export function AppShell() {
               <SheetTrigger asChild>
                 <Button variant="outline" size="icon" className="mobile-menu-trigger" aria-label="Buka menu"><Menu size={18} /></Button>
               </SheetTrigger>
-              <SheetContent side="left" className="mobile-nav-sheet">
-                <SheetHeader className="mobile-sheet-header">
-                  <SheetTitle><Brand workspace={pathname.startsWith('/credit') ? 'credit' : 'collection'} /></SheetTitle>
-                  <SheetDescription>Pilih area dan menu Visitin</SheetDescription>
-                </SheetHeader>
-                {!appContext?.auditLogOnly && shouldShowWorkspaceRail() && <WorkspaceRail compact onNavigate={() => setMobileOpen(false)} />}
+              <SheetContent side="bottom" className="mobile-nav-sheet mobile-menu-sheet" showCloseButton={false}>
+                <SheetTitle className="sr-only">Menu {isCreditWorkspace ? 'Kredit' : 'Collection'}</SheetTitle>
                 <SidebarNavigation
                   onNavigate={() => setMobileOpen(false)}
                   onProfile={() => { setProfileOpen(true); setMobileOpen(false) }}
@@ -563,6 +592,36 @@ export function AppShell() {
           {!pathname.startsWith('/credit') && <footer className="app-footer"><span>Visitin Collection</span><span>{appContext?.auditLogOnly ? 'Waktu Asia/Jakarta (WIB)' : 'UI MVP 1 · Penagihan'}</span></footer>}
         </main>
       </div>
+      <Dialog open={areaPickerOpen} onOpenChange={setAreaPickerOpen}>
+        <DialogContent className="mobile-area-dialog">
+          <DialogHeader>
+            <DialogTitle>Pilih area</DialogTitle>
+            <DialogDescription>Pindah ke ruang kerja yang ingin kamu buka.</DialogDescription>
+          </DialogHeader>
+          <div className="mobile-area-options">
+            {canOpenCollection && <Button asChild type="button" variant={!isCreditWorkspace ? 'secondary' : 'outline'} className="mobile-area-option" aria-current={!isCreditWorkspace ? 'page' : undefined}>
+              <Link to={collectionTarget} onClick={() => setAreaPickerOpen(false)}><PanelsTopLeft size={18} /><span>Collection</span>{!isCreditWorkspace && <span className="mobile-area-current">Aktif</span>}</Link>
+            </Button>}
+            {canOpenCredit && <Button asChild type="button" variant={isCreditWorkspace ? 'secondary' : 'outline'} className="mobile-area-option" aria-current={isCreditWorkspace ? 'page' : undefined}>
+              <Link to="/credit" onClick={() => setAreaPickerOpen(false)}><Landmark size={18} /><span>Kredit</span>{isCreditWorkspace && <span className="mobile-area-current">Aktif</span>}</Link>
+            </Button>}
+          </div>
+        </DialogContent>
+      </Dialog>
+      {!appContext?.auditLogOnly && <nav className="mobile-bottom-nav" aria-label="Navigasi utama">
+        <div className="mobile-bottom-nav-inner">
+          {isCreditWorkspace ? <>
+            <NavLink to="/credit" end className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><LayoutDashboard size={19} /><span>Ringkasan</span></NavLink>
+            {appContext?.creditAccess?.canViewReferrals && <NavLink to="/credit/referrals" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><BriefcaseBusiness size={19} /><span>Prospek</span></NavLink>}
+            {appContext?.creditAccess?.canViewPipeline && <NavLink to="/credit/pipeline" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><Landmark size={19} /><span>Pipeline</span></NavLink>}
+          </> : <>
+            {appContext?.menuAccess?.dashboard !== false && <NavLink to="/" end className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><LayoutDashboard size={19} /><span>Ringkasan</span></NavLink>}
+            {collectionLinks.filter(({ line }) => appContext?.menuAccess?.collection?.[line] !== false).length > 0 && <NavLink to={collectionTarget === '/' ? '/collection/hapus-buku' : collectionTarget} className={({ isActive }) => `mobile-bottom-link${isActive && pathname.startsWith('/collection/') && !pathname.includes('/kunjungan') ? ' active' : ''}`}><HandCoins size={19} /><span>Penagihan</span></NavLink>}
+            {(appContext?.menuAccess?.phVisits !== false || appContext?.menuAccess?.collection?.be !== false || appContext?.menuAccess?.collection?.fe !== false || appContext?.menuAccess?.collection?.sc !== false) && <NavLink to={collectionVisitsTarget} className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><ClipboardClock size={19} /><span>Kunjungan</span></NavLink>}
+          </>}
+          <button type="button" className="mobile-bottom-link" onClick={() => setMobileOpen(true)} aria-label="Buka menu lainnya"><MoreHorizontal size={19} /><span>Lainnya</span></button>
+        </div>
+      </nav>}
       <Dialog open={profileOpen} onOpenChange={setProfileOpen}>
         <DialogContent className="profile-dialog">
           <DialogHeader>

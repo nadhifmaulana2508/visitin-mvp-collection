@@ -254,6 +254,7 @@ export function CreditWorkflowPage() {
   const [selected, setSelected] = useState<CreditReferral | null>(null)
   const [search, setSearch] = useState('')
   const [settledSearch, setSettledSearch] = useState(search)
+  const [activeKpiFilter, setActiveKpiFilter] = useState<string | null>(null)
   const [dateRange, setDateRange] = useState<ReferralDateRange | null>(() => referralDateRange('month'))
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -270,6 +271,10 @@ export function CreditWorkflowPage() {
   const [aoLoading, setAoLoading] = useState(false)
   const shouldEnrichNames = !['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
   const searchKey = isReferralList ? '' : settledSearch.trim()
+
+  useEffect(() => {
+    setActiveKpiFilter(null)
+  }, [pathname])
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setSettledSearch(search), 250)
@@ -520,6 +525,19 @@ export function CreditWorkflowPage() {
     ? items.filter((item) => item.workflow_status === 'MENUNGGU_PENUGASAN')
     : items,
   [isAssignment, items])
+  const kpiFilteredItems = useMemo(() => {
+    const baseItems = isReferralList ? searchedReferralItems : visibleItems
+    switch (activeKpiFilter) {
+      case 'assigned': return baseItems.filter((item) => Boolean(item.assigned_to))
+      case 'waiting-assignment': return baseItems.filter((item) => item.workflow_status === 'MENUNGGU_PENUGASAN')
+      case 'pipeline-active': return baseItems.filter((item) => !item.final_outcome)
+      case 'pipeline-completed': return baseItems.filter((item) => Boolean(item.final_outcome))
+      case 'agenda-overdue': return baseItems.filter((item) => Boolean(item.agenda_date && item.agenda_date < dateToday))
+      case 'agenda-today': return baseItems.filter((item) => item.agenda_date === dateToday)
+      default: return baseItems
+    }
+  }, [isReferralList, searchedReferralItems, visibleItems, activeKpiFilter, dateToday])
+  const toggleKpiFilter = (filter: string) => setActiveKpiFilter((current) => current === filter ? null : filter)
   const title = isOverview ? 'Ringkasan Kredit' : isAssignment ? 'Penugasan AO' : isAgenda ? 'Agenda AO' : isPipeline ? 'Pipeline Kredit' : 'Prospek'
   const description = isOverview
     ? 'Pantau referal, penugasan AO, dan pipeline kredit sesuai cakupan Anda.'
@@ -573,7 +591,7 @@ export function CreditWorkflowPage() {
     {loadError && <div className="credit-list-state credit-list-error" role="alert"><CircleAlert size={18} /><span>{loadError}</span><Button variant="outline" size="sm" onClick={() => void refresh()}>Coba lagi</Button></div>}
     <VisitinTable
       columns={columns}
-      data={loading || loadError ? EMPTY_CREDIT_REFERRALS : isReferralList ? searchedReferralItems : visibleItems}
+      data={loading || loadError ? EMPTY_CREDIT_REFERRALS : kpiFilteredItems}
       ariaLabel={isAgenda ? 'Jadwal tindak lanjut' : isPipeline ? 'Prospek dalam pipeline' : isAssignment ? 'Antrean penugasan AO' : 'Daftar prospek kredit'}
       toolbar={!isAgenda ? prospectSearch : undefined}
       externalFilterActive={!isAgenda && Boolean(search.trim())}
@@ -628,7 +646,7 @@ export function CreditWorkflowPage() {
     />
   </>
   const referralList = isAgenda ? (
-    <CreditAgendaCalendar items={items} loading={loading} onOpen={(item) => void openDetail(item)} />
+    <CreditAgendaCalendar items={loading || loadError ? [] : kpiFilteredItems} loading={loading} onOpen={(item) => void openDetail(item)} />
   ) : (
     <section className="credit-prospect-list">
       <div className="credit-table-content">{tableContent}</div>
@@ -645,9 +663,9 @@ export function CreditWorkflowPage() {
     <VisitinKpis
       ariaLabel="Ringkasan prospek"
       items={[
-        { label: isOverview ? 'Prospek sebelum pipeline' : isPipeline ? 'Dalam pipeline' : isAssignment ? 'Menunggu penugasan' : isAgenda ? 'Jadwal AO' : 'Referal ditemukan', value: loading ? '—' : summaryItems.length, icon: <UsersRound size={17} />, trend: kpiTrends?.referrals },
-        { label: isAgenda ? 'Terlambat' : isOverview ? 'Pipeline aktif' : 'Sudah ada AO', value: loading ? '—' : isAgenda ? items.filter((item) => Boolean(item.agenda_date && item.agenda_date < dateToday)).length : isOverview ? pipelineItems.filter((item) => !item.final_outcome).length : summaryItems.filter((item) => Boolean(item.assigned_to)).length, icon: <UserRound size={17} />, trend: kpiTrends?.assigned },
-        { label: isAgenda ? 'Jadwal hari ini' : isOverview ? 'Menunggu penugasan' : isPipeline ? 'Hasil akhir' : 'Perlu tindakan', value: loading ? '—' : isAgenda ? items.filter((item) => item.agenda_date === dateToday).length : isOverview ? counts.waiting : isPipeline ? summaryItems.filter((item) => Boolean(item.final_outcome)).length : summaryItems.filter((item) => item.workflow_status === 'MENUNGGU_PENUGASAN').length, icon: <CalendarClock size={17} />, trend: kpiTrends?.action },
+        { label: isOverview ? 'Prospek sebelum pipeline' : isPipeline ? 'Dalam pipeline' : isAssignment ? 'Menunggu penugasan' : isAgenda ? 'Jadwal AO' : 'Referal ditemukan', value: loading ? '—' : isPipeline ? summaryItems.filter((item) => !item.final_outcome).length : summaryItems.length, icon: <UsersRound size={17} />, trend: kpiTrends?.referrals, ...(isPipeline ? { onClick: () => toggleKpiFilter('pipeline-active'), active: activeKpiFilter === 'pipeline-active' } : {}) },
+        { label: isAgenda ? 'Terlambat' : isOverview ? 'Pipeline aktif' : 'Sudah ada AO', value: loading ? '—' : isAgenda ? items.filter((item) => Boolean(item.agenda_date && item.agenda_date < dateToday)).length : isOverview ? pipelineItems.filter((item) => !item.final_outcome).length : summaryItems.filter((item) => Boolean(item.assigned_to)).length, icon: <UserRound size={17} />, trend: kpiTrends?.assigned, ...(isReferralList ? { onClick: () => toggleKpiFilter('assigned'), active: activeKpiFilter === 'assigned' } : isAgenda ? { onClick: () => toggleKpiFilter('agenda-overdue'), active: activeKpiFilter === 'agenda-overdue' } : {}) },
+        { label: isAgenda ? 'Jadwal hari ini' : isOverview ? 'Menunggu penugasan' : isPipeline ? 'Hasil akhir' : 'Perlu tindakan', value: loading ? '—' : isAgenda ? items.filter((item) => item.agenda_date === dateToday).length : isOverview ? counts.waiting : isPipeline ? summaryItems.filter((item) => Boolean(item.final_outcome)).length : summaryItems.filter((item) => item.workflow_status === 'MENUNGGU_PENUGASAN').length, icon: <CalendarClock size={17} />, trend: kpiTrends?.action, ...(isReferralList ? { onClick: () => toggleKpiFilter('waiting-assignment'), active: activeKpiFilter === 'waiting-assignment' } : isPipeline ? { onClick: () => toggleKpiFilter('pipeline-completed'), active: activeKpiFilter === 'pipeline-completed' } : isAgenda ? { onClick: () => toggleKpiFilter('agenda-today'), active: activeKpiFilter === 'agenda-today' } : {}) },
       ]}
     />
 

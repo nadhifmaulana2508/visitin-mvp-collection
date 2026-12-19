@@ -300,7 +300,7 @@ export function DataTable<TData>({
           {dateFilter && <DateRangeControls value={activeDateRange} onChange={changeDateRange} />}
           {variant === 'standard' && filterColumns.length > 0 && <Popover open={filterShortcutOpen} onOpenChange={setFilterShortcutOpen}>
             <PopoverTrigger asChild><button type="button" className="data-table-filter-shortcut" aria-label="Buka filter kolom" title="Filter kolom"><ListFilter size={16} /></button></PopoverTrigger>
-            <PopoverContent align="end" className="data-table-filter-shortcut-menu ring-0">
+            <PopoverContent align="end" className="data-table-filter-shortcut-menu ring-0" data-filter-nested={filterShortcutColumnId ? 'true' : undefined}>
               <div className="data-table-filter-shortcut-list">
                 {filterColumns.map((column) => <button type="button" className={`data-table-filter-shortcut-option${filterShortcutColumnId === column.id ? ' is-open' : ''}`} key={column.id} aria-expanded={filterShortcutColumnId === column.id} onClick={() => setFilterShortcutColumnId((current) => current === column.id ? null : column.id)}>
                   <span>{headerLabel(column.id)}</span><span className="data-table-filter-shortcut-option-meta">{column.getIsFiltered() && <Check size={14} aria-label="Filter aktif" />}<ChevronRight size={14} /></span>
@@ -312,6 +312,7 @@ export function DataTable<TData>({
                 const label = headerLabel(column.id)
                 const options = selectFilterOptions.get(column.id) ?? []
                 return <div className="data-table-filter-popover data-table-filter-shortcut-submenu">
+                  <button type="button" className="data-table-filter-shortcut-back" onClick={() => setFilterShortcutColumnId(null)}><ChevronLeft size={16} />Kembali</button>
                   <div className="data-table-filter-title">Filter {label}</div>
                   {column.columnDef.meta?.filterVariant === 'select' ? <ColumnValueOptions options={options} selectedValue={column.getFilterValue() as string | undefined} onSelect={(value) => column.setFilterValue(value)} /> : <>
                     <Input value={(column.getFilterValue() ?? '') as string} onChange={(event) => column.setFilterValue(event.target.value || undefined)} placeholder="Ketik untuk memfilter" />
