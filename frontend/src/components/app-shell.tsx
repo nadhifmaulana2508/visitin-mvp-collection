@@ -418,7 +418,12 @@ export function AppShell() {
 
   useEffect(() => {
     const themeColor = resolvedTheme === 'dark' ? '#1b1b1b' : '#fbfbfb'
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor)
+    const currentThemeColor = document.querySelector('meta[name="theme-color"]')
+    const nextThemeColor = document.createElement('meta')
+    nextThemeColor.name = 'theme-color'
+    nextThemeColor.content = themeColor
+    if (currentThemeColor) currentThemeColor.replaceWith(nextThemeColor)
+    else document.head.append(nextThemeColor)
   }, [resolvedTheme])
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { Check, ChevronDown } from 'lucide-react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,6 +29,7 @@ type FilterMenuSelectProps = {
   className?: string
   contentClassName?: string
   disabled?: boolean
+  inline?: boolean
 }
 
 export function FilterMenuSelect({
@@ -41,8 +42,27 @@ export function FilterMenuSelect({
   className,
   contentClassName,
   disabled = false,
+  inline = false,
 }: FilterMenuSelectProps) {
   const selectedOption = options.find((option) => option.value === value)
+
+  if (inline) {
+    return (
+      <div className={cn('filter-menu-select-options', contentClassName)} role="group" aria-label={ariaLabel}>
+        {options.map((option, index) => {
+          const startsGroup = Boolean(option.group && option.group !== options[index - 1]?.group)
+          return (
+            <Fragment key={option.value}>
+              {startsGroup && <div className="filter-menu-select-group">{option.group}</div>}
+              <button type="button" disabled={disabled} aria-pressed={value === option.value} className={cn('filter-menu-select-option', value === option.value && 'is-selected', option.inset && 'filter-menu-select-option-inset')} onClick={() => onValueChange(option.value)}>
+                <span>{option.label}</span>{value === option.value && <Check aria-hidden="true" size={15} />}
+              </button>
+            </Fragment>
+          )
+        })}
+      </div>
+    )
+  }
 
   return (
     <DropdownMenu modal={false}>

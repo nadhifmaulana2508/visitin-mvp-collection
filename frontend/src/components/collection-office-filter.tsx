@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Check, ChevronLeft, ChevronRight, ListFilter, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
+import { Input } from '@/components/ui/input'
 import type { PhKorwilOption, PhOfficeOption } from '@/lib/collection-ph-api'
 
 type CollectionOfficeFilterProps = {
@@ -79,6 +80,7 @@ export function CollectionFiltersPopover({
   const [internalOpen, setInternalOpen] = useState(false)
   const [activeSubmenu, setActiveSubmenu] = useState<string | null>(null)
   const [mobileViewport, setMobileViewport] = useState(false)
+  const [locationSearch, setLocationSearch] = useState('')
   const isOpen = open ?? internalOpen
   const setIsOpen = onOpenChange ?? setInternalOpen
   useEffect(() => {
@@ -97,7 +99,7 @@ export function CollectionFiltersPopover({
       : 'all'
   const activeCount = Number(hasLocationFilter) + additionalActiveCount
   const ungroupedOffices = offices.filter((office) => !office.korwil || !korwils.some((korwil) => korwil.key === office.korwil))
-  const locationOptions = [
+  const locationOptions: Array<{ value: string; label: string; group?: string; inset?: boolean }> = [
     { value: 'all', label: 'Semua kantor' },
     ...korwils.flatMap((korwil) => [
       { value: `korwil:${korwil.key}`, label: `Semua kantor · ${korwil.label}`, group: korwil.label },
@@ -145,9 +147,18 @@ export function CollectionFiltersPopover({
     }
   }
 
-  const locationFilterContent = <div className="collection-office-filter-field">
-    <Label htmlFor="collection-filter-location">Wilayah / kantor</Label>
-    <FilterMenuSelect id="collection-filter-location" ariaLabel="Pilih semua kantor, Korwil, atau kantor cabang" value={selectedFilter} options={locationOptions} onValueChange={updateFilter} />
+  const visibleLocationOptions = locationOptions.filter((option) => option.label.toLocaleLowerCase('id-ID').includes(locationSearch.toLocaleLowerCase('id-ID')) || option.group?.toLocaleLowerCase('id-ID').includes(locationSearch.toLocaleLowerCase('id-ID')))
+  const locationFilterContent = <div className="collection-filter-location-options">
+    {locationOptions.length > 8 && <Input autoFocus value={locationSearch} onChange={(event) => setLocationSearch(event.target.value)} placeholder="Cari wilayah atau kantor" aria-label="Cari wilayah atau kantor" />}
+    <div className="data-table-filter-option-list" role="group" aria-label="Pilihan wilayah atau kantor">
+      {visibleLocationOptions.map((option, index) => <Fragment key={option.value}>
+        {option.group && visibleLocationOptions[index - 1]?.group !== option.group && <div className="data-table-filter-option-group">{option.group}</div>}
+        <button type="button" className={`data-table-filter-option${option.inset ? ' is-inset' : ''}`} aria-pressed={selectedFilter === option.value} onClick={() => { updateFilter(option.value); setLocationSearch(''); setActiveSubmenu(null); setIsOpen(false) }}>
+          <span>{option.label}</span>{selectedFilter === option.value && <Check size={15} aria-hidden="true" />}
+        </button>
+      </Fragment>)}
+      {visibleLocationOptions.length === 0 && <p className="data-table-filter-options-empty">Wilayah atau kantor tidak ditemukan.</p>}
+    </div>
   </div>
   const standardItems = [
     { id: 'location', label: 'Wilayah / kantor', active: hasLocationFilter, content: locationFilterContent },
@@ -155,7 +166,15 @@ export function CollectionFiltersPopover({
   ]
 
   return (
-    <Popover open={isOpen} onOpenChange={(nextOpen) => { setIsOpen(nextOpen); if (!nextOpen) setActiveSubmenu(null) }}>
+    <Popover open={isOpen} onOpenChange={(nextOpen) => {
+      setIsOpen(nextOpen)
+      if (nextOpen && standardTrigger) {
+        setActiveSubmenu('location')
+        setLocationSearch('')
+      } else if (!nextOpen) {
+        setActiveSubmenu(null)
+      }
+    }}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" className={standardTrigger ? 'collection-office-filter-trigger data-table-filter-shortcut' : 'collection-office-filter-trigger'} aria-label="Buka filter" title="Filter">
           {standardTrigger ? <ListFilter size={16} /> : <SlidersHorizontal size={14} />}

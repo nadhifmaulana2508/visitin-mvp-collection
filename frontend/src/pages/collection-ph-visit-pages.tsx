@@ -15,10 +15,13 @@ import {
   Camera,
   Check,
   CreditCard,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
   FileImage,
+  HeartPulse,
+  Landmark,
   MapPin,
   Minus,
   MapPinned,
@@ -71,6 +74,33 @@ const actionCodes = [
   { value: 'RKS', label: 'RKS · Rumah Kosong' },
   { value: 'SKP', label: 'SKP · Skip' },
 ]
+
+const actionBadgeStyles: Record<string, { tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger'; icon: typeof PhoneCall }> = {
+  ALM: { tone: 'danger', icon: HeartPulse },
+  PBD: { tone: 'danger', icon: ShieldAlert },
+  KSS: { tone: 'warning', icon: ShieldAlert },
+  BCN: { tone: 'warning', icon: ShieldAlert },
+  SKT: { tone: 'warning', icon: HeartPulse },
+  JJA: { tone: 'info', icon: Landmark },
+  JJJ: { tone: 'info', icon: Landmark },
+  RES: { tone: 'info', icon: CalendarClock },
+  HPR: { tone: 'danger', icon: ShieldAlert },
+  PTP: { tone: 'info', icon: PhoneCall },
+  PET: { tone: 'info', icon: PhoneCall },
+  PPK: { tone: 'success', icon: CheckCircle2 },
+  LNS: { tone: 'success', icon: CheckCircle2 },
+  FRD: { tone: 'danger', icon: ShieldX },
+  ARA: { tone: 'warning', icon: MapPin },
+  CRA: { tone: 'warning', icon: ShieldAlert },
+  PHD: { tone: 'warning', icon: MapPin },
+  RKS: { tone: 'warning', icon: MapPin },
+  SKP: { tone: 'warning', icon: PhoneOff },
+  TPG: { tone: 'neutral', icon: CalendarClock },
+}
+
+function actionBadgeStyle(code: string) {
+  return actionBadgeStyles[code.trim().toUpperCase()] || { tone: 'neutral' as const, icon: CalendarClock }
+}
 
 const locations = ['Rumah', 'Tempat Usaha', 'Kantor']
 const sortableVisitColumnIds = new Set(['visitDate', 'debtor', 'account', 'promiseAmount', 'amountCall', 'phBalance', 'author'])
@@ -1043,6 +1073,7 @@ export function CollectionPhVisitRecapPage() {
   const [exporting, setExporting] = useState(false)
   const [state, setState] = useState<VisitRequestState>('loading')
   const [data, setData] = useState<PhVisitListResponse | null>(null)
+  const [kpiSummary, setKpiSummary] = useState<PhVisitSummaryResponse | null>(null)
   const [comparison, setComparison] = useState<PhVisitSummaryResponse | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
   const paramsKey = useMemo(() => {
@@ -1078,24 +1109,26 @@ export function CollectionPhVisitRecapPage() {
     return params.toString()
   }, [page, perPage, closingDate, actualDate, visitDateRange, search, korwilFilter, employeeFilter, visitDateFilter, debtorFilter, accountFilter, actionCodeFilter, locationFilter, promiseAmountFilter, amountCallFilter, phBalanceFilter, sortBy, sortDirection, officeFilter, writeoffYear, paymentStatus, visitStatus, promiseAction, visitFrequency, kabupatenFilter, kecamatanFilter, desaFilter])
 
+  const kpiParamsKey = useMemo(() => {
+    const params = new URLSearchParams(paramsKey)
+    params.delete('page')
+    params.delete('per_page')
+    params.delete('sort_by')
+    params.delete('sort_dir')
+    params.delete('visit_date')
+    return params.toString()
+  }, [paramsKey])
   const comparisonPeriod = useMemo(() => priorVisitPeriod(visitDateRange), [visitDateRange])
   const comparisonParamsKey = useMemo(() => {
     if (!comparisonPeriod) return ''
-    const params = new URLSearchParams(paramsKey)
-    params.set('created', shiftIsoDate(comparisonPeriod.from, -1, 'day'))
-    params.set('actual_date', comparisonPeriod.to)
+    const params = new URLSearchParams(kpiParamsKey)
     params.set('visit_from', comparisonPeriod.from)
     params.set('visit_to', comparisonPeriod.to)
     params.delete('visit_period')
-    const currentVisitDate = params.get('visit_date')
-    if (currentVisitDate) {
-      const dayOffset = Math.round((Date.parse(`${comparisonPeriod.to}T00:00:00Z`) - Date.parse(`${visitDateRange?.to}T00:00:00Z`)) / 86400000)
-      params.set('visit_date', shiftIsoDate(currentVisitDate, dayOffset, 'day'))
-    }
     params.set('page', '1')
     params.set('per_page', '25')
     return params.toString()
-  }, [paramsKey, comparisonPeriod, visitDateRange])
+  }, [kpiParamsKey, comparisonPeriod])
 
   useEffect(() => {
     const nextParams = new URLSearchParams(paramsKey)
@@ -1120,6 +1153,15 @@ export function CollectionPhVisitRecapPage() {
       })
     return () => controller.abort()
   }, [basePath, paramsKey, paymentStatus])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setKpiSummary(null)
+    loadPhVisitSummary(basePath, new URLSearchParams(kpiParamsKey), controller.signal)
+      .then((result) => setKpiSummary(result))
+      .catch((error: unknown) => { if (!(error instanceof DOMException && error.name === 'AbortError')) setKpiSummary(null) })
+    return () => controller.abort()
+  }, [basePath, kpiParamsKey])
 
   useEffect(() => {
     if (!comparisonParamsKey) {
@@ -1270,7 +1312,7 @@ export function CollectionPhVisitRecapPage() {
     { accessorKey: 'createdAt', id: 'visitDate', header: 'Waktu', cell: ({ row }) => <Link to={visitPath(row.original, visitDetailQuery)} className="ph-visit-time-link">{formatDateTime(row.original.createdAt)}</Link> },
     { accessorKey: 'debtorName', id: 'debtor', header: 'Debitur', cell: ({ row }) => { const visit = row.original; const address = [visit.address, visit.village, visit.district, visit.regency].filter((value) => value?.trim()).join(', '); return <Link to={accountPath(visit.account)} className="ph-visit-debtor-link"><strong>{visit.debtorName}</strong><small className="ph-visit-secondary">{address || 'Alamat belum tersedia'}</small></Link> } },
     { accessorKey: 'account', id: 'account', header: 'Rekening', cell: ({ row }) => <Link to={accountPath(row.original.account)} className="ph-visit-debtor-link"><strong>{row.original.account}</strong><small>{row.original.branchCode || '—'}{row.original.branchName ? ` · ${row.original.branchName}` : ''}</small></Link> },
-    { accessorKey: 'actionCode', id: 'actionCode', header: 'Hasil kunjungan', enableSorting: false, cell: ({ row }) => { const { actionCode, actionStatus, actionType } = row.original; const contacted = actionStatus === 'contacted'; const nonContacted = actionStatus === 'non_contacted'; return <div className="ph-visit-action-result"><PillBadge tone={contacted ? 'info' : nonContacted ? 'warning' : 'neutral'} icon={contacted ? <PhoneCall size={13} /> : nonContacted ? <PhoneOff size={13} /> : undefined} title={contacted ? 'Contacted' : nonContacted ? 'Non-contacted' : 'Status tidak tersedia'}>{actionCode}</PillBadge><small className="ph-visit-secondary">{actionName(actionCode)}{actionType ? ` · ${actionType}` : ''}</small></div> } },
+    { accessorKey: 'actionCode', id: 'actionCode', header: 'Hasil kunjungan', enableSorting: false, cell: ({ row }) => { const { actionCode, actionType } = row.original; const style = actionBadgeStyle(actionCode); const ActionIcon = style.icon; return <div className="ph-visit-action-result"><PillBadge tone={style.tone} icon={<ActionIcon size={13} />}>{actionCode}</PillBadge><small className="ph-visit-secondary">{actionName(actionCode)}{actionType ? ` · ${actionType}` : ''}</small></div> } },
     { accessorKey: 'location', id: 'location', header: 'Lokasi', enableSorting: false, cell: ({ row }) => <>{row.original.location}<small className="ph-visit-secondary">Ditemui: {row.original.personMet}</small></> },
     { accessorKey: 'promiseAmount', id: 'promiseAmount', header: 'Nominal janji', cell: ({ row }) => <>{row.original.promiseAmount ? formatPhCurrency(row.original.promiseAmount) : '—'}{row.original.promiseDate && <small className="ph-visit-secondary">Janji: {formatPhDate(row.original.promiseDate)}</small>}</> },
     { accessorKey: 'amountCall', id: 'amountCall', header: 'Amount Call', cell: ({ row }) => <>{formatPhCurrency(row.original.amountCall)}<small className="ph-visit-secondary">Terakhir: {formatPhDate(row.original.lastPaymentDate)}</small></> },
@@ -1286,6 +1328,8 @@ export function CollectionPhVisitRecapPage() {
     resetAdditionalFilters()
   }
   const filtersActive = search.trim() !== '' || korwilFilter !== 'all' || officeFilter !== 'all' || employeeFilter !== 'all' || Boolean(visitDateFilter || debtorFilter || accountFilter || actionCodeFilter || locationFilter || promiseAmountFilter || amountCallFilter || phBalanceFilter) || writeoffYear !== 'all' || paymentStatus !== 'all' || visitStatus !== 'all' || promiseAction !== 'all' || visitFrequency !== 'all' || Boolean(kabupatenFilter !== 'all' || kecamatanFilter !== 'all' || desaFilter !== 'all') || closingDate !== '2026-11-30' || actualDate !== defaultActualDate('2026-11-30')
+  const kpiMetrics = kpiSummary?.summary
+  const kpiAmountCall = kpiSummary?.amount_call
   const priorSummary = comparison?.summary
   const comparisonRange = comparisonPeriod ? {
     context: comparisonPeriod.label,
@@ -1299,11 +1343,11 @@ export function CollectionPhVisitRecapPage() {
     return { direction: difference > 0 ? 'up' as const : difference < 0 ? 'down' as const : 'flat' as const, icon: difference > 0 ? <ArrowUp size={14} /> : difference < 0 ? <ArrowDown size={14} /> : <Minus size={14} />, label, context: comparisonRange?.context, title: comparisonRange?.title, tone: neutral ? 'neutral' as const : difference > 0 ? 'positive' as const : difference < 0 ? 'negative' as const : 'neutral' as const }
   }
   const kpiItems: VisitinKpiItem[] = [
-    { id: 'visits', label: 'Kunjungan', value: countFormatter.format(summary.visit_count), icon: <MapPin size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.visit_count, priorSummary.visit_count) : undefined },
-    { id: 'debtors', label: 'Debitur dikunjungi', value: countFormatter.format(summary.debtor_count), icon: <UserRound size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.debtor_count, priorSummary.debtor_count) : undefined },
-    { id: 'employees', label: 'Petugas', value: countFormatter.format(summary.employee_count), icon: <UserRound size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.employee_count, priorSummary.employee_count) : undefined },
-    { id: 'promises', label: 'Nominal janji bayar', value: formatPhCurrency(summary.total_promise_amount), valueSize: 'compact', icon: <CalendarClock size={16} />, trend: priorSummary && comparisonRange ? makeTrend(Number(summary.total_promise_amount || 0), Number(priorSummary.total_promise_amount || 0)) : undefined },
-    { id: 'amount-call', label: 'Amount Call', value: amountCall.available ? formatPhCurrency(summary.total_amount_call) : '—', valueSize: 'compact', icon: <Wallet size={16} />, trend: amountCall.available && comparisonRange ? comparison?.amount_call.available && priorSummary ? makeTrend(Number(summary.total_amount_call || 0), Number(priorSummary.total_amount_call || 0)) : { direction: 'flat', icon: null, label: '', status: 'Data pembanding belum tersedia', title: 'Data pembanding Amount Call belum tersedia', tone: 'neutral' } : undefined },
+    { id: 'visits', label: 'Kunjungan', value: kpiMetrics ? countFormatter.format(kpiMetrics.visit_count) : '—', icon: <MapPin size={16} />, trend: kpiMetrics && priorSummary && comparisonRange ? makeTrend(kpiMetrics.visit_count, priorSummary.visit_count) : undefined },
+    { id: 'debtors', label: 'Debitur dikunjungi', value: kpiMetrics ? countFormatter.format(kpiMetrics.debtor_count) : '—', icon: <UserRound size={16} />, trend: kpiMetrics && priorSummary && comparisonRange ? makeTrend(kpiMetrics.debtor_count, priorSummary.debtor_count) : undefined },
+    { id: 'employees', label: 'Petugas', value: kpiMetrics ? countFormatter.format(kpiMetrics.employee_count) : '—', icon: <UserRound size={16} />, trend: kpiMetrics && priorSummary && comparisonRange ? makeTrend(kpiMetrics.employee_count, priorSummary.employee_count) : undefined },
+    { id: 'promises', label: 'Nominal janji bayar', value: kpiMetrics ? formatPhCurrency(kpiMetrics.total_promise_amount) : '—', valueSize: 'compact', icon: <CalendarClock size={16} />, trend: kpiMetrics && priorSummary && comparisonRange ? makeTrend(Number(kpiMetrics.total_promise_amount || 0), Number(priorSummary.total_promise_amount || 0)) : undefined },
+    { id: 'amount-call', label: 'Amount Call', value: kpiMetrics && kpiAmountCall?.available ? formatPhCurrency(kpiMetrics.total_amount_call) : '—', valueSize: 'compact', icon: <Wallet size={16} />, trend: kpiMetrics && kpiAmountCall?.available && comparisonRange ? comparison?.amount_call.available && priorSummary ? makeTrend(Number(kpiMetrics.total_amount_call || 0), Number(priorSummary.total_amount_call || 0)) : { direction: 'flat', icon: null, label: '', status: 'Data pembanding belum tersedia', title: 'Data pembanding Amount Call belum tersedia', tone: 'neutral' } : undefined },
   ]
   const advancedFilters = <CollectionFiltersPopover
     korwils={korwils}
@@ -1316,16 +1360,16 @@ export function CollectionPhVisitRecapPage() {
     onOfficeChange={updateOffice}
     onResetAdditional={resetAdditionalFilters}
     filterItems={[
-      { id: 'writeoff-year', label: 'Tahun hapus buku', active: writeoffYear !== 'all', content: <FilterMenuSelect id="ph-visit-writeoff-year" ariaLabel="Filter tahun hapus buku" value={writeoffYear} onValueChange={(value) => { setWriteoffYear(value); setPage(1) }} options={writeoffYearOptions()} /> },
-      { id: 'payment-status', label: 'Status bayar', active: paymentStatus !== 'all', content: <FilterMenuSelect id="ph-visit-payment-status" ariaLabel="Filter status pembayaran" value={paymentStatus} onValueChange={(value) => { setPaymentStatus(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'paid', label: 'Sudah bayar' }, { value: 'unpaid', label: 'Belum bayar' }]} /> },
-      { id: 'visit-status', label: 'Status kunjungan terakhir', active: visitStatus !== 'all', content: <FilterMenuSelect id="ph-visit-last-status" ariaLabel="Filter status kunjungan terakhir" value={visitStatus} onValueChange={(value) => { setVisitStatus(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'contacted', label: 'Contacted' }, { value: 'non_contacted', label: 'Non-contacted' }, { value: 'none', label: 'Belum ada kunjungan' }]} /> },
-      { id: 'promise-action', label: 'Janji bayar terakhir', active: promiseAction !== 'all', content: <FilterMenuSelect id="ph-visit-promise-action" ariaLabel="Filter janji bayar terakhir dalam rentang" value={promiseAction} onValueChange={(value) => { setPromiseAction(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'none', label: 'Belum ada janji' }, ...actionCodes.filter(({ value }) => ['PTP', 'PET', 'PPK', 'LNS', 'RES'].includes(value))]} /> },
-      { id: 'visit-frequency', label: 'Frekuensi kunjungan', active: visitFrequency !== 'all', content: <FilterMenuSelect id="ph-visit-frequency" ariaLabel="Filter frekuensi kunjungan dalam rentang" value={visitFrequency} onValueChange={(value) => { setVisitFrequency(value); setPage(1) }} options={[{ value: 'all', label: 'Semua frekuensi' }, { value: '0', label: 'Belum dikunjungi' }, { value: '1', label: '1 kali' }, { value: '2_3', label: '2–3 kali' }, { value: '4_plus', label: '4 kali atau lebih' }]} /> },
-      { id: 'kabupaten', label: 'Kabupaten / kota', active: kabupatenFilter !== 'all', content: <FilterMenuSelect id="ph-visit-kabupaten" ariaLabel="Filter kabupaten atau kota" value={kabupatenFilter} onValueChange={(value) => { setKabupatenFilter(value); setKecamatanFilter('all'); setDesaFilter('all'); setPage(1) }} options={[{ value: 'all', label: 'Semua kabupaten / kota' }, ...regions.kabupaten_kota.map((value) => ({ value, label: value }))]} /> },
-      { id: 'kecamatan', label: 'Kecamatan', active: kecamatanFilter !== 'all', content: <FilterMenuSelect id="ph-visit-kecamatan" ariaLabel="Filter kecamatan" value={kecamatanFilter} onValueChange={(value) => { setKecamatanFilter(value); setDesaFilter('all'); setPage(1) }} disabled={kabupatenFilter === 'all'} options={[{ value: 'all', label: 'Semua kecamatan' }, ...regions.kecamatan.map((value) => ({ value, label: value }))]} /> },
-      { id: 'desa', label: 'Desa', active: desaFilter !== 'all', content: <FilterMenuSelect id="ph-visit-desa" ariaLabel="Filter desa" value={desaFilter} onValueChange={(value) => { setDesaFilter(value); setPage(1) }} disabled={kabupatenFilter === 'all' || kecamatanFilter === 'all'} options={[{ value: 'all', label: 'Semua desa' }, ...regions.desa.map((value) => ({ value, label: value }))]} /> },
-      { id: 'employee', label: 'Petugas', active: employeeFilter !== 'all', content: <FilterMenuSelect id="ph-visit-employee" ariaLabel="Filter petugas" value={employeeFilter} onValueChange={updateEmployee} options={[{ value: 'all', label: 'Semua petugas' }, ...employees.map((employee) => ({ value: employee.id, label: employee.name }))]} /> },
-      { id: 'page-size', label: 'Jumlah baris', active: perPage !== 25, content: <FilterMenuSelect id="ph-visit-page-size" ariaLabel="Jumlah baris per halaman" value={String(perPage)} onValueChange={updatePageSize} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /> },
+      { id: 'writeoff-year', label: 'Tahun hapus buku', active: writeoffYear !== 'all', content: <FilterMenuSelect inline id="ph-visit-writeoff-year" ariaLabel="Filter tahun hapus buku" value={writeoffYear} onValueChange={(value) => { setWriteoffYear(value); setPage(1) }} options={writeoffYearOptions()} /> },
+      { id: 'payment-status', label: 'Status bayar', active: paymentStatus !== 'all', content: <FilterMenuSelect inline id="ph-visit-payment-status" ariaLabel="Filter status pembayaran" value={paymentStatus} onValueChange={(value) => { setPaymentStatus(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'paid', label: 'Sudah bayar' }, { value: 'unpaid', label: 'Belum bayar' }]} /> },
+      { id: 'visit-status', label: 'Status kunjungan terakhir', active: visitStatus !== 'all', content: <FilterMenuSelect inline id="ph-visit-last-status" ariaLabel="Filter status kunjungan terakhir" value={visitStatus} onValueChange={(value) => { setVisitStatus(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'contacted', label: 'Contacted' }, { value: 'non_contacted', label: 'Non-contacted' }, { value: 'none', label: 'Belum ada kunjungan' }]} /> },
+      { id: 'promise-action', label: 'Janji bayar terakhir', active: promiseAction !== 'all', content: <FilterMenuSelect inline id="ph-visit-promise-action" ariaLabel="Filter janji bayar terakhir dalam rentang" value={promiseAction} onValueChange={(value) => { setPromiseAction(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'none', label: 'Belum ada janji' }, ...actionCodes.filter(({ value }) => ['PTP', 'PET', 'PPK', 'LNS', 'RES'].includes(value))]} /> },
+      { id: 'visit-frequency', label: 'Frekuensi kunjungan', active: visitFrequency !== 'all', content: <FilterMenuSelect inline id="ph-visit-frequency" ariaLabel="Filter frekuensi kunjungan dalam rentang" value={visitFrequency} onValueChange={(value) => { setVisitFrequency(value); setPage(1) }} options={[{ value: 'all', label: 'Semua frekuensi' }, { value: '0', label: 'Belum dikunjungi' }, { value: '1', label: '1 kali' }, { value: '2_3', label: '2–3 kali' }, { value: '4_plus', label: '4 kali atau lebih' }]} /> },
+      { id: 'kabupaten', label: 'Kabupaten / kota', active: kabupatenFilter !== 'all', content: <FilterMenuSelect inline id="ph-visit-kabupaten" ariaLabel="Filter kabupaten atau kota" value={kabupatenFilter} onValueChange={(value) => { setKabupatenFilter(value); setKecamatanFilter('all'); setDesaFilter('all'); setPage(1) }} options={[{ value: 'all', label: 'Semua kabupaten / kota' }, ...regions.kabupaten_kota.map((value) => ({ value, label: value }))]} /> },
+      { id: 'kecamatan', label: 'Kecamatan', active: kecamatanFilter !== 'all', content: <FilterMenuSelect inline id="ph-visit-kecamatan" ariaLabel="Filter kecamatan" value={kecamatanFilter} onValueChange={(value) => { setKecamatanFilter(value); setDesaFilter('all'); setPage(1) }} disabled={kabupatenFilter === 'all'} options={[{ value: 'all', label: 'Semua kecamatan' }, ...regions.kecamatan.map((value) => ({ value, label: value }))]} /> },
+      { id: 'desa', label: 'Desa', active: desaFilter !== 'all', content: <FilterMenuSelect inline id="ph-visit-desa" ariaLabel="Filter desa" value={desaFilter} onValueChange={(value) => { setDesaFilter(value); setPage(1) }} disabled={kabupatenFilter === 'all' || kecamatanFilter === 'all'} options={[{ value: 'all', label: 'Semua desa' }, ...regions.desa.map((value) => ({ value, label: value }))]} /> },
+      { id: 'employee', label: 'Petugas', active: employeeFilter !== 'all', content: <FilterMenuSelect inline id="ph-visit-employee" ariaLabel="Filter petugas" value={employeeFilter} onValueChange={updateEmployee} options={[{ value: 'all', label: 'Semua petugas' }, ...employees.map((employee) => ({ value: employee.id, label: employee.name }))]} /> },
+      { id: 'page-size', label: 'Jumlah baris', active: perPage !== 25, content: <FilterMenuSelect inline id="ph-visit-page-size" ariaLabel="Jumlah baris per halaman" value={String(perPage)} onValueChange={updatePageSize} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /> },
       { id: 'snapshot', label: 'Data snapshot', active: closingDate !== '2026-11-30' || actualDate !== defaultActualDate('2026-11-30'), content: <div className="ph-snapshot-filter-group" aria-label="Data snapshot">
         <label className="ph-created-filter"><span>Created · Closing</span><Input type="date" value={closingDate} aria-label="Tanggal Created Closing snapshot" onChange={(event) => updateClosingDate(event.target.value)} /></label>
         <label className="ph-created-filter"><span>Actual · Harian</span><Input type="date" value={actualDate} min={nextDate(closingDate)} aria-label="Tanggal Actual Harian" onChange={(event) => updateActualDate(event.target.value)} /></label>
@@ -1356,12 +1400,12 @@ export function CollectionPhVisitRecapPage() {
           mobileCardMode="auto"
           renderMobileRow={({ original: visit }) => {
             const address = [visit.address, visit.village, visit.district, visit.regency].filter((value) => value?.trim()).join(', ')
-            const contacted = visit.actionStatus === 'contacted'
-            const nonContacted = visit.actionStatus === 'non_contacted'
+            const badgeStyle = actionBadgeStyle(visit.actionCode)
+            const ActionIcon = badgeStyle.icon
             return <Link to={visitPath(visit, visitDetailQuery)} className="ph-visit-mobile-card ph-visit-recap-mobile-card">
               <div className="ph-visit-recap-mobile-heading">
                 <div><strong>{visit.debtorName || 'Nama debitur tidak tersedia'}</strong><span>{visit.account} · Kantor {visit.branchCode || '—'}</span></div>
-                <PillBadge tone={contacted ? 'info' : nonContacted ? 'warning' : 'neutral'} icon={contacted ? <PhoneCall size={13} /> : nonContacted ? <PhoneOff size={13} /> : undefined}>{visit.actionCode || '—'}</PillBadge>
+                <PillBadge tone={badgeStyle.tone} icon={<ActionIcon size={13} />}>{visit.actionCode || '—'}</PillBadge>
               </div>
               <div className="ph-visit-recap-mobile-meta">
                 <span>{visit.author || 'Petugas tidak tersedia'}</span>

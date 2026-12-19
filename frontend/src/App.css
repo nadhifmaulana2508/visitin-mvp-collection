@@ -741,6 +741,12 @@
 .filter-menu-select-content { width: max(var(--radix-dropdown-menu-trigger-width), 10rem); max-width: calc(100vw - 24px); max-height: min(320px, calc(100dvh - 100px)); overflow-y: auto; overscroll-behavior: contain; }
 .filter-menu-select-item { min-height: 32px; white-space: normal; overflow-wrap: anywhere; }
 .filter-menu-select-item-inset { padding-left: 24px; }
+.filter-menu-select-options { display: flex; flex-direction: column; max-height: min(420px, calc(100dvh - 220px)); overflow-y: auto; overscroll-behavior: contain; }
+.filter-menu-select-group { padding: 10px 12px 4px; color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
+.filter-menu-select-option { display: flex; min-height: 40px; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 0; border-radius: 6px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.filter-menu-select-option:hover, .filter-menu-select-option.is-selected { background: var(--muted); }
+.filter-menu-select-option:disabled { cursor: not-allowed; opacity: .5; }
+.filter-menu-select-option-inset { padding-left: 24px; }
 .filter-menu-select-trigger.office-filter { width: 172px; height: 34px; color: light-dark(#647187, #b7c0cd); font-size: 10px; }
 .filter-menu-select-trigger.status-filter { width: 160px; height: 34px; color: light-dark(#647187, #b7c0cd); font-size: 10px; }
 .filter-menu-select-trigger.visit-filter-select { width: auto; min-width: 142px; height: 34px; color: light-dark(#55647a, #b5bfcf); font-size: 10px; }
@@ -1370,14 +1376,22 @@
 .data-table-mobile-date-trigger, .data-table-mobile-date-popover { display: none; }
 .data-table-filter-shortcut { display: inline-flex; width: 38px; min-height: 38px; flex: 0 0 38px; align-self: stretch; align-items: center; justify-content: center; border: 0; border-radius: 7px; padding: 0; color: var(--muted-foreground); background: color-mix(in oklab, var(--foreground) 3%, var(--background)); cursor: pointer; }
 .data-table-filter-shortcut-menu { position: relative; display: block; width: 220px; border-color: var(--border); border-radius: 8px; padding: 5px; box-shadow: 0 6px 18px rgb(15 23 42 / 10%); }
+.data-table-filter-shortcut-menu[data-filter-nested="true"] { width: min(360px, calc(100vw - 24px)); }
+.data-table-filter-shortcut-menu[data-filter-nested="true"] .data-table-filter-shortcut-list { display: none; }
 .data-table-filter-shortcut-list { display: grid; max-height: min(60vh, 360px); gap: 2px; overflow-y: auto; }
 .data-table-filter-shortcut-option { display: flex; min-height: 34px; align-items: center; justify-content: space-between; gap: 8px; border: 0; border-radius: 5px; padding: 0 9px; color: var(--foreground); background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .data-table-filter-shortcut-option:hover, .data-table-filter-shortcut-option:focus-visible { outline: none; background: color-mix(in srgb, var(--foreground) 5%, transparent); }
 .data-table-filter-shortcut-option-meta { display: inline-flex; align-items: center; gap: 5px; color: var(--muted-foreground); }
 .data-table-filter-shortcut-option-meta svg:first-child:not(:last-child) { color: var(--primary); }
 .data-table-filter-shortcut-reset-row { display: flex; justify-content: flex-end; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
-.data-table-filter-shortcut-submenu { position: absolute; z-index: 60; top: 0; right: calc(100% + 10px); width: 250px; border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--popover); box-shadow: 0 6px 18px rgb(15 23 42 / 10%); }
-.data-table-filter-shortcut-back { display: none; }
+.data-table-filter-shortcut-submenu { position: static; width: auto; max-height: min(66vh, 480px); border: 0; border-radius: 0; padding: 8px; background: transparent; box-shadow: none; }
+.data-table-filter-shortcut-back { display: inline-flex; min-height: 34px; align-items: center; gap: 5px; margin: -2px 0 8px -5px; border: 0; border-radius: 5px; padding: 0 5px; color: var(--muted-foreground); background: transparent; font: inherit; font-size: 12px; cursor: pointer; }
+.data-table-filter-shortcut-back:hover { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 5%, transparent); }
+.collection-filter-location-options { display: grid; min-width: 0; gap: 8px; }
+.collection-filter-location-options > [data-slot="input"] { height: 36px; }
+.collection-filter-location-options .data-table-filter-option-list { max-height: min(54vh, 420px); }
+.collection-filter-location-options .data-table-filter-option-group { padding: 8px 8px 3px; color: var(--muted-foreground); font-size: 11px; font-weight: 550; }
+.collection-filter-location-options .data-table-filter-option.is-inset { padding-left: 20px; }
 .data-table-date-preset:hover { color: var(--muted-foreground); background: transparent; }
 .data-table-date-preset[aria-pressed="true"], .data-table-date-filter.is-active { border-color: transparent; border-radius: 5px; color: var(--primary-foreground); background: var(--primary); box-shadow: none; font-weight: 400; }
 .data-table-date-custom { display: grid; gap: 8px; }
