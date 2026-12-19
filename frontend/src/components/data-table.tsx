@@ -52,6 +52,7 @@ export type DataTableServerColumnFilter = {
 }
 
 export type DataTableServerSorting = { id: string; desc: boolean } | null
+export type DataTableFilterShortcutItem = { id: string; label: string; active?: boolean; content: ReactNode }
 
 export type DataTableDateRange = { preset: 'today' | 'week' | 'month' | '30days' | 'year' | 'custom'; from: string; to: string } | null
 export type DataTableDateFilter<TData> = {
@@ -186,6 +187,7 @@ type DataTableProps<TData> = {
   emptyContent?: ReactNode
   toolbar?: ReactNode
   toolbarAfterDate?: ReactNode
+  filterShortcutItems?: DataTableFilterShortcutItem[]
   externalFilterActive?: boolean
   onResetExternalFilters?: () => void
   dateFilter?: DataTableDateFilter<TData>
@@ -242,6 +244,7 @@ export function DataTable<TData>({
   emptyContent,
   toolbar,
   toolbarAfterDate,
+  filterShortcutItems = [],
   externalFilterActive = false,
   onResetExternalFilters,
   dateFilter,
@@ -338,6 +341,7 @@ export function DataTable<TData>({
   const firstResult = filteredCount ? currentPageIndex * currentPageSize + 1 : 0
   const lastResult = Math.min(currentPageIndex * currentPageSize + currentPageSize, filteredCount)
   const filterColumns = enableFiltering ? table.getAllLeafColumns().filter((column) => column.getCanFilter()) : []
+  const shortcutServerFilters = serverColumnFilters.filter((filter) => Boolean(table.getColumn(filter.id)))
   const activeColumnFilters = table.getState().columnFilters.length
   const activeServerColumnFilters = serverColumnFilters.filter((filter) => Boolean(filter.value)).length
   const serverColumnFilterMap = useMemo(() => new Map(serverColumnFilters.map((filter) => [filter.id, filter])), [serverColumnFilters])
@@ -355,15 +359,42 @@ export function DataTable<TData>({
           {toolbar}
           {dateFilter && <DateRangeControls value={activeDateRange} onChange={changeDateRange} />}
           {toolbarAfterDate}
-          {variant === 'standard' && filterColumns.length > 0 && <Popover open={filterShortcutOpen} onOpenChange={setFilterShortcutOpen}>
-            <PopoverTrigger asChild><button type="button" className="data-table-filter-shortcut" aria-label="Buka filter kolom" title="Filter kolom"><ListFilter size={16} /></button></PopoverTrigger>
+          {variant === 'standard' && (filterColumns.length > 0 || filterShortcutItems.length > 0) && <Popover open={filterShortcutOpen} onOpenChange={setFilterShortcutOpen}>
+            <PopoverTrigger asChild><button type="button" className="data-table-filter-shortcut" aria-label="Buka filter" title="Filter"><ListFilter size={16} /></button></PopoverTrigger>
             <PopoverContent align="end" className="data-table-filter-shortcut-menu ring-0" data-filter-nested={filterShortcutColumnId ? 'true' : undefined}>
               <div className="data-table-filter-shortcut-list">
-                {filterColumns.map((column) => <button type="button" className={`data-table-filter-shortcut-option${filterShortcutColumnId === column.id ? ' is-open' : ''}`} key={column.id} aria-expanded={filterShortcutColumnId === column.id} onClick={() => setFilterShortcutColumnId((current) => current === column.id ? null : column.id)}>
+                {shortcutServerFilters.map((filter) => <button type="button" className={`data-table-filter-shortcut-option${filterShortcutColumnId === filter.id ? ' is-open' : ''}`} key={filter.id} aria-expanded={filterShortcutColumnId === filter.id} onClick={() => setFilterShortcutColumnId((current) => current === filter.id ? null : filter.id)}>
+                  <span>{filter.label}</span><span className="data-table-filter-shortcut-option-meta">{filter.value && <Check size={14} aria-label="Filter aktif" />}<ChevronRight size={14} /></span>
+                </button>)}
+                {filterColumns.filter((column) => !serverColumnFilterMap.has(column.id)).map((column) => <button type="button" className={`data-table-filter-shortcut-option${filterShortcutColumnId === column.id ? ' is-open' : ''}`} key={column.id} aria-expanded={filterShortcutColumnId === column.id} onClick={() => setFilterShortcutColumnId((current) => current === column.id ? null : column.id)}>
                   <span>{headerLabel(column.id)}</span><span className="data-table-filter-shortcut-option-meta">{column.getIsFiltered() && <Check size={14} aria-label="Filter aktif" />}<ChevronRight size={14} /></span>
                 </button>)}
+                {filterShortcutItems.map((item) => <button type="button" className={`data-table-filter-shortcut-option${filterShortcutColumnId === `extra:${item.id}` ? ' is-open' : ''}`} key={`extra:${item.id}`} aria-expanded={filterShortcutColumnId === `extra:${item.id}`} onClick={() => setFilterShortcutColumnId((current) => current === `extra:${item.id}` ? null : `extra:${item.id}`)}>
+                  <span>{item.label}</span><span className="data-table-filter-shortcut-option-meta">{item.active && <Check size={14} aria-label="Filter aktif" />}<ChevronRight size={14} /></span>
+                </button>)}
               </div>
-              {filterShortcutColumnId && (() => {
+              {filterShortcutColumnId?.startsWith('extra:') && (() => {
+                const item = filterShortcutItems.find((candidate) => `extra:${candidate.id}` === filterShortcutColumnId)
+                if (!item) return null
+                return <div className="data-table-filter-popover data-table-filter-shortcut-submenu">
+                  <button type="button" className="data-table-filter-shortcut-back" onClick={() => setFilterShortcutColumnId(null)}><ChevronLeft size={16} />Kembali</button>
+                  <div className="data-table-filter-title">{item.label}</div>
+                  {item.content}
+                </div>
+              })()}
+              {filterShortcutColumnId && !filterShortcutColumnId.startsWith('extra:') && (() => {
+                const serverFilter = serverColumnFilterMap.get(filterShortcutColumnId)
+                if (serverFilter) return <div className="data-table-filter-popover data-table-filter-shortcut-submenu">
+                  <button type="button" className="data-table-filter-shortcut-back" onClick={() => setFilterShortcutColumnId(null)}><ChevronLeft size={16} />Kembali</button>
+                  <div className="data-table-filter-title">Filter {serverFilter.label}</div>
+                  {serverFilter.options ? <div className="data-table-filter-options"><div className="data-table-filter-option-list" aria-label={`Pilihan ${serverFilter.label}`}>
+                    <button type="button" className="data-table-filter-option" aria-pressed={!serverFilter.value} onClick={() => serverFilter.onChange('')}><span>Semua</span>{!serverFilter.value && <Check size={15} aria-hidden="true" />}</button>
+                    {serverFilter.options.map((option) => <button type="button" className="data-table-filter-option" key={option.value} aria-pressed={serverFilter.value === option.value} onClick={() => serverFilter.onChange(option.value)}><span>{option.label}</span>{serverFilter.value === option.value && <Check size={15} aria-hidden="true" />}</button>)}
+                  </div></div> : <>
+                    <Input type={serverFilter.inputType ?? 'text'} value={serverFilter.value} onChange={(event) => serverFilter.onChange(event.target.value)} placeholder={serverFilter.placeholder ?? 'Ketik untuk memfilter'} />
+                    {serverFilter.value && <button type="button" className="data-table-filter-clear" onClick={() => serverFilter.onChange('')}>Hapus filter</button>}
+                  </>}
+                </div>
                 const column = table.getColumn(filterShortcutColumnId)
                 if (!column) return null
                 const label = headerLabel(column.id)
