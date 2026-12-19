@@ -363,7 +363,6 @@ export function AppShell() {
   const { resolvedTheme, setTheme } = useTheme()
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const isAndroidDevice = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
   const isCreditWorkspace = pathname.startsWith('/credit')
   const collectionTarget = appContext?.menuAccess?.dashboard !== false
     ? '/'
@@ -514,7 +513,7 @@ export function AppShell() {
   ]
 
   return (
-    <div className={`app-frame${sidebarCollapsed ? ' sidebar-collapsed' : ''}${pathname.startsWith('/credit') ? ' workspace-credit' : appContext?.auditLogOnly ? ' workspace-audit-only' : ' workspace-collection'}${!appContext?.auditLogOnly && !shouldShowWorkspaceRail() ? ' workspace-rail-hidden' : ''}${isAndroidDevice ? ' platform-android' : ''}`}>
+    <div className={`app-frame${sidebarCollapsed ? ' sidebar-collapsed' : ''}${pathname.startsWith('/credit') ? ' workspace-credit' : appContext?.auditLogOnly ? ' workspace-audit-only' : ' workspace-collection'}${!appContext?.auditLogOnly && !shouldShowWorkspaceRail() ? ' workspace-rail-hidden' : ''}`}>
       {!appContext?.auditLogOnly && shouldShowWorkspaceRail() && <WorkspaceRail />}
       <Sidebar profileName={displayName} profileRole={displayRole} onProfile={() => setProfileOpen(true)} onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} themeIsDark={resolvedTheme === 'dark'} onReload={() => window.location.reload()} onLogout={() => void logout()} loggingOut={loggingOut} />
       <div className="app-main-column">
@@ -568,7 +567,7 @@ export function AppShell() {
             </Button>}
             <Popover open={notificationOpen} onOpenChange={changeNotificationOpen}>
               <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="notification-button" aria-label={`Buka notifikasi${ptpNotifications.length ? `, ${ptpNotifications.length} janji PTP` : ''}`}><Bell size={17} />{ptpNotifications.length > 0 && <Badge variant="destructive" className="notification-count" aria-hidden="true">{ptpNotifications.length > 99 ? '99+' : ptpNotifications.length}</Badge>}</Button></PopoverTrigger>
-              <PopoverContent align="end" className={`notification-popover ptp-notification-popover${isAndroidDevice ? ' platform-android-glass' : ''}`}>
+              <PopoverContent align="end" className="notification-popover ptp-notification-popover">
                 <div className="ptp-notification-heading"><div><strong>Janji PTP</strong><span>Pengingat H-3 sampai hari H</span></div><Button type="button" variant="ghost" size="icon-sm" aria-label="Muat ulang notifikasi" onClick={() => void refreshPtpNotifications()} disabled={notificationLoading}><RefreshCw size={14} className={notificationLoading ? 'animate-spin' : ''} /></Button></div>
                 {notificationLoading && <p role="status">Memuat pengingat…</p>}
                 {!notificationLoading && notificationError && <div className="ptp-notification-empty" role="alert"><p>{notificationError}</p><Button type="button" variant="outline" size="sm" onClick={() => void refreshPtpNotifications()}>Coba lagi</Button></div>}

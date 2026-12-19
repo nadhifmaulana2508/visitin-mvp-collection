@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
+import { CollectionVisitActionBadge } from '@/components/collection-visit-action-badge'
 import { VisitinKpis, type VisitinKpiItem } from '@/components/visitin-kpis'
 import { VisitinTable, type DataTableDateRange, type DataTableServerColumnFilter, type DataTableServerSorting } from '@/components/data-table'
 import { PageHeader } from '@/components/page-header'
@@ -15,19 +16,14 @@ import {
   Camera,
   Check,
   CreditCard,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
   FileImage,
-  HeartPulse,
-  Landmark,
   MapPin,
   Minus,
   MapPinned,
   Navigation,
-  PhoneCall,
-  PhoneOff,
   Plus,
   Search,
   ShieldAlert,
@@ -37,7 +33,7 @@ import {
   UserRound,
   Wallet,
 } from 'lucide-react'
-import { Badge, PillBadge } from '@/components/ui/badge'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -74,33 +70,6 @@ const actionCodes = [
   { value: 'RKS', label: 'RKS · Rumah Kosong' },
   { value: 'SKP', label: 'SKP · Skip' },
 ]
-
-const actionBadgeStyles: Record<string, { tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger'; icon: typeof PhoneCall }> = {
-  ALM: { tone: 'danger', icon: HeartPulse },
-  PBD: { tone: 'danger', icon: ShieldAlert },
-  KSS: { tone: 'warning', icon: ShieldAlert },
-  BCN: { tone: 'warning', icon: ShieldAlert },
-  SKT: { tone: 'warning', icon: HeartPulse },
-  JJA: { tone: 'info', icon: Landmark },
-  JJJ: { tone: 'info', icon: Landmark },
-  RES: { tone: 'info', icon: CalendarClock },
-  HPR: { tone: 'danger', icon: ShieldAlert },
-  PTP: { tone: 'info', icon: PhoneCall },
-  PET: { tone: 'info', icon: PhoneCall },
-  PPK: { tone: 'success', icon: CheckCircle2 },
-  LNS: { tone: 'success', icon: CheckCircle2 },
-  FRD: { tone: 'danger', icon: ShieldX },
-  ARA: { tone: 'warning', icon: MapPin },
-  CRA: { tone: 'warning', icon: ShieldAlert },
-  PHD: { tone: 'warning', icon: MapPin },
-  RKS: { tone: 'warning', icon: MapPin },
-  SKP: { tone: 'warning', icon: PhoneOff },
-  TPG: { tone: 'neutral', icon: CalendarClock },
-}
-
-function actionBadgeStyle(code: string) {
-  return actionBadgeStyles[code.trim().toUpperCase()] || { tone: 'neutral' as const, icon: CalendarClock }
-}
 
 const locations = ['Rumah', 'Tempat Usaha', 'Kantor']
 const sortableVisitColumnIds = new Set(['visitDate', 'debtor', 'account', 'promiseAmount', 'amountCall', 'phBalance', 'author'])
@@ -1305,7 +1274,7 @@ export function CollectionPhVisitRecapPage() {
     { accessorKey: 'createdAt', id: 'visitDate', header: 'Waktu', cell: ({ row }) => <Link to={visitPath(row.original, visitDetailQuery)} className="ph-visit-time-link">{formatDateTime(row.original.createdAt)}</Link> },
     { accessorKey: 'debtorName', id: 'debtor', header: 'Debitur', cell: ({ row }) => { const visit = row.original; const address = [visit.address, visit.village, visit.district, visit.regency].filter((value) => value?.trim()).join(', '); return <Link to={accountPath(visit.account)} className="ph-visit-debtor-link"><strong>{visit.debtorName}</strong><small className="ph-visit-secondary">{address || 'Alamat belum tersedia'}</small></Link> } },
     { accessorKey: 'account', id: 'account', header: 'Rekening', cell: ({ row }) => <Link to={accountPath(row.original.account)} className="ph-visit-debtor-link"><strong>{row.original.account}</strong><small>{row.original.branchCode || '—'}{row.original.branchName ? ` · ${row.original.branchName}` : ''}</small></Link> },
-    { accessorKey: 'actionCode', id: 'actionCode', header: 'Hasil kunjungan', enableSorting: false, cell: ({ row }) => { const { actionCode, actionType } = row.original; const style = actionBadgeStyle(actionCode); const ActionIcon = style.icon; return <div className="ph-visit-action-result"><PillBadge tone={style.tone} icon={<ActionIcon size={13} />}>{actionCode}</PillBadge><small className="ph-visit-secondary">{actionName(actionCode)}{actionType ? ` · ${actionType}` : ''}</small></div> } },
+    { accessorKey: 'actionCode', id: 'actionCode', header: 'Hasil kunjungan', enableSorting: false, cell: ({ row }) => { const { actionCode, actionType } = row.original; return <div className="ph-visit-action-result"><CollectionVisitActionBadge code={actionCode} /><small className="ph-visit-secondary">{actionName(actionCode)}{actionType ? ` · ${actionType}` : ''}</small></div> } },
     { accessorKey: 'location', id: 'location', header: 'Lokasi', enableSorting: false, cell: ({ row }) => <>{row.original.location}<small className="ph-visit-secondary">Ditemui: {row.original.personMet}</small></> },
     { accessorKey: 'promiseAmount', id: 'promiseAmount', header: 'Nominal janji', cell: ({ row }) => <>{row.original.promiseAmount ? formatPhCurrency(row.original.promiseAmount) : '—'}{row.original.promiseDate && <small className="ph-visit-secondary">Janji: {formatPhDate(row.original.promiseDate)}</small>}</> },
     { accessorKey: 'amountCall', id: 'amountCall', header: 'Amount Call', cell: ({ row }) => <>{formatPhCurrency(row.original.amountCall)}<small className="ph-visit-secondary">Terakhir: {formatPhDate(row.original.lastPaymentDate)}</small></> },
@@ -1391,12 +1360,10 @@ export function CollectionPhVisitRecapPage() {
           mobileCardMode="auto"
           renderMobileRow={({ original: visit }) => {
             const address = [visit.address, visit.village, visit.district, visit.regency].filter((value) => value?.trim()).join(', ')
-            const badgeStyle = actionBadgeStyle(visit.actionCode)
-            const ActionIcon = badgeStyle.icon
             return <Link to={visitPath(visit, visitDetailQuery)} className="ph-visit-mobile-card ph-visit-recap-mobile-card">
               <div className="ph-visit-recap-mobile-heading">
                 <div><strong>{visit.debtorName || 'Nama debitur tidak tersedia'}</strong><span>{visit.account} · Kantor {visit.branchCode || '—'}</span></div>
-                <PillBadge tone={badgeStyle.tone} icon={<ActionIcon size={13} />}>{visit.actionCode || '—'}</PillBadge>
+                <CollectionVisitActionBadge code={visit.actionCode} />
               </div>
               <div className="ph-visit-recap-mobile-meta">
                 <span>{visit.author || 'Petugas tidak tersedia'}</span>
