@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CalendarClock, ChevronLeft, ChevronRight, MapPin, Search, UserRound } from 'lucide-react'
-import { CollectionSearchPopover } from '@/components/collection-toolbar-actions'
+import { ArrowDown, ArrowLeft, ArrowRight, CalendarClock, Check, ChevronLeft, ChevronRight, CreditCard, Download, ListFilter, MapPin, Minus, RotateCcw, Search, UserRound, Wallet } from 'lucide-react'
+import { CollectionVisitActionBadge } from '@/components/collection-visit-action-badge'
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
+import { VisitinKpis, type VisitinKpiItem } from '@/components/visitin-kpis'
+import { VisitinTable, type DataTableDateRange, type DataTableServerColumnFilter, type DataTableServerSorting } from '@/components/data-table'
 import { PageHeader } from '@/components/page-header'
-import { Badge } from '@/components/ui/badge'
+import { Badge, PillBadge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { formatPhCurrency } from '@/lib/collection-ph-api'
 import { appContext } from '@/lib/app-context'
 import { CreditVisitApiError, loadCreditVisit, loadCreditVisits, loadCreditVisitActionCatalog, type CreditVisit, type CreditVisitAction, type CreditVisitListResponse } from '@/lib/collection-credit-visit-api'
 
@@ -75,8 +78,10 @@ export function CollectionCreditVisitRecapPage() {
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
   const [searchParams, setSearchParams] = useSearchParams()
   const today = localDate(new Date())
-  const [closingDate, setClosingDate] = useState(searchParams.get('closing_date') || defaultClosingDate())
-  const [actualDate, setActualDate] = useState(searchParams.get('actual_date') || today)
+  const initialClosingDate = searchParams.get('closing_date') || defaultClosingDate()
+  const initialActualDate = searchParams.get('actual_date') || today
+  const [closingDate, setClosingDate] = useState(initialClosingDate)
+  const [actualDate, setActualDate] = useState(initialActualDate)
   const [korwil, setKorwil] = useState(searchParams.get('korwil') || 'all')
   const [office, setOffice] = useState(searchParams.get('kode_kantor') || 'all')
   const [actionType, setActionType] = useState(searchParams.get('jenis_tindakan') || '')
@@ -84,12 +89,23 @@ export function CollectionCreditVisitRecapPage() {
   const [segmentFilter, setSegmentFilter] = useState(searchParams.get('segment') || '')
   const [search, setSearch] = useState(searchParams.get('q') || '')
   const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [dateRange, setDateRange] = useState<DataTableDateRange>(() => {
+    const from = searchParams.get('created_from') || (searchParams.has('closing_date') ? localDate(new Date(`${initialClosingDate}T00:00:00`).setDate(new Date(`${initialClosingDate}T00:00:00`).getDate() + 1)) : `${today.slice(0, 7)}-01`)
+    const to = searchParams.get('created_to') || initialActualDate
+    if (searchParams.get('date_all') === '1') return null
+    const preset = from === `${today.slice(0, 7)}-01` && to === today ? 'month' : 'custom'
+    return { preset, from, to }
+  })
+  const [columnFilters, setColumnFilters] = useState<Record<string, string>>(() => Object.fromEntries(['visitDate', 'debtor', 'account', 'segment', 'actionType', 'actionCode', 'location', 'promiseAmount', 'amountCollect', 'bakiDebet', 'branch', 'ao', 'author'].map((key) => [key, searchParams.get(({ visitDate: 'visit_date', actionType: 'action_type_filter', actionCode: 'kode_tindakan', promiseAmount: 'promise_amount', amountCollect: 'amount_collect', bakiDebet: 'baki_debet' } as Record<string, string>)[key] || key) || ''])))
+  const [sortBy, setSortBy] = useState(searchParams.get('sort_by') || '')
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>(searchParams.get('sort_dir') === 'asc' ? 'asc' : 'desc')
   const [page, setPage] = useState(Math.max(1, Number(searchParams.get('page')) || 1))
   const [perPage, setPerPage] = useState(Math.max(1, Number(searchParams.get('per_page')) || 25))
   const [data, setData] = useState<CreditVisitListResponse | null>(null)
   const [state, setState] = useState<RequestState>('loading')
   const [errorMessage, setErrorMessage] = useState('')
   const [actionCatalog, setActionCatalog] = useState<CreditVisitAction[]>([])
+  const [comparison, setComparison] = useState<CreditVisitListResponse | null>(null)
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 250)
@@ -98,14 +114,17 @@ export function CollectionCreditVisitRecapPage() {
 
   const paramsKey = useMemo(() => {
     const params = new URLSearchParams({ closing_date: closingDate, actual_date: actualDate, page: String(page), per_page: String(perPage) })
+    if (dateRange) { params.set('created_from', dateRange.from); params.set('created_to', dateRange.to) }
+    else params.set('date_all', '1')
     if (office !== 'all') params.set('kode_kantor', office)
     if (korwil !== 'all') params.set('korwil', korwil)
     if (actionType) params.set('jenis_tindakan', actionType)
-    if (actionCode) params.set('kode_tindakan', actionCode)
-    if (segmentFilter) params.set('segment', segmentFilter)
     if (debouncedSearch) params.set('q', debouncedSearch)
+    if (sortBy) { params.set('sort_by', sortBy); params.set('sort_dir', sortDirection) }
+    const queryKeys: Record<string, string> = { visitDate: 'visit_date', debtor: 'debtor', account: 'account', segment: 'segment', actionType: 'action_type_filter', actionCode: 'kode_tindakan', location: 'location', promiseAmount: 'promise_amount', amountCollect: 'amount_collect', bakiDebet: 'baki_debet', branch: 'branch', ao: 'ao', author: 'author' }
+    for (const [key, value] of Object.entries(columnFilters)) if (value) params.set(queryKeys[key] || key, value)
     return params.toString()
-  }, [closingDate, actualDate, page, perPage, office, korwil, actionType, actionCode, segmentFilter, debouncedSearch])
+  }, [closingDate, actualDate, dateRange, page, perPage, office, korwil, actionType, debouncedSearch, sortBy, sortDirection, columnFilters])
 
   useEffect(() => {
     const nextParams = new URLSearchParams(paramsKey)
@@ -126,6 +145,32 @@ export function CollectionCreditVisitRecapPage() {
       })
     return () => controller.abort()
   }, [basePath, paramsKey])
+
+  const comparisonRange = useMemo(() => {
+    if (!dateRange) return null
+    const fromDate = new Date(`${dateRange.from}T00:00:00`)
+    const toDate = new Date(`${dateRange.to}T00:00:00`)
+    const days = Math.max(1, Math.round((toDate.getTime() - fromDate.getTime()) / 86400000) + 1)
+    const priorTo = new Date(fromDate); priorTo.setDate(priorTo.getDate() - 1)
+    const priorFrom = new Date(priorTo); priorFrom.setDate(priorFrom.getDate() - days + 1)
+    return { from: localDate(priorFrom), to: localDate(priorTo), label: dateRange.preset === 'month' ? 'vs bulan lalu' : dateRange.preset === 'today' ? 'vs kemarin' : 'vs periode lalu' }
+  }, [dateRange])
+
+  useEffect(() => {
+    if (!comparisonRange) { setComparison(null); return }
+    const controller = new AbortController()
+    const params = new URLSearchParams(paramsKey)
+    params.set('created_from', comparisonRange.from)
+    params.set('created_to', comparisonRange.to)
+    params.delete('date_all')
+    params.set('page', '1')
+    params.set('per_page', '1')
+    params.set('lightweight', '1')
+    loadCreditVisits(basePath, params, controller.signal).then(setComparison).catch((error: unknown) => {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) setComparison(null)
+    })
+    return () => controller.abort()
+  }, [basePath, paramsKey, comparisonRange])
 
   const allowedCatalogSegments = (data?.allowed_segments || []).join(',')
   useEffect(() => {
@@ -148,80 +193,112 @@ export function CollectionCreditVisitRecapPage() {
     const now = localDate(new Date())
     setClosingDate(defaultClosingDate())
     setActualDate(now)
+    setDateRange({ preset: 'month', from: `${now.slice(0, 7)}-01`, to: now })
     setKorwil('all')
     setOffice('all')
     setActionType('')
-    setActionCode('')
-    setSegmentFilter('')
+    setColumnFilters({})
+    setSearch('')
+    setSortBy('')
+    setSortDirection('desc')
     setPerPage(25)
     setPage(1)
+  }
+
+  function updateColumnFilter(id: string, value: string) {
+    setColumnFilters((current) => ({ ...current, [id]: value }))
+    setPage(1)
+  }
+
+  function makeTrend(current: number, previous: number) {
+    const difference = current - previous
+    const percent = previous === 0 ? null : Math.round(Math.abs(difference) / previous * 100)
+    return { direction: difference > 0 ? 'up' as const : difference < 0 ? 'down' as const : 'flat' as const, icon: difference > 0 ? <ArrowRight size={13} /> : difference < 0 ? <ArrowDown size={13} /> : <Minus size={13} />, label: difference === 0 ? '0%' : `${difference > 0 ? '+' : ''}${countFormatter.format(difference)}${percent === null ? '' : ` · ${percent}%`}`, context: comparisonRange?.label, tone: difference > 0 ? 'positive' as const : difference < 0 ? 'negative' as const : 'neutral' as const }
   }
 
   const pagination = data?.pagination
   const selectedOffice = data?.offices.find((item) => item.kode_kantor === office)
   const selectedKorwil = data?.korwils.find((item) => item.key === korwil)
-  const scopeLabel = selectedOffice
-    ? `${selectedOffice.kode_kantor} · ${selectedOffice.nama_kantor}`
-    : selectedKorwil ? selectedKorwil.label : data?.scope.label || 'Cakupan mengikuti akses akun'
+  const summary = data?.summary
+  const previousSummary = comparison?.summary
+  const kpiItems: VisitinKpiItem[] = [
+    { id: 'visits', label: 'Kunjungan', value: summary ? countFormatter.format(summary.visit_count) : '—', icon: <MapPin size={16} />, trend: summary && previousSummary && comparisonRange ? makeTrend(summary.visit_count, previousSummary.visit_count) : undefined },
+    { id: 'debtors', label: 'Debitur dikunjungi', value: summary ? countFormatter.format(summary.debtor_count) : '—', icon: <UserRound size={16} />, trend: summary && previousSummary && comparisonRange ? makeTrend(summary.debtor_count, previousSummary.debtor_count) : undefined },
+    { id: 'employees', label: 'Petugas', value: summary ? countFormatter.format(summary.employee_count) : '—', icon: <UserRound size={16} />, trend: summary && previousSummary && comparisonRange ? makeTrend(summary.employee_count, previousSummary.employee_count) : undefined },
+  ]
+  const officeOptions = (data?.offices || []).map((item) => ({ value: item.kode_kantor, label: `${item.kode_kantor} · ${item.nama_kantor}` }))
+  const columnFiltersForTable: DataTableServerColumnFilter[] = [
+    { id: 'visitDate', label: 'Waktu', value: columnFilters.visitDate || '', onChange: (value) => updateColumnFilter('visitDate', value), inputType: 'date' },
+    { id: 'debtor', label: 'Debitur', value: columnFilters.debtor || '', onChange: (value) => updateColumnFilter('debtor', value), placeholder: 'Cari nama debitur' },
+    { id: 'account', label: 'Rekening', value: columnFilters.account || '', onChange: (value) => updateColumnFilter('account', value), placeholder: 'Cari nomor rekening' },
+    { id: 'segment', label: 'Status kredit', value: columnFilters.segment || '', onChange: (value) => updateColumnFilter('segment', value), options: (data?.allowed_segments || []).map((value) => ({ value, label: value })) },
+    { id: 'actionType', label: 'Jenis tindakan', value: actionType, onChange: setActionType, options: [{ value: 'KUNJUNGAN', label: 'Kunjungan' }, { value: 'TELEPON', label: 'Telepon' }] },
+    { id: 'actionCode', label: 'Hasil kunjungan', value: columnFilters.actionCode || '', onChange: (value) => updateColumnFilter('actionCode', value), options: actionCatalog.map((action) => ({ value: action.kode_tindakan, label: `${action.kode_tindakan} · ${action.nama_tindakan}` })) },
+    { id: 'location', label: 'Lokasi', value: columnFilters.location || '', onChange: (value) => updateColumnFilter('location', value), options: ['Rumah', 'Tempat Usaha', 'Kantor'].map((value) => ({ value, label: value })) },
+    { id: 'promiseAmount', label: 'Nominal janji', value: columnFilters.promiseAmount || '', onChange: (value) => updateColumnFilter('promiseAmount', value), placeholder: 'Cari nominal' },
+    { id: 'amountCollect', label: 'Amount collect', value: columnFilters.amountCollect || '', onChange: (value) => updateColumnFilter('amountCollect', value), placeholder: 'Cari nominal' },
+    { id: 'bakiDebet', label: 'Baki debet actual', value: columnFilters.bakiDebet || '', onChange: (value) => updateColumnFilter('bakiDebet', value), placeholder: 'Cari nominal' },
+    { id: 'branch', label: 'Kantor', value: office === 'all' ? '' : office, onChange: (value) => { setOffice(value || 'all'); setPage(1) }, options: officeOptions },
+    { id: 'ao', label: 'AO', value: columnFilters.ao || '', onChange: (value) => updateColumnFilter('ao', value), placeholder: 'Cari kode AO' },
+    { id: 'author', label: 'Petugas', value: columnFilters.author || '', onChange: (value) => updateColumnFilter('author', value), placeholder: 'Cari nama petugas' },
+    { id: 'korwil', label: 'Korwil', value: korwil === 'all' ? '' : korwil, onChange: (value) => { setKorwil(value || 'all'); setPage(1) }, options: (data?.korwils || []).map((item) => ({ value: item.key, label: item.label })) },
+  ]
+  const columns = [
+    { accessorKey: 'created_at', id: 'visitDate', header: 'Waktu', cell: ({ row }: any) => <Link to={visitHref(row.original.id, recapReturnTo)} className="ph-visit-time-link">{formatDateTime(row.original.created_at)}</Link> },
+    { accessorKey: 'debtor_name', id: 'debtor', header: 'Debitur', cell: ({ row }: any) => <Link to={visitHref(row.original.id, recapReturnTo)} className="ph-visit-debtor-link"><strong>{row.original.debtor_name || 'Nama tidak tersedia'}</strong><small className="ph-visit-secondary">{row.original.address || 'Alamat belum tersedia'}</small></Link> },
+    { accessorKey: 'account', id: 'account', header: 'Rekening', cell: ({ row }: any) => <Link to={visitHref(row.original.id, recapReturnTo)} className="ph-visit-debtor-link"><strong>{row.original.account}</strong><small>{row.original.branch_code} · {row.original.branch_name || 'Kantor'}</small></Link> },
+    { accessorKey: 'segment', id: 'segment', header: 'Status kredit', enableSorting: false, cell: ({ row }: any) => <Badge variant="outline">{row.original.segment || '—'}</Badge> },
+    { accessorKey: 'action_code', id: 'actionCode', header: 'Hasil kunjungan', enableSorting: false, cell: ({ row }: any) => <div className="ph-visit-action-result"><CollectionVisitActionBadge code={row.original.action_code} /><small className="ph-visit-secondary">{row.original.action_type || '—'}</small></div> },
+    { accessorKey: 'location', id: 'location', header: 'Lokasi', enableSorting: false, cell: ({ row }: any) => <>{row.original.location || '—'}<small className="ph-visit-secondary">Ditemui: {row.original.person_met || '—'}</small></> },
+    { accessorKey: 'latest_promise_amount', id: 'promiseAmount', header: 'Nominal janji', cell: ({ row }: any) => <>{formatCurrency(row.original.latest_promise_amount)}{row.original.latest_promise_date && <small>{formatDate(row.original.latest_promise_date)}</small>}</> },
+    { accessorKey: 'amount_collect', id: 'amountCollect', header: 'Amount collect', cell: ({ row }: any) => formatCurrency(row.original.amount_collect) },
+    { accessorKey: 'baki_debet_actual', id: 'bakiDebet', header: 'Baki debet actual', cell: ({ row }: any) => <strong>{formatCurrency(row.original.baki_debet_actual)}</strong> },
+    { accessorKey: 'branch_name', id: 'branch', header: 'Kantor / AO', cell: ({ row }: any) => <>{row.original.branch_name || row.original.branch_code || '—'}<small className="ph-visit-secondary">AO {row.original.ao_code || '—'}</small></> },
+    { accessorKey: 'author_name', id: 'author', header: 'Petugas', enableSorting: false, cell: ({ row }: any) => row.original.author_name || 'Petugas' },
+  ]
+  const hasExternalFilters = Boolean(search.trim() || office !== 'all' || korwil !== 'all' || actionType || Object.values(columnFilters).some(Boolean) || dateRange === null || (dateRange && (dateRange.from !== `${today.slice(0, 7)}-01` || dateRange.to !== today)) || closingDate !== defaultClosingDate() || actualDate !== today)
+  const resetTableFilters = () => { setSearch(''); setColumnFilters({}); setOffice('all'); setKorwil('all'); setActionType(''); setDateRange({ preset: 'month', from: `${today.slice(0, 7)}-01`, to: today }); setPage(1) }
   const recapReturnTo = `/collection/kredit/kunjungan?${paramsKey}`
-  return <div className="page-stack ph-visit-recap-page credit-visit-recap-page">
-    <div className="ph-visit-recap-summary">
-      <SummaryMetric label="Kunjungan" value={data ? countFormatter.format(data.summary.visit_count) : '—'} icon={<MapPin size={15} />} />
-      <SummaryMetric label="Debitur dikunjungi" value={data ? countFormatter.format(data.summary.debtor_count) : '—'} icon={<UserRound size={15} />} />
-      <SummaryMetric label="Petugas" value={data ? countFormatter.format(data.summary.employee_count) : '—'} icon={<UserRound size={15} />} />
-    </div>
-
-    <Card className="panel-card ph-visit-recap-card">
-      <CardContent className="ph-visit-recap-content" aria-busy={state === 'loading'}>
-        <div className="ph-visit-recap-toolbar">
-          <Badge variant="outline" className="ph-recap-scope">{scopeLabel}</Badge>
-          <div className="collection-toolbar-actions">
-            <CollectionSearchPopover value={search} onChange={(value) => { setSearch(value); setPage(1) }} label="Cari kunjungan kredit" placeholder="Rekening, kantor, AO, atau hasil" />
-            <CollectionFiltersPopover
-              korwils={data?.korwils || []}
-              offices={data?.offices || []}
-              korwilValue={korwil}
-              officeValue={office}
-              panelClassName="ph-visit-filter-panel"
-              additionalActiveCount={Number(closingDate !== defaultClosingDate()) + Number(actualDate !== today) + Number(actionType !== '') + Number(actionCode !== '') + Number(segmentFilter !== '') + Number(perPage !== 25)}
-              onKorwilChange={(value) => { setKorwil(value); setPage(1) }}
-              onOfficeChange={(value) => { setOffice(value); setPage(1) }}
-              onResetAdditional={resetFilters}
-            >
-              <div className="collection-filter-extra-grid">
-                <label className="ph-created-filter"><span>Closing</span><Input type="month" value={closingDate.slice(0, 7)} max={previousMonth(actualDate)} aria-label="Bulan closing" onChange={(event) => { setClosingDate(monthEndDate(`${event.target.value}-01`)); setPage(1) }} /></label>
-                <label className="ph-created-filter"><span>Harian / actual</span><Input type="date" value={actualDate} min={closingDate} max={today} aria-label="Tanggal harian" onChange={(event) => { setActualDate(event.target.value); setPage(1) }} /></label>
-                <div className="collection-office-filter-field"><Label htmlFor="credit-visit-segment">Status kredit</Label><FilterMenuSelect id="credit-visit-segment" ariaLabel="Filter status kredit" value={segmentFilter || 'all'} onValueChange={(value) => { setSegmentFilter(value === 'all' ? '' : value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, ...((data?.allowed_segments?.length ? data.allowed_segments : ['SC', 'FE', 'BE']) as Array<'SC' | 'FE' | 'BE'>).map((line) => ({ value: line, label: line === 'SC' ? 'SC · 0–30 hari' : line === 'FE' ? 'FE · >30 hari' : 'BE · 180+ hari' }))]} /></div>
-                <div className="collection-office-filter-field"><Label htmlFor="credit-visit-action">Jenis tindakan</Label><FilterMenuSelect id="credit-visit-action" ariaLabel="Filter jenis tindakan" value={actionType || 'all'} onValueChange={(value) => { setActionType(value === 'all' ? '' : value); setPage(1) }} options={[{ value: 'all', label: 'Semua jenis' }, { value: 'KUNJUNGAN', label: 'Kunjungan' }, { value: 'TELEPON', label: 'Telepon' }]} /></div>
-                <div className="collection-office-filter-field"><Label htmlFor="credit-visit-action-code">Hasil kunjungan</Label><FilterMenuSelect id="credit-visit-action-code" ariaLabel="Filter hasil kunjungan" value={actionCode || 'all'} onValueChange={(value) => { setActionCode(value === 'all' ? '' : value); setPage(1) }} options={[{ value: 'all', label: 'Semua hasil' }, ...actionCatalog.map((action) => ({ value: action.kode_tindakan, label: `${action.kode_tindakan} · ${action.nama_tindakan}` }))]} /></div>
-                <div className="collection-office-filter-field"><Label htmlFor="credit-visit-page-size">Jumlah baris</Label><FilterMenuSelect id="credit-visit-page-size" ariaLabel="Jumlah baris per halaman" value={String(perPage)} onValueChange={(value) => { setPerPage(Number(value)); setPage(1) }} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /></div>
-              </div>
-            </CollectionFiltersPopover>
-          </div>
-        </div>
-
-        {state === 'loading' && <div className="ph-page-state" role="status"><span className="ph-loading-pulse" /><span>Memuat kunjungan kredit…</span></div>}
-        {state !== 'loading' && state !== 'ready' && <RequestState title={stateTitle(state)} message={errorMessage} />}
-        {state === 'ready' && data && data.items.length > 0 && <>
-          <div className="ph-visit-table-wrap"><table className="ph-visit-table"><thead><tr><th>Waktu</th><th>Debitur / rekening</th><th>Status kredit</th><th>Hasil kunjungan</th><th>Lokasi</th><th>Janji bayar terakhir</th><th>Amount collect</th><th>Baki debet actual</th><th>Kantor / AO</th><th>Petugas</th><th /></tr></thead><tbody>{data.items.map((visit) => <tr key={visit.id}>
-            <td>{formatDateTime(visit.created_at)}</td>
-            <td><Link to={visitHref(visit.id, recapReturnTo)} className="ph-visit-debtor-link"><strong>{visit.debtor_name || 'Nama tidak tersedia'}</strong><small>{visit.account} · {visit.branch_code} {visit.branch_name || ''}</small><small className="ph-visit-secondary">{visit.address || 'Alamat belum tersedia'}</small></Link></td>
-            <td><Badge variant="outline">{visit.segment || '—'}</Badge></td>
-            <td><Badge variant="secondary">{visit.action_code || '—'}</Badge><small className="ph-visit-secondary">{visit.action_type || '—'}</small></td>
-            <td>{visit.location || '—'}<small className="ph-visit-secondary">Ditemui: {visit.person_met || '—'}</small></td>
-            <td>{formatCurrency(visit.latest_promise_amount)}{visit.latest_promise_date && <small>{formatDate(visit.latest_promise_date)}</small>}</td>
-            <td>{formatCurrency(visit.amount_collect)}</td>
-            <td><strong>{formatCurrency(visit.baki_debet_actual)}</strong></td>
-            <td>{visit.branch_name || visit.branch_code || '—'}<small className="ph-visit-secondary">AO {visit.ao_code || '—'}</small></td>
-            <td>{visit.author_name || 'Petugas'}</td>
-            <td><Button asChild variant="ghost" size="icon-sm" aria-label={`Detail kunjungan ${visit.account}`}><Link to={visitHref(visit.id, recapReturnTo)}><ArrowRight size={15} /></Link></Button></td>
-          </tr>)}</tbody></table></div>
-          <div className="ph-visit-mobile-list">{data.items.map((visit) => <Link to={visitHref(visit.id, recapReturnTo)} className="ph-visit-mobile-card" key={visit.id}><div><strong>{visit.debtor_name || 'Nama tidak tersedia'}</strong><span>{visit.account} · Kantor {visit.branch_code || '—'}</span></div><div className="ph-visit-mobile-badges"><Badge variant="outline">{visit.segment || '—'}</Badge><Badge variant="secondary">{visit.action_code || 'Kunjungan'}</Badge></div><small>{formatDateTime(visit.created_at)} · {visit.action_type || '—'} · {visit.location || 'Lokasi tidak tersedia'}</small><small>Petugas: {visit.author_name || 'Petugas'}</small><span className="ph-visit-mobile-note">{visit.address || 'Alamat belum tersedia'}</span><div className="ph-visit-mobile-values"><span>Janji terakhir<strong>{formatCurrency(visit.latest_promise_amount)}</strong></span><span>Amount collect<strong>{formatCurrency(visit.amount_collect)}</strong></span><span>Baki debet<strong>{formatCurrency(visit.baki_debet_actual)}</strong></span></div></Link>)}</div>
-          <VisitPagination page={pagination?.page || page} totalPages={pagination?.total_pages || 1} total={pagination?.total_rows || 0} onPageChange={setPage} />
-        </>}
-        {state === 'ready' && data && data.items.length === 0 && <div className="ph-visit-empty"><Search size={19} /><strong>{pagination?.total_rows ? 'Tidak ada kunjungan yang cocok' : 'Belum ada catatan kunjungan kredit'}</strong><p>{pagination?.total_rows ? 'Ubah pencarian atau pilihan filter.' : 'Kunjungan kredit yang disimpan akan tampil di sini.'}</p></div>}
-      </CardContent>
-    </Card>
+  return <div className="page-stack credit-visit-recap-page">
+    <VisitinKpis items={kpiItems} ariaLabel="Ringkasan rekap kunjungan kredit" columns={3} className="ph-visit-recap-kpis" />
+    <section className="credit-prospect-list" aria-busy={state === 'loading'}>
+      <div className="credit-table-content">
+        <VisitinTable
+          ariaLabel="Daftar rekap kunjungan kredit"
+          columns={columns}
+          data={data?.items || []}
+          variant="standard"
+          enableSorting
+          serverColumnFilters={columnFiltersForTable}
+          serverSorting={sortBy ? { id: sortBy, desc: sortDirection === 'desc' } : null}
+          onServerSortingChange={(sorting: DataTableServerSorting) => { setSortBy(sorting?.id || ''); setSortDirection(sorting?.desc ? 'desc' : 'asc'); setPage(1) }}
+          externalFilterActive={hasExternalFilters}
+          onResetExternalFilters={resetTableFilters}
+          toolbar={<div className="credit-search"><Search size={16} /><Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Cari di semua kolom…" aria-label="Cari di semua kolom rekap kunjungan kredit" /></div>}
+          dateFilter={{ getDate: (visit) => visit.created_at, defaultPreset: 'month', server: true, value: dateRange, onChange: (range) => { setDateRange(range); setPage(1) } }}
+          toolbarAfterDate={<CollectionFiltersPopover korwils={data?.korwils || []} offices={data?.offices || []} korwilValue={korwil} officeValue={office} panelClassName="ph-visit-filter-panel" additionalActiveCount={Number(closingDate !== defaultClosingDate()) + Number(actualDate !== today) + Number(actionType !== '') + Number(perPage !== 25)} onKorwilChange={(value) => { setKorwil(value); setPage(1) }} onOfficeChange={(value) => { setOffice(value); setPage(1) }} onResetAdditional={resetFilters}>
+            <div className="collection-filter-extra-grid">
+              <label className="ph-created-filter"><span>Closing snapshot</span><Input type="month" value={closingDate.slice(0, 7)} max={previousMonth(actualDate)} aria-label="Bulan closing" onChange={(event) => { setClosingDate(monthEndDate(`${event.target.value}-01`)); setPage(1) }} /></label>
+              <label className="ph-created-filter"><span>Actual snapshot</span><Input type="date" value={actualDate} min={closingDate} max={today} aria-label="Tanggal actual" onChange={(event) => { setActualDate(event.target.value); setPage(1) }} /></label>
+              <div className="collection-office-filter-field"><Label htmlFor="credit-visit-action-type">Jenis tindakan</Label><FilterMenuSelect id="credit-visit-action-type" ariaLabel="Filter jenis tindakan" value={actionType || 'all'} onValueChange={(value) => { setActionType(value === 'all' ? '' : value); setPage(1) }} options={[{ value: 'all', label: 'Semua jenis' }, { value: 'KUNJUNGAN', label: 'Kunjungan' }, { value: 'TELEPON', label: 'Telepon' }, { value: 'LAINNYA', label: 'Lainnya' }]} /></div>
+              <div className="collection-office-filter-field"><Label htmlFor="credit-visit-page-size">Jumlah baris</Label><FilterMenuSelect id="credit-visit-page-size" ariaLabel="Jumlah baris per halaman" value={String(perPage)} onValueChange={(value) => { setPerPage(Number(value)); setPage(1) }} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /></div>
+            </div>
+          </CollectionFiltersPopover>}
+          headerIcons={{ visitDate: CalendarClock, debtor: UserRound, account: CreditCard, segment: Check, actionCode: Check, location: MapPin, promiseAmount: Wallet, amountCollect: Wallet, bakiDebet: Wallet, branch: MapPin, ao: UserRound, author: UserRound }}
+          cellClassNames={{ promiseAmount: 'text-right', amountCollect: 'text-right', bakiDebet: 'text-right' }}
+          mobileCardMode="auto"
+          renderMobileRow={({ original: visit }) => <Link to={visitHref(visit.id, recapReturnTo)} className="ph-visit-mobile-card ph-visit-recap-mobile-card">
+            <div className="ph-visit-recap-mobile-heading"><div><strong>{visit.debtor_name || 'Nama tidak tersedia'}</strong><span>{visit.account} · {visit.branch_code} · {visit.branch_name || 'Kantor'}</span></div><Badge variant="outline">{visit.segment || '—'}</Badge></div>
+            <div className="ph-visit-recap-mobile-meta"><CollectionVisitActionBadge code={visit.action_code} /><span>{visit.action_type || 'Tindakan'} · {visit.location || 'Lokasi tidak tersedia'} · {visit.person_met || 'Belum dicatat'}</span><span>{visit.author_name || 'Petugas'} · {formatDateTime(visit.created_at)}</span></div>
+            <span className="ph-visit-mobile-note">{visit.address || 'Alamat belum tersedia'}</span>
+            <div className="ph-visit-mobile-values"><span>Janji bayar<strong>{formatCurrency(visit.latest_promise_amount)}</strong><small>{visit.latest_promise_date ? formatDate(visit.latest_promise_date) : 'Belum ada janji'}</small></span><span>Amount collect<strong>{formatCurrency(visit.amount_collect)}</strong></span><span>Baki debet actual<strong>{formatCurrency(visit.baki_debet_actual)}</strong></span></div>
+          </Link>}
+          emptyContent={<div className="credit-table-empty-content"><strong>{pagination?.total_rows ? 'Tidak ada kunjungan yang cocok' : 'Belum ada catatan kunjungan kredit'}</strong><span>{pagination?.total_rows ? 'Ubah pencarian atau pilihan filter.' : 'Kunjungan kredit yang disimpan akan tampil di sini.'}</span></div>}
+          pagination={{ pageIndex: (pagination?.page || page) - 1, pageSize: pagination?.per_page || perPage, pageCount: Math.max(1, pagination?.total_pages || 1), totalRows: pagination?.total_rows || 0, label: `Menampilkan ${pagination?.total_rows ? ((pagination.page - 1) * pagination.per_page + 1) : 0}–${Math.min((pagination?.page || page) * (pagination?.per_page || perPage), pagination?.total_rows || 0)} dari ${countFormatter.format(pagination?.total_rows || 0)} kunjungan`, pageSizeOptions: [25, 50, 100], onPageChange: (index) => setPage(index + 1), onPageSizeChange: (size) => { setPerPage(size); setPage(1) }, statusText: 'Data diperbarui dari server' }}
+          emptyMessage={state === 'loading' ? 'Memuat kunjungan kredit…' : state !== 'ready' ? errorMessage || 'Kunjungan kredit gagal dimuat.' : 'Belum ada catatan kunjungan kredit.'}
+        />
+      </div>
+    </section>
   </div>
 }
 
