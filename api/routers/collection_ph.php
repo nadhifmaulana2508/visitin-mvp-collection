@@ -159,6 +159,7 @@ if ($isPhPicMappingAction && !$isAdmin && ($scope['type'] ?? '') !== 'cabang') {
     sendResponse(403, 'Mapping PIC PH hanya dapat dilakukan untuk cabang akun sendiri.', null);
 }
 $accountHandleEmployeeId = $isAdmin ? null : $actorEmployeeId;
+$accountHandleVisitEmployeeId = $actorEmployeeId;
 $controller = new CollectionPhController();
 
 switch ($action) {
@@ -187,22 +188,22 @@ switch ($action) {
         $controller->debtorDetail($_GET, $scope, $accountHandleEmployeeId);
         break;
     case 'collection_ph_my_visit_list':
-        $controller->listVisits($_GET, $scope, $accountHandleEmployeeId);
+        $controller->listVisits($_GET, $scope, $accountHandleVisitEmployeeId);
         break;
     case 'collection_ph_my_visit_action_catalog':
         $controller->actionCatalog($accountHandleEmployeeId);
         break;
     case 'collection_ph_my_visit_history':
-        $controller->visitHistory($_GET, $scope, $accountHandleEmployeeId);
+        $controller->visitHistory($_GET, $scope, $accountHandleVisitEmployeeId);
         break;
     case 'collection_ph_my_visit_detail':
-        $controller->visitDetail($_GET['id'] ?? '', $scope, $accountHandleEmployeeId);
+        $controller->visitDetail($_GET['id'] ?? '', $scope, $accountHandleVisitEmployeeId);
         break;
     case 'collection_ph_my_visit_create':
         $controller->createVisit(readJsonBody(), $scope, $actor, $accountHandleEmployeeId);
         break;
     case 'collection_ph_my_visit_photo':
-        $controller->streamVisitPhoto($_GET['id'] ?? '', $scope, $accountHandleEmployeeId);
+        $controller->streamVisitPhoto($_GET['id'] ?? '', $scope, $accountHandleVisitEmployeeId);
         break;
     case 'collection_ph_pic_employees':
         $controller->picEmployees($_GET, $scope);

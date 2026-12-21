@@ -1749,6 +1749,10 @@ class CollectionPhController
             }
             $promiseTargetsOnly = '1';
         }
+        // Account Handle's 7-day target is specifically the PTP result; the general PH recap keeps all promise actions.
+        $promiseTargetCodesSql = $hasPromiseDueRange
+            ? "'PTP'"
+            : "'PTP', 'PET', 'PPK', 'LNS', 'RES'";
 
         $amountOfficeCodes = array_column($officeFilters['offices'], 'kode_kantor');
         if ($selectedOffice !== '') {
@@ -1831,7 +1835,7 @@ class CollectionPhController
                 AND vp.created_at >= :ph_promise_filter_start AND vp.created_at < :ph_promise_filter_end
             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1)";
         $promiseTargetCodeFilter = "(SELECT vp.kode_tindakan FROM collection_ph_visits vp
-            WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN ('PTP', 'PET', 'PPK', 'LNS', 'RES')
+            WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (" . $promiseTargetCodesSql . ")
                 AND vp.tanggal_janji >= :ph_promise_target_filter_start
                 AND vp.tanggal_janji < :ph_promise_target_filter_end
                 " . ($hasPromiseDueRange ? 'AND vp.created_at < :ph_promise_target_filter_created_before' : '') . "
@@ -2046,17 +2050,17 @@ class CollectionPhController
                             WHERE vc.ph_account_id = p.id AND vc.created_at >= :ph_visit_select_start
                                 AND vc.created_at < :ph_visit_select_end) AS visit_frequency,
                         (SELECT vp.kode_tindakan FROM collection_ph_visits vp
-                            WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
+                            WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (' . $promiseTargetCodesSql . ')
                                 AND vp.tanggal_janji IS NOT NULL
                                 AND ' . $promiseCodeSelectRange . '
                             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1) AS last_promise_code,
                         (SELECT vp.tanggal_janji FROM collection_ph_visits vp
-                            WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
+                            WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (' . $promiseTargetCodesSql . ')
                                 AND vp.tanggal_janji IS NOT NULL
                                 AND ' . $promiseDateSelectRange . '
                             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1) AS last_promise_at,
                         (SELECT vp.nominal_janji FROM collection_ph_visits vp
-                            WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
+                            WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (' . $promiseTargetCodesSql . ')
                                 AND vp.tanggal_janji IS NOT NULL
                                 AND ' . $promiseAmountSelectRange . '
                             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1) AS last_promise_amount,
@@ -2885,6 +2889,10 @@ class CollectionPhController
             [$visitScopeConditions, $visitScopeBindings] = $this->scopeConditions($scope, 'v');
             $conditions = ['v.ph_account_id IN (' . implode(', ', $placeholders) . ')', ...$visitScopeConditions];
             $bindings += $visitScopeBindings;
+            if ($assignedEmployeeId !== null) {
+                $conditions[] = 'v.created_by_employee_id = :history_created_by_employee';
+                $bindings[':history_created_by_employee'] = trim($assignedEmployeeId);
+            }
             $where = ' WHERE ' . implode(' AND ', $conditions);
 
             $count = $this->db->prepare('SELECT COUNT(*) FROM collection_ph_visits v' . $where);
@@ -2939,6 +2947,8 @@ class CollectionPhController
                   AND assigned_pic.employee_id = :visit_assigned_employee_id
             )';
             $bindings[':visit_assigned_employee_id'] = $assignedEmployeeId;
+            $conditions[] = 'v.created_by_employee_id = :visit_created_by_employee_id';
+            $bindings[':visit_created_by_employee_id'] = trim($assignedEmployeeId);
         }
 
         try {
@@ -3214,6 +3224,8 @@ class CollectionPhController
                   AND assigned_pic.employee_id = :photo_assigned_employee_id
             )';
             $bindings[':photo_assigned_employee_id'] = $assignedEmployeeId;
+            $conditions[] = 'v.created_by_employee_id = :photo_created_by_employee_id';
+            $bindings[':photo_created_by_employee_id'] = trim($assignedEmployeeId);
         }
         try {
             $statement = $this->db->prepare(
