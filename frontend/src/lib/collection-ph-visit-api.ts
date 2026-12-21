@@ -7,6 +7,7 @@ export type PhVisit = {
   debtorName: string
   branchCode: string
   branchName: string | null
+  isMapped?: boolean | null
   address: string | null
   village: string | null
   district: string | null
@@ -38,6 +39,9 @@ export type PhVisitListResponse = {
     employee_count: number
     total_promise_amount: string
     total_amount_call: string | null
+    total_saldo_ph: string | null
+    mapped_visit_count: number
+    unmapped_visit_count: number
   }
   employees: Array<{ id: string; name: string }>
   offices: PhOfficeOption[]
@@ -56,6 +60,8 @@ export type PhVisitListResponse = {
     payment_status: string
     visit_status: string
     promise_action: string
+    promise_date_scope: 'current_month' | 'all'
+    pic_status: string
     visit_frequency: string
     kabupaten_kota: string
     kecamatan: string

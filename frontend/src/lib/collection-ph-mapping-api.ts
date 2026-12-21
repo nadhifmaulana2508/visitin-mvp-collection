@@ -11,6 +11,7 @@ export type PhMappingProgressItem = {
   visited_accounts: number
   visit_count: number
   total_amount_call: string | null
+  total_promise_amount: string
   total_saldo_ph: string | null
 }
 
@@ -22,6 +23,7 @@ export type PhMappingOfficeItem = {
   nominative_count: number
   total_saldo_ph: string | null
   total_amount_call: string | null
+  total_promise_amount: string
   visit_count: number
 }
 
@@ -33,6 +35,7 @@ export type PhMappingProgressResponse = {
     employee_count: number
     total_assigned_accounts: number
     total_amount_call: string | null
+    total_promise_amount: string
     total_saldo_ph: string | null
     visited_accounts: number
     visit_count: number

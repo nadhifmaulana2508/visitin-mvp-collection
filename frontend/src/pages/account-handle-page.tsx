@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BriefcaseBusiness, CalendarDays, Eye, FileText, MapPinPlus, Plus, Search, ShieldAlert } from 'lucide-react'
+import { BriefcaseBusiness, CalendarClock, CalendarDays, Eye, FileText, History, MapPinPlus, Plus, Search, ShieldAlert } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Link } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
@@ -16,8 +16,9 @@ import { appContext } from '@/lib/app-context'
 import { PageHeader } from '@/components/page-header'
 import { collectionNavigationLabels } from '@/components/collection-navigation'
 import { formatPhCurrency, formatPhDate, isPhBalanceSettled, phVisitBlockedReason, type PhDebtor, type PhListResponse } from '@/lib/collection-ph-api'
+import type { PhVisit, PhVisitListResponse } from '@/lib/collection-ph-visit-api'
 
-type ApiEnvelope = { status: number; message?: string; data?: PhListResponse | null }
+type ApiEnvelope<T> = { status: number; message?: string; data?: T | null }
 type LoadState = 'loading' | 'ready' | 'error' | 'forbidden' | 'unauthorized' | 'unavailable'
 
 const countFormatter = new Intl.NumberFormat('id-ID')
@@ -39,6 +40,15 @@ function addDays(value: string, days: number) {
   const [year, month, day] = value.split('-').map(Number)
   if (!year || !month || !day) return ''
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+}
+
+function formatVisitCreatedAt(value: string) {
+  const dateValue = value.includes('T') ? value : value.replace(' ', 'T')
+  const zonedDateValue = /(?:Z|[+-]\d{2}:\d{2})$/i.test(dateValue) ? dateValue : `${dateValue}+07:00`
+  const date = new Date(zonedDateValue)
+  return Number.isNaN(date.getTime()) ? 'Waktu tidak tersedia' : new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short',
+  }).format(date)
 }
 
 function accountDetailPath(account: string, closingDate: string, actualDate: string) {
@@ -82,16 +92,20 @@ export function AccountHandlePage() {
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
   const [closingDate, setClosingDate] = useState(defaultClosingDate)
   const [actualDate, setActualDate] = useState(jakartaToday)
-  const [activeTab, setActiveTab] = useState<'accounts' | 'promises'>('accounts')
+  const [activeTab, setActiveTab] = useState<'accounts' | 'promises' | 'visits'>('accounts')
   const [kecamatanFilter, setKecamatanFilter] = useState('all')
   const [desaFilter, setDesaFilter] = useState('all')
   const [paymentStatus, setPaymentStatus] = useState('all')
   const [visitStatus, setVisitStatus] = useState('all')
+  const [visitMappingStatus, setVisitMappingStatus] = useState<'all' | 'mapped' | 'unmapped'>('all')
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [reload, setReload] = useState(0)
   const [data, setData] = useState<PhListResponse | null>(null)
+  const [visitData, setVisitData] = useState<PhVisitListResponse | null>(null)
+  const [visitState, setVisitState] = useState<LoadState>('loading')
+  const [visitError, setVisitError] = useState('')
   const [state, setState] = useState<LoadState>('loading')
   const [error, setError] = useState('')
 
@@ -105,6 +119,7 @@ export function AccountHandlePage() {
 
   useEffect(() => {
     const controller = new AbortController()
+    if (activeTab === 'visits') return () => controller.abort()
     const params = new URLSearchParams({
       action: 'collection_ph_my_accounts',
       created: closingDate,
@@ -129,9 +144,9 @@ export function AccountHandlePage() {
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     }).then(async (response) => {
-      let payload: ApiEnvelope
+      let payload: ApiEnvelope<PhListResponse>
       try {
-        payload = await response.json() as ApiEnvelope
+        payload = await response.json() as ApiEnvelope<PhListResponse>
       } catch {
         throw new Error('Respons server tidak dapat dibaca.')
       }
@@ -163,6 +178,61 @@ export function AccountHandlePage() {
 
     return () => controller.abort()
   }, [actualDate, activeTab, basePath, closingDate, desaFilter, kecamatanFilter, page, paymentStatus, reload, search, visitStatus])
+
+  useEffect(() => {
+    if (activeTab !== 'visits') return
+    const controller = new AbortController()
+    const params = new URLSearchParams({
+      action: 'collection_ph_my_visit_list',
+      created: closingDate,
+      actual_date: actualDate,
+      visit_period: 'all',
+      pic_status: visitMappingStatus,
+      page: String(page),
+      per_page: '25',
+      lightweight: '1',
+    })
+    if (search) params.set('q', search)
+    setVisitState('loading')
+    setVisitError('')
+    fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    }).then(async (response) => {
+      let payload: ApiEnvelope<PhVisitListResponse>
+      try {
+        payload = await response.json() as ApiEnvelope<PhVisitListResponse>
+      } catch {
+        throw new Error('Respons server riwayat kunjungan tidak dapat dibaca.')
+      }
+      if (response.status === 401) {
+        setVisitState('unauthorized')
+        setVisitError(payload.message || 'Sesi login berakhir.')
+        return
+      }
+      if (response.status === 403) {
+        setVisitState('forbidden')
+        setVisitError(payload.message || 'Riwayat kunjungan tidak tersedia untuk akun ini.')
+        return
+      }
+      if (response.status === 404) {
+        setVisitState('unavailable')
+        setVisitError(payload.message || 'Data PH lokal tidak aktif di lingkungan ini.')
+        return
+      }
+      if (!response.ok || payload.status !== 200 || !payload.data) {
+        throw new Error(payload.message || 'Riwayat kunjungan gagal dimuat.')
+      }
+      setVisitData(payload.data)
+      setVisitState('ready')
+    }).catch((reason: unknown) => {
+      if (reason instanceof DOMException && reason.name === 'AbortError') return
+      setVisitError(reason instanceof Error ? reason.message : 'Riwayat kunjungan gagal dimuat.')
+      setVisitState('error')
+    })
+    return () => controller.abort()
+  }, [activeTab, actualDate, basePath, closingDate, page, reload, search, visitMappingStatus])
 
   const pagination = data?.pagination
   const columns = useMemo<ColumnDef<PhDebtor, any>[]>(() => [
@@ -215,13 +285,25 @@ export function AccountHandlePage() {
     },
   ], [activeTab, actualDate, closingDate])
 
+  const visitColumns = useMemo<ColumnDef<PhVisit, any>[]>(() => [
+    { id: 'visitDate', header: 'Waktu', cell: ({ row }) => <span className="whitespace-nowrap">{formatVisitCreatedAt(row.original.createdAt)}</span> },
+    { id: 'debtor', header: 'Debitur / rekening', cell: ({ row }) => <div className="grid gap-1"><strong className="font-medium text-foreground">{row.original.debtorName || 'Nama tidak tersedia'}</strong><span className="text-xs text-muted-foreground">{row.original.account} · {row.original.branchCode}{row.original.branchName ? ` ${row.original.branchName}` : ''}</span></div> },
+    { id: 'result', header: 'Hasil kunjungan', cell: ({ row }) => <div className="grid gap-1"><Badge variant="outline">{row.original.actionCode}</Badge><span className="text-xs text-muted-foreground">{row.original.actionType || 'Jenis tindakan tidak tersedia'}</span></div> },
+    { id: 'mapping', header: 'Status mapping', cell: ({ row }) => <Badge variant="outline" className={row.original.isMapped ? 'status-promise' : 'status-followup'}>{row.original.isMapped ? 'Terpetakan' : 'Belum dipetakan'}</Badge> },
+    { id: 'location', header: 'Lokasi', cell: ({ row }) => <div className="grid gap-1"><span>{row.original.location || '—'}</span><span className="text-xs text-muted-foreground">Ditemui: {row.original.personMet || '—'}</span></div> },
+    { id: 'author', header: 'Petugas', cell: ({ row }) => <span>{row.original.author || row.original.employeeId || '—'}</span> },
+    { id: 'note', header: 'Keterangan', cell: ({ row }) => <span className="line-clamp-2 max-w-64 text-xs text-muted-foreground" title={row.original.note}>{row.original.note || '—'}</span> },
+  ], [])
+
   const regions = data?.regions || { kabupaten_kota: [], kecamatan: [], desa: [] }
-  const activeFilterCount = Number(closingDate !== defaultClosingDate)
-    + Number(actualDate !== jakartaToday())
-    + Number(kecamatanFilter !== 'all')
-    + Number(desaFilter !== 'all')
-    + Number(paymentStatus !== 'all')
-    + Number(visitStatus !== 'all')
+  const activeFilterCount = activeTab === 'visits'
+    ? Number(visitMappingStatus !== 'all')
+    : Number(closingDate !== defaultClosingDate)
+      + Number(actualDate !== jakartaToday())
+      + Number(kecamatanFilter !== 'all')
+      + Number(desaFilter !== 'all')
+      + Number(paymentStatus !== 'all')
+      + Number(visitStatus !== 'all')
 
   function resetFilters() {
     setClosingDate(defaultClosingDate)
@@ -230,6 +312,7 @@ export function AccountHandlePage() {
     setDesaFilter('all')
     setPaymentStatus('all')
     setVisitStatus('all')
+    setVisitMappingStatus('all')
     setPage(1)
   }
 
@@ -247,7 +330,7 @@ export function AccountHandlePage() {
           </div>
         </CardHeader>
 
-        <CardContent className="account-handle-content" aria-busy={state === 'loading'}>
+        <CardContent className="account-handle-content" aria-busy={activeTab === 'visits' ? visitState === 'loading' : state === 'loading'}>
           <div className="account-handle-toolbar">
             <div className="account-handle-toolbar-main">
               <div className="account-handle-search">
@@ -255,7 +338,12 @@ export function AccountHandlePage() {
                 <Input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Cari nama, rekening, atau alamat" aria-label="Cari rekening PH yang dipetakan" />
               </div>
               <CompactFilterPopover activeCount={activeFilterCount} onReset={resetFilters}>
-                <div className="account-handle-filter-grid">
+                {activeTab === 'visits' ? <div className="account-handle-filter-grid">
+                  <div className="collection-office-filter-field">
+                    <Label htmlFor="account-handle-visit-mapping">Status mapping</Label>
+                    <FilterMenuSelect id="account-handle-visit-mapping" ariaLabel="Filter status mapping kunjungan" value={visitMappingStatus} onValueChange={(value) => { setVisitMappingStatus(value as 'all' | 'mapped' | 'unmapped'); setPage(1) }} options={[{ value: 'all', label: 'Semua kunjungan' }, { value: 'mapped', label: 'Terpetakan' }, { value: 'unmapped', label: 'Belum dipetakan' }]} />
+                  </div>
+                </div> : <div className="account-handle-filter-grid">
                   <div className="collection-office-filter-field">
                     <Label htmlFor="account-handle-closing">Closing</Label>
                     <Input id="account-handle-closing" type="date" value={closingDate} onChange={(event) => {
@@ -285,21 +373,24 @@ export function AccountHandlePage() {
                     <Label htmlFor="account-handle-visit">Status kunjungan</Label>
                     <FilterMenuSelect id="account-handle-visit" ariaLabel="Filter status kunjungan" value={visitStatus} onValueChange={(value) => { setVisitStatus(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'visited', label: 'Sudah dikunjungi' }, { value: 'none', label: 'Belum dikunjungi' }]} />
                   </div>
-                </div>
+                </div>}
               </CompactFilterPopover>
             </div>
             <span className="account-handle-result-count" aria-live="polite">
-              {state === 'ready' && pagination ? `${countFormatter.format(pagination.total_rows)} ${activeTab === 'promises' ? 'target janji' : 'rekening'}` : state === 'loading' ? 'Memuat rekening…' : ''}
+              {activeTab === 'visits'
+                ? visitState === 'ready' && visitData ? `${countFormatter.format(visitData.pagination.total_rows)} kunjungan` : visitState === 'loading' ? 'Memuat kunjungan…' : ''
+                : state === 'ready' && pagination ? `${countFormatter.format(pagination.total_rows)} ${activeTab === 'promises' ? 'target janji' : 'rekening'}` : state === 'loading' ? 'Memuat rekening…' : ''}
             </span>
           </div>
 
-          <Tabs value={activeTab} onValueChange={(value) => { setActiveTab(value as 'accounts' | 'promises'); setPage(1) }} className="account-handle-tabs">
-            <TabsList variant="line" className="account-handle-tabs-list" aria-label="Daftar rekening dan janji bayar">
+          <Tabs value={activeTab} onValueChange={(value) => { setActiveTab(value as 'accounts' | 'promises' | 'visits'); setPage(1) }} className="account-handle-tabs">
+            <TabsList variant="line" className="account-handle-tabs-list" aria-label="Daftar rekening, janji bayar, dan kunjungan">
               <TabsTrigger value="accounts">Semua rekening</TabsTrigger>
               <TabsTrigger value="promises"><CalendarDays size={14} /> Janji bayar 7 hari ke depan</TabsTrigger>
+              <TabsTrigger value="visits"><CalendarClock size={14} /> Riwayat kunjungan</TabsTrigger>
             </TabsList>
             <TabsContent value={activeTab} className="account-handle-tabs-content">
-              {state === 'loading' && <div className="account-handle-loading" role="status" aria-label="Memuat rekening PH">
+              {activeTab === 'visits' && visitState === 'loading' && <div className="account-handle-loading" role="status" aria-label="Memuat riwayat kunjungan">
                 {Array.from({ length: 4 }, (_, index) => <div className="account-handle-skeleton" key={index}>
                   <div><Skeleton className="h-4 w-40" /><Skeleton className="mt-2 h-3 w-28" /></div>
                   <Skeleton className="h-3 w-full" />
@@ -307,7 +398,51 @@ export function AccountHandlePage() {
                 </div>)}
               </div>}
 
-              {state === 'ready' && data && data.items.length > 0 && <>
+              {activeTab === 'visits' && visitState === 'ready' && visitData && <>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/20 px-3 py-2 text-xs">
+                  <span className="text-muted-foreground">Status mapping untuk semua kunjungan Anda</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline" className="status-promise">Terpetakan {countFormatter.format(visitData.summary.mapped_visit_count)}</Badge>
+                    <Badge variant="outline" className="status-followup">Belum dipetakan {countFormatter.format(visitData.summary.unmapped_visit_count)}</Badge>
+                  </div>
+                </div>
+                {visitData.items.length > 0 ? <DataTable
+                  columns={visitColumns}
+                  data={visitData.items}
+                  ariaLabel="Riwayat kunjungan Account Handle"
+                  className="account-handle-visit-table"
+                  paginationClassName="account-handle-pagination"
+                  mobileCardMode="auto"
+                  pagination={{
+                    pageIndex: visitData.pagination.page - 1,
+                    pageSize: visitData.pagination.per_page,
+                    pageCount: visitData.pagination.total_pages,
+                    totalRows: visitData.pagination.total_rows,
+                    onPageChange: (pageIndex) => setPage(pageIndex + 1),
+                  }}
+                /> : <div className="account-handle-state">
+                  <History size={20} aria-hidden="true" />
+                  <strong>Belum ada riwayat kunjungan</strong>
+                  <p>{visitMappingStatus === 'all' ? 'Kunjungan yang Anda catat akan muncul di sini.' : visitMappingStatus === 'mapped' ? 'Belum ada kunjungan pada rekening yang sudah dipetakan.' : 'Belum ada kunjungan pada rekening yang belum dipetakan.'}</p>
+                </div>}
+              </>}
+
+              {activeTab === 'visits' && ['error', 'forbidden', 'unauthorized', 'unavailable'].includes(visitState) && <div className="account-handle-state" role="alert">
+                <ShieldAlert size={20} aria-hidden="true" />
+                <strong>Riwayat kunjungan tidak dapat dimuat</strong>
+                <p>{visitError}</p>
+                {visitState !== 'forbidden' && visitState !== 'unavailable' && <Button size="sm" variant="outline" onClick={() => setReload((value) => value + 1)}>Coba lagi</Button>}
+              </div>}
+
+              {activeTab !== 'visits' && state === 'loading' && <div className="account-handle-loading" role="status" aria-label="Memuat rekening PH">
+                {Array.from({ length: 4 }, (_, index) => <div className="account-handle-skeleton" key={index}>
+                  <div><Skeleton className="h-4 w-40" /><Skeleton className="mt-2 h-3 w-28" /></div>
+                  <Skeleton className="h-3 w-full" />
+                  <div className="account-handle-skeleton-metrics"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
+                </div>)}
+              </div>}
+
+              {activeTab !== 'visits' && state === 'ready' && data && data.items.length > 0 && <>
                 <DataTable
                   columns={columns}
                   data={data.items}
@@ -348,7 +483,7 @@ export function AccountHandlePage() {
                 </article>)}</div>
               </>}
 
-              {state === 'ready' && data?.items.length === 0 && <div className="account-handle-state">
+              {activeTab !== 'visits' && state === 'ready' && data?.items.length === 0 && <div className="account-handle-state">
                 <BriefcaseBusiness size={20} aria-hidden="true" />
                 <strong>{activeTab === 'promises' ? 'Belum ada janji bayar dalam 7 hari ke depan' : 'Belum ada rekening pada periode ini'}</strong>
                 <p>{activeTab === 'promises' ? 'Janji bayar yang jatuh tempo setelah tanggal Actual akan muncul di sini.' : 'Periksa tanggal Closing atau Actual yang dipilih.'}</p>
@@ -356,7 +491,7 @@ export function AccountHandlePage() {
             </TabsContent>
           </Tabs>
 
-          {['error', 'forbidden', 'unauthorized', 'unavailable'].includes(state) && <div className="account-handle-state" role="alert">
+          {activeTab !== 'visits' && ['error', 'forbidden', 'unauthorized', 'unavailable'].includes(state) && <div className="account-handle-state" role="alert">
             <ShieldAlert size={20} aria-hidden="true" />
             <strong>{state === 'forbidden' ? 'Belum ada mapping PH' : state === 'unauthorized' ? 'Sesi login berakhir' : state === 'unavailable' ? 'Data PH tidak tersedia' : 'Daftar gagal dimuat'}</strong>
             <p>{error}</p>

@@ -37,6 +37,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -120,6 +121,14 @@ function formatDateTime(value: string) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '—'
   return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+function compactAddress(value: string | null | undefined, maxLength = 20) {
+  const address = value?.trim() || ''
+  const characters = Array.from(address)
+  return characters.length > maxLength
+    ? `${characters.slice(0, maxLength - 1).join('').trimEnd()}…`
+    : address
 }
 
 function todayJakarta() {
@@ -549,7 +558,6 @@ export function CollectionPhVisitHistoryPage({ assignedOnly = false }: { assigne
   const pagination = historyQuery.data?.pagination
 
   return <div className="page-stack">
-    <div className="breadcrumbs"><Link to={assignedOnly ? '/account-handle' : '/collection/hapus-buku'}>{assignedOnly ? 'Account Handle' : 'Hapus Buku'}</Link><ChevronRight size={14} /><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>{debtor.nama_nasabah || debtor.nomor_rekening}</Link><ChevronRight size={14} /><span>Riwayat kunjungan</span></div>
     <PageHeader className="history-intro ph-detail-intro" eyebrow={<div className="overline">Riwayat kunjungan PH</div>} title={debtor.nama_nasabah || 'Nama tidak tersedia'} description={<>{debtor.nomor_rekening} <i>·</i> Kantor {debtor.kode_kantor || '—'}</>} actions={<Button asChild variant="outline"><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}><ArrowLeft size={15} /> Detail rekening</Link></Button>} />
     <Card className="panel-card ph-visit-history-card">
       <CardHeader className="panel-heading"><div><CardTitle>Riwayat kunjungan</CardTitle><CardDescription>Catatan terbaru seluruh petugas pada rekening ini, sesuai cakupan akses akun.</CardDescription></div><Badge variant="outline">{countFormatter.format(pagination?.total_rows || 0)} catatan</Badge></CardHeader>
@@ -577,7 +585,7 @@ export function CollectionPhVisitDetailPage({ assignedOnly = false }: { assigned
 
   const hasCoordinates = typeof visit.latitude === 'number' && typeof visit.longitude === 'number'
   return <div className="page-stack">
-    <PageHeader className="history-intro ph-detail-intro" eyebrow={<div className="overline">Hasil kunjungan · {visit.id}</div>} title={actionLabel(visit.actionCode)} description={<>{debtor.nama_nasabah || 'Nama tidak tersedia'} <i>·</i> {debtor.nomor_rekening}</>} actions={<Button asChild variant="outline"><Link to={recapReturnTo || withRangeQuery(`${accountPath(account, assignedOnly)}/riwayat`, rangeQuery)}><ArrowLeft size={15} /> {recapReturnTo ? 'Kembali ke rekap' : 'Riwayat kunjungan'}</Link></Button>} />
+    <PageHeader className="history-intro ph-detail-intro" title={actionLabel(visit.actionCode)} description={<>{debtor.nama_nasabah || 'Nama tidak tersedia'} <i>·</i> {debtor.nomor_rekening}</>} actions={<Button asChild variant="outline"><Link to={recapReturnTo || withRangeQuery(`${accountPath(account, assignedOnly)}/riwayat`, rangeQuery)}><ArrowLeft size={15} /> {recapReturnTo ? 'Kembali ke rekap' : 'Riwayat kunjungan'}</Link></Button>} />
     <div className="ph-visit-detail-meta"><span><CalendarClock size={15} /> {formatDateTime(visit.createdAt)}</span><Badge variant="outline">Hapus Buku</Badge><span>{visit.actionCode}</span></div>
     <div className="ph-visit-detail-grid">
       <Card className="panel-card"><CardHeader className="panel-heading"><div><CardTitle>Hasil kunjungan</CardTitle><CardDescription>Ringkasan tindakan dan tindak lanjut.</CardDescription></div></CardHeader>
@@ -634,6 +642,8 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
   const [cameraFacingMode, setCameraFacingMode] = useState<'environment' | 'user'>('environment')
   const [cameraSwitching, setCameraSwitching] = useState(false)
   const [locating, setLocating] = useState(false)
+  const [locationError, setLocationError] = useState('')
+  const [locationPermissionDenied, setLocationPermissionDenied] = useState(false)
   const [saving, setSaving] = useState(false)
   const photoInputRef = useRef<HTMLInputElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -742,8 +752,11 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
   }
 
   function locateDevice() {
+    setLocationError('')
+    setLocationPermissionDenied(false)
+    setCoordinates(undefined)
     if (!navigator.geolocation) {
-      toast.error('Browser ini tidak menyediakan lokasi perangkat.')
+      setLocationError('Browser ini tidak menyediakan akses lokasi. Buka halaman ini di browser yang mendukung lokasi perangkat.')
       return
     }
     setLocating(true)
@@ -752,9 +765,16 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
         setCoordinates({ latitude: Number(position.coords.latitude.toFixed(6)), longitude: Number(position.coords.longitude.toFixed(6)) })
         setLocating(false)
       },
-      () => {
+      (error) => {
         setLocating(false)
-        toast.error('Lokasi tidak dapat dibaca', { description: 'Periksa izin lokasi browser atau lanjutkan tanpa koordinat.' })
+        if (error.code === error.PERMISSION_DENIED) {
+          setLocationPermissionDenied(true)
+          setLocationError('Izin lokasi ditolak. Klik “Minta izin lagi”. Jika dialog izin tidak muncul, ubah izin Lokasi untuk situs ini menjadi Izinkan dari ikon di sebelah alamat browser.')
+        } else if (error.code === error.TIMEOUT) {
+          setLocationError('Pengambilan lokasi melewati batas waktu. Coba lagi setelah GPS aktif dan perangkat mendapat sinyal.')
+        } else {
+          setLocationError('Lokasi perangkat tidak dapat dibaca. Pastikan layanan lokasi perangkat aktif, lalu coba lagi.')
+        }
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
     )
@@ -818,9 +838,9 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
     setCameraSwitching(false)
     const cameraSession = ++cameraSessionRef.current
     cameraOpenRef.current = true
-    if (!navigator.mediaDevices?.getUserMedia) {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       setCameraOpen(true)
-      setCameraError('Akses kamera tidak tersedia di browser ini. Pilih foto dari perangkat sebagai gantinya.')
+      setCameraError('Izin kamera hanya dapat diminta lewat koneksi HTTPS atau localhost. Gunakan HTTPS, lalu coba lagi.')
       return
     }
     setCameraOpen(true)
@@ -835,9 +855,12 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
       }
       setCameraFacingMode(stream.getVideoTracks()[0]?.getSettings().facingMode === 'user' ? 'user' : 'environment')
       setCameraStream(stream)
-    } catch {
+    } catch (error) {
       if (!cameraOpenRef.current || cameraSession !== cameraSessionRef.current) return
-      setCameraError('Kamera tidak dapat dibuka. Periksa izin kamera, atau pilih foto dari perangkat.')
+      const errorName = error instanceof DOMException ? error.name : ''
+      setCameraError(errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError'
+        ? 'Izin kamera ditolak. Klik “Minta izin lagi”. Jika dialog izin tidak muncul, ubah izin Kamera untuk situs ini menjadi Izinkan dari ikon di sebelah alamat browser.'
+        : 'Kamera tidak dapat dibuka. Pastikan kamera perangkat tersedia dan tidak sedang dipakai aplikasi lain, lalu coba lagi.')
     }
   }
 
@@ -921,6 +944,14 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
       toast.error('Kunjungan tidak dapat dicatat', { description: blockedReason })
       return
     }
+    if (!coordinates) {
+      toast.error('Lokasi wajib diambil', { description: 'Izinkan akses lokasi browser dan ambil lokasi sebelum menyimpan kunjungan.' })
+      return
+    }
+    if (!photoData || photoMimeType !== 'image/webp') {
+      toast.error('Foto kunjungan wajib dilampirkan', { description: 'Ambil foto atau pilih foto dari perangkat sebelum menyimpan kunjungan.' })
+      return
+    }
     if (needsPromise && (promiseAmountValue === null || maxPromiseAmount === null || promiseAmountValue > maxPromiseAmount)) {
       toast.error(maxPromiseAmount === null ? 'Batas saldo PH belum tersedia' : 'Nominal janji bayar melewati batas', {
         description: maxPromiseAmount === null
@@ -942,8 +973,10 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
       closing_date: activeDebtor.created || '',
       actual_date: activeDebtor.actual_date,
       ...(needsPromise ? { nominal_janji: promiseAmountValue?.toString() || '', tanggal_janji: promiseDate } : {}),
-      ...(coordinates ? { latitude: coordinates.latitude, longitude: coordinates.longitude } : {}),
-      ...(photoData ? { foto_base64: photoData, foto_mime_type: photoMimeType } : {}),
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
+      foto_base64: photoData,
+      foto_mime_type: photoMimeType,
     }, assignedOnly)
       clearPhDebtorCache()
       toast.success('Kunjungan tersimpan', { description: 'Catatan kini tersedia di riwayat sesuai cakupan akses.' })
@@ -979,11 +1012,11 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
                 <div className="ph-visit-form-grid"><div className="form-field"><Label htmlFor="ph-visit-promise-amount">Nominal janji bayar <span className="required-star">*</span></Label><div className="money-input-prefix"><span>Rp</span><Input id="ph-visit-promise-amount" type="text" inputMode="numeric" autoComplete="off" maxLength={24} value={promiseAmount} onChange={(event) => setPromiseAmount(formatIntegerAmountInput(event.target.value))} aria-describedby="ph-visit-promise-limit" aria-invalid={promiseAmountExceedsBalance || maxPromiseAmount === null} required /></div><span id="ph-visit-promise-limit" className={promiseAmountExceedsBalance || maxPromiseAmount === null ? 'field-error' : 'field-hint'}>{maxPromiseAmount === null ? 'Saldo PH setelah pembayaran belum tersedia untuk menentukan batas.' : promiseAmountExceedsBalance ? `Nominal melebihi batas maksimal ${maxPromiseAmountLabel}.` : `Maksimal ${maxPromiseAmountLabel} sesuai Saldo PH setelah pembayaran.`}</span></div><div className="form-field"><Label htmlFor="ph-visit-promise-date">Tanggal janji bayar <span className="required-star">*</span></Label><Input id="ph-visit-promise-date" type="date" value={promiseDate} onChange={(event) => setPromiseDate(event.target.value)} required /></div></div>
               </section>}
               <section className="ph-visit-form-section"><div className="ph-visit-form-section-title"><span>{needsPromise ? '03' : '02'}</span><div><strong>Catatan</strong><small>Ringkasan hasil di lapangan.</small></div></div><div className="form-field"><Label htmlFor="ph-visit-note">Keterangan <span className="required-star">*</span></Label><Textarea id="ph-visit-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Tuliskan hasil kunjungan…" required minLength={3} rows={4} /></div></section>
-              <section className="ph-visit-form-section"><div className="ph-visit-form-section-title"><span>{needsPromise ? '04' : '03'}</span><div><strong>Lokasi dan foto</strong><small>Koordinat disimpan bersama kunjungan.</small></div></div>
-                <div className="ph-visit-location-row"><div className="ph-visit-address-box"><MapPinned size={15} aria-hidden="true" /><span aria-live="polite" title={coordinates ? `Lintang ${coordinates.latitude.toFixed(6)}, bujur ${coordinates.longitude.toFixed(6)}` : undefined}>{coordinates ? `${coordinates.latitude.toFixed(6)}, ${coordinates.longitude.toFixed(6)}` : 'Lokasi belum diambil'}</span></div><Button type="button" size="sm" variant="outline" className="ph-visit-location-button" onClick={locateDevice} disabled={locating}><Navigation size={14} /> {locating ? 'Mengambil…' : coordinates ? 'Ulangi' : 'Ambil lokasi'}</Button></div>
-                <div className="form-field"><Label>Foto kunjungan</Label><div className="ph-visit-photo-actions"><Button type="button" variant="outline" onClick={() => void openCamera()} disabled={photoProcessing}><Camera size={15} /> Ambil foto</Button><Button type="button" variant="outline" onClick={() => photoInputRef.current?.click()} disabled={photoProcessing}><Upload size={15} /> Pilih foto</Button><Input ref={photoInputRef} id="ph-visit-photo-upload" className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" aria-label="Pilih foto dari perangkat" onChange={(event) => void handlePhotoChange(event.target.files?.[0])} /></div><span className="field-hint">{photoProcessing ? 'Mengompres foto ke WebP…' : 'Foto JPG/PNG/WebP/HEIC/HEIF maks. 10 MB; otomatis dikompres ke WebP di bawah 1 MB.'}</span>{photoError && <span className="field-error" role="alert">{photoError}</span>}{photoData && <div className="ph-visit-photo-preview-wrap"><img className="ph-visit-photo-preview" src={photoData} alt={`Pratinjau foto kunjungan ${debtor.nama_nasabah || debtor.nomor_rekening}`} /><div className="ph-visit-photo-selected"><FileImage size={15} /><span>{photoName} · {Math.ceil(photoSize / 1024)} KB</span><Button type="button" variant="ghost" size="sm" onClick={() => void handlePhotoChange()}>Hapus foto</Button></div></div>}</div>
+              <section className="ph-visit-form-section"><div className="ph-visit-form-section-title"><span>{needsPromise ? '04' : '03'}</span><div><strong>Lokasi dan foto <span className="required-star">*</span></strong><small>Lokasi perangkat dan foto wajib sebelum kunjungan disimpan.</small></div></div>
+                <div className="form-field"><Label htmlFor="ph-visit-device-location">Lokasi perangkat <span className="required-star">*</span></Label><div className="ph-visit-location-row"><div className="ph-visit-address-box"><MapPinned size={15} aria-hidden="true" /><span aria-live="polite" title={coordinates ? `Lintang ${coordinates.latitude.toFixed(6)}, bujur ${coordinates.longitude.toFixed(6)}` : undefined}>{coordinates ? `${coordinates.latitude.toFixed(6)}, ${coordinates.longitude.toFixed(6)}` : 'Lokasi belum diambil'}</span></div><Button id="ph-visit-device-location" type="button" size="sm" variant="outline" className="ph-visit-location-button" onClick={locateDevice} disabled={locating}><Navigation size={14} /> {locating ? 'Mengambil…' : locationPermissionDenied ? 'Minta izin lagi' : locationError ? 'Coba lagi' : coordinates ? 'Ulangi' : 'Ambil lokasi'}</Button></div><span className="field-hint">{locationError ? <span className="field-error" role="alert">{locationError}</span> : 'Browser akan meminta izin lokasi saat tombol ditekan.'}</span></div>
+                <div className="form-field"><Label htmlFor="ph-visit-photo-upload">Foto kunjungan <span className="required-star">*</span></Label><div className="ph-visit-photo-actions"><Button type="button" variant="outline" onClick={() => void openCamera()} disabled={photoProcessing}><Camera size={15} /> Ambil foto</Button><Button type="button" variant="outline" onClick={() => photoInputRef.current?.click()} disabled={photoProcessing}><Upload size={15} /> Pilih foto</Button><Input ref={photoInputRef} id="ph-visit-photo-upload" className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" aria-label="Pilih foto dari perangkat" onChange={(event) => void handlePhotoChange(event.target.files?.[0])} /></div><span className="field-hint">{photoProcessing ? 'Mengompres foto ke WebP…' : 'Wajib dilampirkan. Foto JPG/PNG/WebP/HEIC/HEIF maks. 10 MB; otomatis dikompres ke WebP di bawah 1 MB.'}</span>{photoError && <span className="field-error" role="alert">{photoError}</span>}{photoData && <div className="ph-visit-photo-preview-wrap"><img className="ph-visit-photo-preview" src={photoData} alt={`Pratinjau foto kunjungan ${debtor.nama_nasabah || debtor.nomor_rekening}`} /><div className="ph-visit-photo-selected"><FileImage size={15} /><span>{photoName} · {Math.ceil(photoSize / 1024)} KB</span><Button type="button" variant="ghost" size="sm" onClick={() => void handlePhotoChange()}>Hapus foto</Button></div></div>}</div>
               </section>
-              <div className="ph-visit-form-actions"><span><UserRound size={14} /> Petugas: {appContext?.user?.name || 'Pengguna aktif'}</span><div><Button asChild variant="outline"><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>Batal</Link></Button><Button type="submit" className="primary-action" disabled={!!visitBlockedReason || saving || photoProcessing || actionCatalogLoading || !!actionCatalogError || !actionCode || !location || !person || !note.trim() || (needsPromise && (!promiseAmountDigits || !promiseDate || maxPromiseAmount === null || promiseAmountExceedsBalance))}>{saving ? 'Menyimpan…' : 'Simpan kunjungan'} <Check size={15} /></Button></div></div>
+              <div className="ph-visit-form-actions"><span><UserRound size={14} /> Petugas: {appContext?.user?.name || 'Pengguna aktif'}</span><div><Button asChild variant="outline"><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>Batal</Link></Button><Button type="submit" className="primary-action" disabled={!!visitBlockedReason || saving || photoProcessing || actionCatalogLoading || !!actionCatalogError || !actionCode || !location || !person || !note.trim() || !coordinates || !photoData || (needsPromise && (!promiseAmountDigits || !promiseDate || maxPromiseAmount === null || promiseAmountExceedsBalance))}>{saving ? 'Menyimpan…' : 'Simpan kunjungan'} <Check size={15} /></Button></div></div>
             </form></CardContent>
           </Card>
           <aside className="ph-visit-form-aside"><PhDebtorSummary debtor={debtor} /></aside>
@@ -998,7 +1031,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
         <DialogHeader><DialogTitle>Ambil foto kunjungan</DialogTitle><DialogDescription>Foto hanya dikirim ke server Visitin saat kunjungan disimpan.</DialogDescription></DialogHeader>
         {cameraStream ? <video ref={videoRef} className="ph-camera-preview" autoPlay playsInline muted aria-label="Pratinjau kamera" /> : <div className="ph-camera-state" role="status"><Camera size={20} /><span>{cameraError || 'Menunggu kamera dibuka…'}</span></div>}
         {cameraError && cameraStream && <p className="field-error" role="alert">{cameraError}</p>}
-        <DialogFooter><Button type="button" variant="outline" onClick={closeCamera}>Batal</Button><Button type="button" variant="outline" onClick={() => void switchCamera()} disabled={!cameraStream || cameraSwitching} aria-label={`Gunakan kamera ${cameraFacingMode === 'environment' ? 'depan' : 'belakang'}`}><SwitchCamera size={16} /><span>{cameraSwitching ? 'Mengganti…' : cameraFacingMode === 'environment' ? 'Depan' : 'Belakang'}</span></Button><Button type="button" onClick={capturePhoto} disabled={!cameraStream || cameraSwitching}><Camera size={15} /> Ambil foto</Button></DialogFooter>
+        <DialogFooter><Button type="button" variant="outline" onClick={closeCamera}>Batal</Button>{cameraError && !cameraStream && <Button type="button" variant="outline" onClick={() => void openCamera()} disabled={cameraSwitching}><Camera size={15} /> Minta izin kamera lagi</Button>}<Button type="button" variant="outline" onClick={() => void switchCamera()} disabled={!cameraStream || cameraSwitching} aria-label={`Gunakan kamera ${cameraFacingMode === 'environment' ? 'depan' : 'belakang'}`}><SwitchCamera size={16} /><span>{cameraSwitching ? 'Mengganti…' : cameraFacingMode === 'environment' ? 'Depan' : 'Belakang'}</span></Button><Button type="button" onClick={capturePhoto} disabled={!cameraStream || cameraSwitching}><Camera size={15} /> Ambil foto</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   </div>
@@ -1036,6 +1069,8 @@ export function CollectionPhVisitRecapPage() {
   const [paymentStatus, setPaymentStatus] = useState(searchParams.get('payment_status') || 'all')
   const [visitStatus, setVisitStatus] = useState(searchParams.get('visit_status') || 'all')
   const [promiseAction, setPromiseAction] = useState(searchParams.get('promise_action') || 'all')
+  const [promiseDateScope, setPromiseDateScope] = useState<'current_month' | 'all'>(searchParams.get('promise_date_scope') === 'all' ? 'all' : 'current_month')
+  const [mappingStatus, setMappingStatus] = useState(searchParams.get('pic_status') || 'all')
   const [visitFrequency, setVisitFrequency] = useState(searchParams.get('visit_frequency') || 'all')
   const [kabupatenFilter, setKabupatenFilter] = useState(searchParams.get('kabupaten_kota') || 'all')
   const [kecamatanFilter, setKecamatanFilter] = useState(searchParams.get('kecamatan') || 'all')
@@ -1073,12 +1108,14 @@ export function CollectionPhVisitRecapPage() {
     params.set('payment_status', paymentStatus)
     params.set('visit_status', visitStatus)
     params.set('promise_action', promiseAction)
+    params.set('promise_date_scope', promiseDateScope)
+    params.set('pic_status', mappingStatus)
     params.set('visit_frequency', visitFrequency)
     if (kabupatenFilter !== 'all') params.set('kabupaten_kota', kabupatenFilter)
     if (kecamatanFilter !== 'all') params.set('kecamatan', kecamatanFilter)
     if (desaFilter !== 'all') params.set('desa', desaFilter)
     return params.toString()
-  }, [page, perPage, closingDate, actualDate, visitDateRange, search, korwilFilter, employeeFilter, visitDateFilter, debtorFilter, accountFilter, actionCodeFilter, locationFilter, promiseAmountFilter, amountCallFilter, phBalanceFilter, sortBy, sortDirection, officeFilter, writeoffYear, paymentStatus, visitStatus, promiseAction, visitFrequency, kabupatenFilter, kecamatanFilter, desaFilter])
+  }, [page, perPage, closingDate, actualDate, visitDateRange, search, korwilFilter, employeeFilter, visitDateFilter, debtorFilter, accountFilter, actionCodeFilter, locationFilter, promiseAmountFilter, amountCallFilter, phBalanceFilter, sortBy, sortDirection, officeFilter, writeoffYear, paymentStatus, visitStatus, promiseAction, promiseDateScope, mappingStatus, visitFrequency, kabupatenFilter, kecamatanFilter, desaFilter])
 
   const kpiParamsKey = useMemo(() => {
     const params = new URLSearchParams(paramsKey)
@@ -1218,6 +1255,8 @@ export function CollectionPhVisitRecapPage() {
     setPaymentStatus('all')
     setVisitStatus('all')
     setPromiseAction('all')
+    setPromiseDateScope('current_month')
+    setMappingStatus('all')
     setVisitFrequency('all')
     setPerPage(25)
     resetGeographyFilters()
@@ -1272,7 +1311,7 @@ export function CollectionPhVisitRecapPage() {
   ]
   const columns: ColumnDef<PhVisit>[] = [
     { accessorKey: 'createdAt', id: 'visitDate', header: 'Waktu', cell: ({ row }) => <Link to={visitPath(row.original, visitDetailQuery)} className="ph-visit-time-link">{formatDateTime(row.original.createdAt)}</Link> },
-    { accessorKey: 'debtorName', id: 'debtor', header: 'Debitur', cell: ({ row }) => { const visit = row.original; const address = [visit.address, visit.village, visit.district, visit.regency].filter((value) => value?.trim()).join(', '); return <Link to={accountPath(visit.account)} className="ph-visit-debtor-link"><strong>{visit.debtorName}</strong><small className="ph-visit-secondary">{address || 'Alamat belum tersedia'}</small></Link> } },
+    { accessorKey: 'debtorName', id: 'debtor', header: 'Debitur', cell: ({ row }) => { const visit = row.original; const address = [visit.address, visit.village, visit.district, visit.regency].filter((value) => value?.trim()).join(', '); return <Link to={accountPath(visit.account)} className="ph-visit-debtor-link"><strong>{visit.debtorName}</strong><small className="ph-visit-secondary" title={address || undefined}>{compactAddress(address) || 'Alamat belum tersedia'}</small></Link> } },
     { accessorKey: 'account', id: 'account', header: 'Rekening', cell: ({ row }) => <Link to={accountPath(row.original.account)} className="ph-visit-debtor-link"><strong>{row.original.account}</strong><small>{row.original.branchCode || '—'}{row.original.branchName ? ` · ${row.original.branchName}` : ''}</small></Link> },
     { accessorKey: 'actionCode', id: 'actionCode', header: 'Hasil kunjungan', enableSorting: false, cell: ({ row }) => { const { actionCode, actionType } = row.original; return <div className="ph-visit-action-result"><CollectionVisitActionBadge code={actionCode} /><small className="ph-visit-secondary">{actionName(actionCode)}{actionType ? ` · ${actionType}` : ''}</small></div> } },
     { accessorKey: 'location', id: 'location', header: 'Lokasi', enableSorting: false, cell: ({ row }) => <>{row.original.location}<small className="ph-visit-secondary">Ditemui: {row.original.personMet}</small></> },
@@ -1289,7 +1328,7 @@ export function CollectionPhVisitRecapPage() {
     setOfficeFilter('all')
     resetAdditionalFilters()
   }
-  const filtersActive = search.trim() !== '' || korwilFilter !== 'all' || officeFilter !== 'all' || employeeFilter !== 'all' || Boolean(visitDateFilter || debtorFilter || accountFilter || actionCodeFilter || locationFilter || promiseAmountFilter || amountCallFilter || phBalanceFilter) || writeoffYear !== 'all' || paymentStatus !== 'all' || visitStatus !== 'all' || promiseAction !== 'all' || visitFrequency !== 'all' || Boolean(kabupatenFilter !== 'all' || kecamatanFilter !== 'all' || desaFilter !== 'all') || closingDate !== '2026-11-30' || actualDate !== defaultActualDate('2026-11-30')
+  const filtersActive = search.trim() !== '' || korwilFilter !== 'all' || officeFilter !== 'all' || employeeFilter !== 'all' || Boolean(visitDateFilter || debtorFilter || accountFilter || actionCodeFilter || locationFilter || promiseAmountFilter || amountCallFilter || phBalanceFilter) || writeoffYear !== 'all' || paymentStatus !== 'all' || visitStatus !== 'all' || promiseAction !== 'all' || promiseDateScope !== 'current_month' || mappingStatus !== 'all' || visitFrequency !== 'all' || Boolean(kabupatenFilter !== 'all' || kecamatanFilter !== 'all' || desaFilter !== 'all') || closingDate !== '2026-11-30' || actualDate !== defaultActualDate('2026-11-30')
   const priorSummary = comparison?.summary
   const comparisonRange = comparisonPeriod ? {
     context: comparisonPeriod.label,
@@ -1303,11 +1342,12 @@ export function CollectionPhVisitRecapPage() {
     return { direction: difference > 0 ? 'up' as const : difference < 0 ? 'down' as const : 'flat' as const, icon: difference > 0 ? <ArrowUp size={14} /> : difference < 0 ? <ArrowDown size={14} /> : <Minus size={14} />, label, context: comparisonRange?.context, title: comparisonRange?.title, tone: neutral ? 'neutral' as const : difference > 0 ? 'positive' as const : difference < 0 ? 'negative' as const : 'neutral' as const }
   }
   const kpiItems: VisitinKpiItem[] = [
-    { id: 'visits', label: 'Kunjungan', value: countFormatter.format(summary.visit_count), icon: <MapPin size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.visit_count, priorSummary.visit_count) : undefined, chart: priorSummary && comparisonRange ? [{ label: comparisonRange.context || 'Periode pembanding', value: priorSummary.visit_count }, { label: 'Periode ini', value: summary.visit_count }] : undefined },
+    { id: 'visits', label: 'Kunjungan', value: countFormatter.format(summary.visit_count), description: `Terpetakan ${countFormatter.format(summary.mapped_visit_count)} · belum ${countFormatter.format(summary.unmapped_visit_count)}`, icon: <MapPin size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.visit_count, priorSummary.visit_count) : undefined, chart: priorSummary && comparisonRange ? [{ label: comparisonRange.context || 'Periode pembanding', value: priorSummary.visit_count }, { label: 'Periode ini', value: summary.visit_count }] : undefined },
     { id: 'debtors', label: 'Debitur dikunjungi', value: countFormatter.format(summary.debtor_count), icon: <UserRound size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.debtor_count, priorSummary.debtor_count) : undefined, chart: priorSummary && comparisonRange ? [{ label: comparisonRange.context || 'Periode pembanding', value: priorSummary.debtor_count }, { label: 'Periode ini', value: summary.debtor_count }] : undefined },
     { id: 'employees', label: 'Petugas', value: countFormatter.format(summary.employee_count), icon: <UserRound size={16} />, trend: priorSummary && comparisonRange ? makeTrend(summary.employee_count, priorSummary.employee_count) : undefined, chart: priorSummary && comparisonRange ? [{ label: comparisonRange.context || 'Periode pembanding', value: priorSummary.employee_count }, { label: 'Periode ini', value: summary.employee_count }] : undefined },
     { id: 'promises', label: 'Nominal janji bayar', value: formatPhCurrency(summary.total_promise_amount), valueSize: 'compact', icon: <CalendarClock size={16} />, trend: priorSummary && comparisonRange ? makeTrend(Number(summary.total_promise_amount || 0), Number(priorSummary.total_promise_amount || 0)) : undefined, chart: priorSummary && comparisonRange ? [{ label: comparisonRange.context || 'Periode pembanding', value: Number(priorSummary.total_promise_amount || 0), formattedValue: formatPhCurrency(priorSummary.total_promise_amount) }, { label: 'Periode ini', value: Number(summary.total_promise_amount || 0), formattedValue: formatPhCurrency(summary.total_promise_amount) }] : undefined },
     { id: 'amount-call', label: 'Amount Call', value: amountCall.available ? formatPhCurrency(summary.total_amount_call) : '—', valueSize: 'compact', icon: <Wallet size={16} />, trend: amountCall.available && comparisonRange ? comparison?.amount_call.available && priorSummary ? makeTrend(Number(summary.total_amount_call || 0), Number(priorSummary.total_amount_call || 0)) : { direction: 'flat', icon: null, label: '', status: 'Data pembanding belum tersedia', title: 'Data pembanding Amount Collect belum tersedia', tone: 'neutral' } : undefined, chart: amountCall.available && comparison?.amount_call.available && priorSummary && comparisonRange ? [{ label: comparisonRange.context || 'Periode pembanding', value: Number(priorSummary.total_amount_call || 0), formattedValue: formatPhCurrency(priorSummary.total_amount_call) }, { label: 'Periode ini', value: Number(summary.total_amount_call || 0), formattedValue: formatPhCurrency(summary.total_amount_call) }] : undefined },
+    { id: 'saldo-ph', label: 'Saldo PH unik', value: amountCall.available ? formatPhCurrency(summary.total_saldo_ph) : '—', valueSize: 'compact', icon: <CreditCard size={16} /> },
   ]
   const advancedFilters = <CollectionFiltersPopover
     korwils={korwils}
@@ -1315,11 +1355,12 @@ export function CollectionPhVisitRecapPage() {
     korwilValue={korwilFilter}
     officeValue={officeFilter}
     standardTrigger
-    additionalActiveCount={Number(closingDate !== '2026-11-30') + Number(actualDate !== defaultActualDate('2026-11-30')) + Number(perPage !== 25) + Number(writeoffYear !== 'all') + Number(paymentStatus !== 'all') + Number(visitStatus !== 'all') + Number(promiseAction !== 'all') + Number(visitFrequency !== 'all') + Number(kabupatenFilter !== 'all') + Number(kecamatanFilter !== 'all') + Number(desaFilter !== 'all')}
+    additionalActiveCount={Number(closingDate !== '2026-11-30') + Number(actualDate !== defaultActualDate('2026-11-30')) + Number(perPage !== 25) + Number(writeoffYear !== 'all') + Number(paymentStatus !== 'all') + Number(visitStatus !== 'all') + Number(promiseAction !== 'all') + Number(mappingStatus !== 'all') + Number(visitFrequency !== 'all') + Number(kabupatenFilter !== 'all') + Number(kecamatanFilter !== 'all') + Number(desaFilter !== 'all')}
     onKorwilChange={updateKorwil}
     onOfficeChange={updateOffice}
     onResetAdditional={resetAdditionalFilters}
     filterItems={[
+      { id: 'pic-status', label: 'Status mapping', active: mappingStatus !== 'all', content: <FilterMenuSelect inline id="ph-visit-pic-status" ariaLabel="Filter status mapping PH" value={mappingStatus} onValueChange={(value) => { setMappingStatus(value); setPage(1) }} options={[{ value: 'all', label: 'Semua mapping' }, { value: 'mapped', label: `Terpetakan (${countFormatter.format(summary.mapped_visit_count)})` }, { value: 'unmapped', label: `Belum dipetakan (${countFormatter.format(summary.unmapped_visit_count)})` }]} /> },
       { id: 'writeoff-year', label: 'Tahun hapus buku', active: writeoffYear !== 'all', content: <FilterMenuSelect inline id="ph-visit-writeoff-year" ariaLabel="Filter tahun hapus buku" value={writeoffYear} onValueChange={(value) => { setWriteoffYear(value); setPage(1) }} options={writeoffYearOptions()} /> },
       { id: 'payment-status', label: 'Status bayar', active: paymentStatus !== 'all', content: <FilterMenuSelect inline id="ph-visit-payment-status" ariaLabel="Filter status pembayaran" value={paymentStatus} onValueChange={(value) => { setPaymentStatus(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'paid', label: 'Sudah bayar' }, { value: 'unpaid', label: 'Belum bayar' }]} /> },
       { id: 'visit-status', label: 'Status kunjungan terakhir', active: visitStatus !== 'all', content: <FilterMenuSelect inline id="ph-visit-last-status" ariaLabel="Filter status kunjungan terakhir" value={visitStatus} onValueChange={(value) => { setVisitStatus(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'contacted', label: 'Contacted' }, { value: 'non_contacted', label: 'Non-contacted' }, { value: 'none', label: 'Belum ada kunjungan' }]} /> },
@@ -1337,9 +1378,14 @@ export function CollectionPhVisitRecapPage() {
     ]}
   />
 
+  const promiseDateScopeToggle = <label className="ph-visit-promise-scope-toggle" title={promiseDateScope === 'all' ? 'Semua tanggal janji bayar' : 'Janji bayar bulan ini saja'}>
+    <Checkbox checked={promiseDateScope === 'all'} onCheckedChange={(checked) => { setPromiseDateScope(checked === true ? 'all' : 'current_month'); setPage(1) }} aria-label="Hitung semua PTP" />
+    <span><strong>PTP</strong></span>
+  </label>
+
   return <div className="page-stack ph-visit-recap-page">
     <PageHeader title={collectionNavigationLabels.phVisits} />
-    <VisitinKpis items={kpiItems} ariaLabel="Ringkasan rekap kunjungan PH" columns={5} className="ph-visit-recap-kpis" />
+    <VisitinKpis items={kpiItems} ariaLabel="Ringkasan rekap kunjungan PH" columns={6} className="ph-visit-recap-kpis" />
     <section className="credit-prospect-list" aria-busy={state === 'loading'}>
       <div className="credit-table-content">
         <VisitinTable
@@ -1355,7 +1401,7 @@ export function CollectionPhVisitRecapPage() {
           onResetExternalFilters={resetAllFilters}
           toolbar={<div className="credit-search"><Search size={16} /><Input value={search} onChange={(event) => updateSearch(event.target.value)} placeholder="Cari di semua kolom…" aria-label="Cari di semua kolom rekap kunjungan PH" /></div>}
           dateFilter={{ getDate: (visit) => visit.createdAt, defaultPreset: 'month', server: true, value: visitDateRange, onChange: updateVisitDateRange }}
-          toolbarAfterDate={<div className="collection-toolbar-actions">{advancedFilters}<Button type="button" variant="outline" size="icon" className="collection-toolbar-icon" aria-label="Unduh rekap kunjungan PH sebagai Excel" title="Unduh rekap Excel (.xlsx)" onClick={() => void downloadRecapExcel()} disabled={exporting || state !== 'ready'}><Download size={15} /></Button></div>}
+          toolbarAfterDate={<div className="collection-toolbar-actions">{promiseDateScopeToggle}<div className="ph-visit-promise-scope-actions">{advancedFilters}<Button type="button" variant="outline" size="icon" className="collection-toolbar-icon" aria-label="Unduh rekap kunjungan PH sebagai Excel" title="Unduh rekap Excel (.xlsx)" onClick={() => void downloadRecapExcel()} disabled={exporting || state !== 'ready'}><Download size={15} /></Button></div></div>}
           headerIcons={{ visitDate: CalendarClock, debtor: UserRound, account: CreditCard, actionCode: Check, location: MapPin, promiseAmount: Wallet, amountCall: Wallet, phBalance: Wallet, author: UserRound }}
           cellClassNames={{ promiseAmount: 'text-right', amountCall: 'text-right', phBalance: 'text-right' }}
           mobileCardMode="auto"
@@ -1371,7 +1417,7 @@ export function CollectionPhVisitRecapPage() {
                 <span>{visit.actionType || 'Jenis kunjungan tidak tersedia'} · {visit.location || 'Lokasi tidak tersedia'}</span>
                 <span>{formatDateTime(visit.createdAt)}</span>
               </div>
-              <span className="ph-visit-mobile-note">{address || 'Alamat belum tersedia'}</span>
+              <span className="ph-visit-mobile-note" title={address || undefined}>{compactAddress(address) || 'Alamat belum tersedia'}</span>
               <div className="ph-visit-mobile-values">
                 <span>Janji bayar<strong>{formatPhCurrency(visit.promiseAmount)}</strong><small>{visit.promiseDate ? `Janji: ${formatPhDate(visit.promiseDate)}` : 'Belum ada janji'}</small></span>
                 <span>Amount Call<strong>{formatPhCurrency(visit.amountCall)}</strong><small>{visit.lastPaymentDate ? `Terakhir: ${formatPhDate(visit.lastPaymentDate)}` : 'Belum ada pembayaran'}</small></span>
