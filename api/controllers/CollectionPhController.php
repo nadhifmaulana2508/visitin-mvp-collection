@@ -1889,23 +1889,9 @@ class CollectionPhController
                 AND vp.tanggal_janji IS NOT NULL
                 AND vp.created_at >= :ph_promise_filter_start AND vp.created_at < :ph_promise_filter_end
             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1)";
-        $promiseTargetCodeFilter = "(SELECT vp.kode_tindakan FROM collection_ph_visits vp
-            WHERE vp.ph_account_id = p.id AND vp.kode_tindakan IN (" . $promiseTargetCodesSql . ")
-                AND vp.tanggal_janji >= :ph_promise_target_filter_start
-                AND vp.tanggal_janji < :ph_promise_target_filter_end
-                " . ($hasPromiseDueRange ? 'AND vp.created_at < :ph_promise_target_filter_created_before' : '') . "
-            ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1)";
-        if ($promiseTargetsOnly === '1') {
-            $summaryBindings[':ph_promise_target_filter_start'] = $hasPromiseDueRange ? $promiseDueFrom : $promiseMonthStart;
-            $summaryBindings[':ph_promise_target_filter_end'] = $hasPromiseDueRange
-                ? (new DateTimeImmutable($promiseDueTo))->modify('+1 day')->format('Y-m-d')
-                : $promiseMonthEnd;
-            if ($hasPromiseDueRange) {
-                $summaryBindings[':ph_promise_target_filter_created_before'] = (new DateTimeImmutable($actualDate))
-                    ->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
-            }
-            $summaryConditions[] = $promiseTargetCodeFilter . ' IS NOT NULL';
-        }
+        // The PTP scope controls promise values, not the nominative account list.
+        // Keep all accounts in the closing snapshot visible when the month-only
+        // promise option is active.
         if ($promiseAction !== 'all') {
             $summaryBindings[':ph_promise_filter_start'] = $visitStart;
             $summaryBindings[':ph_promise_filter_end'] = $visitEnd;
