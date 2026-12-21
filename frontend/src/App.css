@@ -737,7 +737,10 @@
 .ph-search-field input { height: 36px; padding-left: 34px; }
 .ph-page-size { width: 100%; }
 .collection-toolbar-actions { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 7px; }
+.ph-list-page .collection-toolbar-actions { margin-left: auto; }
 .collection-toolbar-icon { width: 36px; height: 36px; }
+.ph-list-ptp-scope { display: inline-flex; min-width: 0; min-height: 36px; flex: 0 0 auto; align-items: center; gap: 7px; border: 1px solid var(--border); border-radius: 6px; padding: 0 9px; color: var(--foreground); background: var(--card); cursor: pointer; }
+.ph-list-ptp-scope > span { color: var(--muted-foreground); font-size: 11px; white-space: nowrap; }
 .collection-search-popover { display: flex; width: min(320px, calc(100vw - 24px)); align-items: center; gap: 8px; padding: 10px; }
 .collection-search-popover > svg { flex: 0 0 auto; color: var(--muted-foreground); }
 .collection-search-popover input { min-width: 0; height: 36px; }
@@ -809,9 +812,8 @@
 .ph-last-payment-cell strong, .ph-last-payment-cell span { display: block; }
 .ph-last-payment-cell strong { color: var(--foreground); font-weight: 580; }
 .ph-last-payment-cell span { margin-top: 3px; color: var(--muted-foreground); font-size: 10px; }
-.ph-dual-balance-cell { min-width: 190px; }
-.ph-dual-balance { display: grid; gap: 5px; }
-.ph-dual-balance > span { display: flex; justify-content: space-between; gap: 12px; color: var(--muted-foreground); font-size: 10px; }
+.ph-dual-balance-cell { min-width: 170px; }
+.ph-dual-balance { display: grid; justify-items: end; gap: 5px; }
 .ph-dual-balance strong { color: var(--foreground); font-size: 11px; font-weight: 580; font-variant-numeric: tabular-nums; }
 .ph-visit-status-cell { min-width: 150px; text-align: left; white-space: normal; }
 .ph-mobile-results { display: none; }
@@ -875,6 +877,10 @@
   .ph-list-search input { height: 42px; font-size: 13px; }
   .collection-toolbar-actions { justify-content: flex-start; flex-wrap: wrap; gap: 6px; }
   .ph-mapping-trigger { min-height: 40px; height: 40px; padding-inline: 10px; font-size: 12px; }
+  .ph-list-page .collection-toolbar-actions { width: 100%; margin-left: 0; justify-content: flex-end; }
+  .ph-list-page .ph-list-icon-action { width: 40px; min-width: 40px; justify-content: center; padding-inline: 0; }
+  .ph-list-page .ph-list-icon-action > span { display: none; }
+  .ph-list-page .ph-list-ptp-scope { min-height: 40px; }
   .ph-mapping-start { color: var(--primary); border-color: color-mix(in oklab, var(--primary) 28%, var(--border)); background: color-mix(in oklab, var(--primary) 4%, var(--card)); }
   .ph-mapping-cancel { width: 40px; height: 40px; justify-content: center; padding: 0; }
   .ph-mapping-cancel span { display: none; }
@@ -1553,7 +1559,7 @@
 .data-table-standard .credit-table-actions { align-items: center; }
 .data-table-standard .ph-desktop-table-wrap { border: 0; border-radius: 0; }
 .data-table-standard .ph-desktop-table-wrap table { table-layout: fixed; }
-.data-table-standard-table th[data-column-id="debtor"], .data-table-standard-table td[data-column-id="debtor"] { width: 240px; min-width: 240px; }
+.ph-desktop-table-wrap .data-table-standard-table th[data-column-id="debtor"], .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="debtor"] { width: 270px; min-width: 270px; }
 .data-table-standard-table th[data-column-id="account"], .data-table-standard-table td[data-column-id="account"] { width: 160px; min-width: 160px; }
 .data-table-standard-table th[data-column-id="old_account"], .data-table-standard-table td[data-column-id="old_account"] { width: 150px; min-width: 150px; }
 .data-table-standard-table th[data-column-id="address"], .data-table-standard-table td[data-column-id="address"] { width: 260px; min-width: 260px; }
@@ -1564,6 +1570,16 @@
 .data-table-standard-table th[data-column-id="visit_frequency"], .data-table-standard-table td[data-column-id="visit_frequency"] { width: 105px; min-width: 105px; }
 .data-table-standard-table th[data-column-id="promise"], .data-table-standard-table td[data-column-id="promise"] { width: 150px; min-width: 150px; }
 .data-table-standard-table th[data-column-id="office"], .data-table-standard-table td[data-column-id="office"] { width: 190px; min-width: 190px; }
+.ph-list-page .ph-desktop-table-wrap table { min-width: 1540px; }
+.ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="debtor"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="debtor"] { width: 220px; min-width: 220px; }
+.ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="address"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="address"] { width: 240px; min-width: 240px; }
+.ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="balance"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="balance"] { width: 175px; min-width: 175px; }
+.ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="amount_call"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="amount_call"] { width: 145px; min-width: 145px; }
+.ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="payment_status"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="payment_status"] { width: 125px; min-width: 125px; }
+.ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="visit_status"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="visit_status"] { width: 170px; min-width: 170px; }
+.ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="visit_frequency"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="visit_frequency"] { width: 85px; min-width: 85px; }
+.ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="promise"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="promise"] { width: 130px; min-width: 130px; }
+.ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="office"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="office"] { width: 160px; min-width: 160px; }
 .credit-table-open-button { width: 32px !important; height: 32px !important; border-radius: 999px !important; border-color: var(--border) !important; padding: 0 !important; color: var(--muted-foreground) !important; }
 .credit-table-open-button:hover { color: var(--foreground) !important; background: var(--muted) !important; }
 .data-table-standard-table th[data-column-id="customer"], .data-table-standard-table td[data-column-id="customer"] { min-width: 220px; }
@@ -1761,6 +1777,7 @@
 /* PH account and visit workflow */
 .ph-recap-button { flex: 0 0 auto; gap: 7px; }
 .ph-debtor-link { display: flex; flex-direction: column; gap: 3px; color: inherit; text-decoration: none; }
+.ph-debtor-account-number { color: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; }
 .ph-debtor-link:hover strong, .ph-visit-debtor-link:hover strong { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 .ph-mobile-card { display: block; color: inherit; text-decoration: none; }
 .ph-mobile-card:hover { background: var(--muted); }
@@ -1910,18 +1927,39 @@
 .ph-visit-form-actions > span { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 11px; }
 .ph-visit-form-actions > div { display: flex; align-items: center; gap: 8px; }
 .ph-visit-recap-page { gap: 16px; }
+.ph-visit-recap-page .data-table-standard-toolbar { padding-inline: 22px; }
+.ph-visit-recap-page .data-table-standard-toolbar .credit-search > svg { left: 0; }
+.ph-visit-recap-page .data-table-standard-toolbar .credit-search input { padding-left: 23px; }
+.ph-mapping-progress-page .ph-visit-recap-card { gap: 0; padding: 0; }
+.ph-mapping-progress-page .ph-mapping-progress-table-content { padding: 0; }
+.ph-mapping-progress-page .ph-mapping-progress-table-content .data-table-standard { border: 0; border-radius: 0; }
+.ph-mapping-progress-table-content .data-table-standard-toolbar { padding-inline: 0; }
+.ph-mapping-progress-page .ph-mapping-balance-description { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 10px; line-height: 1.3; }
+.ph-mapping-progress-page .ph-mapping-balance-description > span { white-space: nowrap; }
+@media (min-width: 768px) {
+  .ph-mapping-progress-page .data-table-standard-toolbar-content > .data-table-date-controls { margin-left: auto; }
+}
 .ph-mapping-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .ph-mapping-heading h1 { margin: 8px 0 4px; }
 .ph-mapping-heading p { margin: 0; color: var(--muted-foreground); font-size: 13px; }
-.ph-visit-recap-summary.ph-mapping-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ph-mapping-view-controls { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
 .ph-mapping-recap-toggle { display: flex; align-items: center; gap: 6px; }
-.ph-mapping-toolbar-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 7px; }
-.ph-mapping-summary-toggle { min-height: 36px; white-space: nowrap; }
 .ph-mapping-filter-summary { display: flex; min-width: 0; align-items: center; gap: 9px; color: var(--muted-foreground); font-size: 11px; }
 .ph-mapping-filter-summary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ph-mapping-table { min-width: 1200px; }
 .ph-visit-table.ph-mapping-office-table { min-width: 1050px; }
+.ph-mapping-data-grid .data-table-standard-table { min-width: 1240px; }
+.ph-mapping-office-data-grid .data-table-standard-table { min-width: 1080px; }
+.ph-mapping-data-grid th[data-column-id="employee"], .ph-mapping-data-grid td[data-column-id="employee"] { min-width: 210px; }
+.ph-mapping-data-grid th[data-column-id="office"], .ph-mapping-data-grid td[data-column-id="office"] { min-width: 145px; }
+.ph-mapping-data-grid th[data-column-id="actions"], .ph-mapping-data-grid td[data-column-id="actions"] { width: 88px; min-width: 88px; }
+.ph-mapping-office-data-grid th[data-column-id="office"], .ph-mapping-office-data-grid td[data-column-id="office"] { min-width: 170px; }
+.ph-mapping-office-data-grid th[data-column-id="accounts"], .ph-mapping-office-data-grid td[data-column-id="accounts"] { min-width: 185px; }
+@media (max-width: 1100px) and (min-width: 768px) {
+  .ph-mapping-progress-page .ph-visit-recap-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ph-mapping-progress-page .ph-visit-recap-kpis .visitin-kpi:nth-child(3n+1) { border-left: 0; }
+  .ph-mapping-progress-page .ph-visit-recap-kpis .visitin-kpi:nth-child(n+4) { border-top: 1px solid var(--border); }
+}
 .ph-mapping-office-table th:nth-child(3), .ph-mapping-office-table td:nth-child(3) { text-align: center; }
 .ph-mapping-office-table th:nth-child(n+4), .ph-mapping-office-table td:nth-child(n+4) { text-align: right; white-space: nowrap; }
 .ph-mapping-table th:nth-child(2), .ph-mapping-table td:nth-child(2), .ph-mapping-table th:nth-child(3), .ph-mapping-table td:nth-child(3), .ph-mapping-table th:nth-child(4), .ph-mapping-table td:nth-child(4), .ph-mapping-table th:nth-child(5), .ph-mapping-table td:nth-child(5) { text-align: center; }
@@ -2039,6 +2077,10 @@
 }
 
 @media (max-width: 767px) {
+  .ph-visit-recap-page .data-table-standard-toolbar { padding-inline: 8px; }
+  .ph-mapping-progress-page .ph-mapping-progress-table-content { padding: 0; }
+  .ph-mapping-progress-table-content .data-table-standard-toolbar { padding-inline: 0; }
+  .ph-mapping-progress-page .data-table-mobile-cards { padding-bottom: 0; }
   .ph-visit-recap-page .data-table-standard-toolbar-content { display: flex; width: 100%; flex-wrap: wrap; align-items: center; gap: 5px; }
   .ph-visit-recap-page .data-table-standard-toolbar-content > .credit-search { width: 100%; min-width: 0; flex: 0 0 100%; }
   .ph-visit-recap-page .data-table-standard-toolbar-content > .data-table-date-controls { width: auto; min-width: 64px; flex: 1 1 72px; }
@@ -2064,15 +2106,23 @@
   .ph-mapping-heading > [data-slot="button"] { width: 100%; }
   .ph-mapping-view-controls { align-items: stretch; flex-direction: column; }
   .ph-mapping-recap-toggle > [data-slot="button"] { flex: 1; }
-  .ph-visit-recap-summary.ph-mapping-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ph-mapping-progress-page .ph-visit-recap-toolbar { align-items: stretch; flex-direction: column; }
-  .ph-mapping-toolbar-actions { width: 100%; justify-content: flex-end; }
   .ph-mapping-filter-summary { justify-content: space-between; }
   .ph-mapping-detail-actions { width: 100%; }
   .ph-mapping-search { width: auto; min-width: 0; flex: 1; height: 40px; }
   .ph-mapping-progress-page .collection-office-filter-trigger { min-height: 40px; }
   .ph-mapping-progress-page .collection-office-filter-panel input { min-height: 40px; }
   .ph-mapping-progress-page .ph-visit-mobile-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ph-mapping-employee-mobile { display: flex; min-width: 0; align-items: flex-start; gap: 4px; }
+  .ph-mapping-employee-mobile-link { display: grid; min-width: 0; flex: 1; gap: 7px; padding: 12px; color: inherit; text-decoration: none; }
+  .ph-mapping-employee-mobile-link > div:first-child { display: grid; min-width: 0; gap: 3px; }
+  .ph-mapping-employee-mobile-link > div:first-child strong { color: var(--foreground); font-size: 13px; font-weight: 600; }
+  .ph-mapping-employee-mobile-link > div:first-child span, .ph-mapping-employee-mobile-link > small { color: var(--muted-foreground); font-size: 11px; }
+  .ph-mapping-employee-mobile-link > small { line-height: 1.4; }
+  .ph-mapping-employee-mobile-actions { display: flex; flex: 0 0 auto; align-items: center; padding: 7px 5px 0 0; }
+  .ph-mapping-office-mobile-card { gap: 8px; border: 0; padding: 12px; }
+  .ph-mapping-office-mobile-card > div:first-child { display: grid; gap: 3px; }
+  .ph-mapping-office-mobile-card .ph-visit-mobile-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ph-visit-mobile-account[data-slot="card"] { display: block; }
   .ph-visit-form-aside { display: none; }
   .ph-visit-create-tabs { gap: 10px; }

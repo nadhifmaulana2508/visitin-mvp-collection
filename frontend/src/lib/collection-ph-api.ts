@@ -65,6 +65,8 @@ export type PhListResponse = {
     total_accounts: number
     total_saldo_ph: string | null
     total_amount_call?: string | null
+    total_promise_amount?: string | null
+    total_visit_count?: number
     total_estimated_reward?: string | null
     reward_before_2020?: string | null
     reward_2020_2023?: string | null

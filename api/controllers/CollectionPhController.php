@@ -52,6 +52,18 @@ class CollectionPhController
         if (!$this->isValidDate($actualDate) || $actualDate <= $closingDate) {
             sendResponse(422, 'Tanggal Actual harus sesudah tanggal Closing.', null);
         }
+        $visitFromInput = $this->queryString($query, 'visit_from', 10);
+        $defaultVisitFrom = (new DateTimeImmutable($closingDate))->modify('+1 day')->format('Y-m-d');
+        $visitFrom = $visitFromInput !== '' ? $visitFromInput : $defaultVisitFrom;
+        if (!$this->isValidDate($visitFrom) || $visitFrom <= $closingDate || $visitFrom > $actualDate) {
+            sendResponse(422, 'Rentang tanggal kunjungan progres mapping tidak valid.', null);
+        }
+        $promiseDateScope = strtolower($this->queryString($query, 'promise_date_scope', 16));
+        if ($promiseDateScope === '') $promiseDateScope = 'current_month';
+        if (!in_array($promiseDateScope, ['current_month', 'all'], true)) {
+            sendResponse(422, 'Batas tanggal janji bayar tidak valid.', null);
+        }
+        $search = trim($this->queryString($query, 'q', 100));
         $employeeId = $this->queryString($query, 'employee_id', 40);
         $page = $this->positiveInteger($query['page'] ?? '1', 'Halaman');
         $perPage = $this->positiveInteger($query['per_page'] ?? '25', 'Jumlah baris');
@@ -90,11 +102,20 @@ class CollectionPhController
         // Use an existing fresh cache (including a covering cache) immediately;
         // if it is stale or missing, the rest of the progress data still loads.
         $amountCall = $this->ensureAmountCallCache($closingDate, $actualDate, $amountOfficeCodes, true, true);
-        $visitStart = (new DateTimeImmutable($closingDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+        $visitStart = $visitFrom . ' 00:00:00';
         $visitEnd = (new DateTimeImmutable($actualDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
 
         $conditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_closing_date', 'pic.employee_id IS NOT NULL'];
         $bindings = $officeFilters['bindings'] + [':mapping_closing_date' => $closingDate];
+        if ($search !== '') {
+            $conditions[] = '(pic.employee_id LIKE :mapping_search_id OR pic.employee_name LIKE :mapping_search_name OR pic.employee_job_position LIKE :mapping_search_position OR p.kode_kantor LIKE :mapping_search_office_code OR p.nama_kantor LIKE :mapping_search_office_name)';
+            $searchPattern = '%' . $search . '%';
+            $bindings[':mapping_search_id'] = $searchPattern;
+            $bindings[':mapping_search_name'] = $searchPattern;
+            $bindings[':mapping_search_position'] = $searchPattern;
+            $bindings[':mapping_search_office_code'] = $searchPattern;
+            $bindings[':mapping_search_office_name'] = $searchPattern;
+        }
         if ($employeeId !== '') {
             $conditions[] = 'pic.employee_id = :mapping_employee_filter';
             $bindings[':mapping_employee_filter'] = $employeeId;
@@ -113,6 +134,10 @@ class CollectionPhController
                 GROUP BY ph_account_id
             ) pv ON pv.ph_account_id = p.id';
         // Match the PH recap: only the latest promise per account in this visit range contributes.
+        $promiseDateCondition = $promiseDateScope === 'current_month'
+            ? ' AND promise_visit.tanggal_janji >= :mapping_promise_due_start
+              AND promise_visit.tanggal_janji < :mapping_promise_due_end'
+            : '';
         $promiseAmountExpression = '(SELECT promise_visit.nominal_janji
             FROM collection_ph_visits promise_visit
             WHERE promise_visit.ph_account_id = p.id
@@ -120,6 +145,7 @@ class CollectionPhController
               AND promise_visit.tanggal_janji IS NOT NULL
               AND promise_visit.created_at >= :mapping_promise_start
               AND promise_visit.created_at < :mapping_promise_end
+              ' . $promiseDateCondition . '
             ORDER BY promise_visit.created_at DESC, promise_visit.id DESC
             LIMIT 1)';
         $from = ' FROM collection_ph_unhandled p
@@ -132,6 +158,12 @@ class CollectionPhController
             ':mapping_promise_start' => $visitStart,
             ':mapping_promise_end' => $visitEnd,
         ];
+        if ($promiseDateScope === 'current_month') {
+            $promiseMonthStart = (new DateTimeImmutable($actualDate))->modify('first day of this month')->format('Y-m-d');
+            $promiseMonthEnd = (new DateTimeImmutable($actualDate))->modify('first day of next month')->format('Y-m-d');
+            $queryBindings[':mapping_promise_due_start'] = $promiseMonthStart;
+            $queryBindings[':mapping_promise_due_end'] = $promiseMonthEnd;
+        }
         if ($amountCall['ready']) $queryBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
 
         try {
@@ -151,22 +183,24 @@ class CollectionPhController
             );
             $employeeOptionsSql->execute($officeFilters['bindings'] + [':mapping_options_closing' => $closingDate]);
             $employees = $employeeOptionsSql->fetchAll(PDO::FETCH_ASSOC);
-            // This query already returns one row per employee, so reuse it for pagination totals.
-            $employeeIdLookup = array_fill_keys(array_map(
-                static fn(array $row): string => (string) $row['id'],
-                $employees
-            ), true);
-            $totalRows = $employeeId === ''
-                ? count($employees)
-                : (isset($employeeIdLookup[$employeeId]) ? 1 : 0);
+            $employeeCountSql = $this->db->prepare('SELECT COUNT(DISTINCT pic.employee_id)' . $from . $where);
+            $employeeCountBindings = $bindings + [
+                ':mapping_visit_start' => $visitStart,
+                ':mapping_visit_end' => $visitEnd,
+            ];
+            if ($amountCall['ready']) $employeeCountBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
+            $employeeCountSql->execute($employeeCountBindings);
+            $totalRows = (int) $employeeCountSql->fetchColumn();
             $totalPages = max(1, intdiv($totalRows + $perPage - 1, $perPage));
             $page = min($page, $totalPages);
 
             $amountSummary = $amountCall['ready']
                 ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
                    COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0
-                        ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph'
-                : 'NULL AS total_amount_call, NULL AS total_saldo_ph';
+                        ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph,
+                   COALESCE(SUM(COALESCE(p.saldo_hapus_buku, 0.00)), 0.00) AS total_closing_saldo_ph'
+                : 'NULL AS total_amount_call, NULL AS total_saldo_ph,
+                   COALESCE(SUM(COALESCE(p.saldo_hapus_buku, 0.00)), 0.00) AS total_closing_saldo_ph';
             $summarySql = $this->db->prepare(
                 'SELECT COUNT(*) AS total_assigned_accounts,
                         SUM(CASE WHEN COALESCE(pv.visit_count, 0) > 0 THEN 1 ELSE 0 END) AS visited_accounts,
@@ -225,12 +259,24 @@ class CollectionPhController
             // The default employee recap does not need the extra all-office aggregations.
             if ($includeOfficeSummary) {
                 $officeAmountColumns = $amountCall['ready']
-                    ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
-                       COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0
-                            ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph'
+                    ? 'COALESCE(SUM(CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\'
+                            THEN COALESCE(ac.amount_call, 0.00) ELSE 0.00 END), 0.00) AS total_amount_call,
+                       COALESCE(SUM(CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\'
+                            THEN CASE WHEN p.saldo_hapus_buku IS NULL THEN 0
+                                 ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END
+                            ELSE 0.00 END), 0.00) AS total_saldo_ph'
                     : 'NULL AS total_amount_call, NULL AS total_saldo_ph';
                 $officeConditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_closing_date'];
                 $officeBindings = $officeFilters['bindings'] + [':mapping_closing_date' => $closingDate];
+                if ($search !== '') {
+                    $officeConditions[] = '(pic.employee_id LIKE :mapping_search_id OR pic.employee_name LIKE :mapping_search_name OR pic.employee_job_position LIKE :mapping_search_position OR p.kode_kantor LIKE :mapping_search_office_code OR p.nama_kantor LIKE :mapping_search_office_name)';
+                    $searchPattern = '%' . $search . '%';
+                    $officeBindings[':mapping_search_id'] = $searchPattern;
+                    $officeBindings[':mapping_search_name'] = $searchPattern;
+                    $officeBindings[':mapping_search_position'] = $searchPattern;
+                    $officeBindings[':mapping_search_office_code'] = $searchPattern;
+                    $officeBindings[':mapping_search_office_name'] = $searchPattern;
+                }
                 if ($employeeId !== '') {
                     $officeConditions[] = 'pic.employee_id = :mapping_employee_filter';
                     $officeBindings[':mapping_employee_filter'] = $employeeId;
@@ -246,6 +292,10 @@ class CollectionPhController
                     ':mapping_promise_start' => $visitStart,
                     ':mapping_promise_end' => $visitEnd,
                 ];
+                if ($promiseDateScope === 'current_month') {
+                    $officeQueryBindings[':mapping_promise_due_start'] = $promiseMonthStart;
+                    $officeQueryBindings[':mapping_promise_due_end'] = $promiseMonthEnd;
+                }
                 if ($amountCall['ready']) $officeQueryBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
                 $officeRowsSql = $this->db->prepare(
                     'SELECT p.kode_kantor,
@@ -254,8 +304,10 @@ class CollectionPhController
                             COUNT(DISTINCT CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\' THEN p.id END) AS mapped_account_count,
                             COUNT(DISTINCT p.id) AS nominative_count,
                             ' . $officeAmountColumns . ',
-                            COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count,
-                            COALESCE(SUM(COALESCE(' . $promiseAmountExpression . ', 0.00)), 0.00) AS total_promise_amount'
+                            COALESCE(SUM(CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\'
+                                THEN COALESCE(pv.visit_count, 0) ELSE 0 END), 0) AS visit_count,
+                            COALESCE(SUM(CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\'
+                                THEN COALESCE(' . $promiseAmountExpression . ', 0.00) ELSE 0.00 END), 0.00) AS total_promise_amount'
                         . $officeFrom . $officeWhere . '
                      GROUP BY p.kode_kantor
                      ORDER BY p.kode_kantor ASC'
@@ -382,6 +434,7 @@ class CollectionPhController
                     'total_amount_call' => $summary['total_amount_call'] === null ? null : (string) $summary['total_amount_call'],
                     'total_promise_amount' => (string) ($summary['total_promise_amount'] ?? '0.00'),
                     'total_saldo_ph' => $summary['total_saldo_ph'] === null ? null : (string) $summary['total_saldo_ph'],
+                    'total_closing_saldo_ph' => (string) ($summary['total_closing_saldo_ph'] ?? '0.00'),
                     'visited_accounts' => (int) ($summary['visited_accounts'] ?? 0),
                     'visit_count' => (int) ($summary['visit_count'] ?? 0),
                 ],
@@ -399,6 +452,9 @@ class CollectionPhController
                     'employee_id' => $employeeId,
                     'created' => $closingDate,
                     'actual_date' => $actualDate,
+                    'visit_from' => $visitFrom,
+                    'promise_date_scope' => $promiseDateScope,
+                    'q' => $search,
                 ],
                 'amount_call' => [
                     'available' => $amountCall['ready'],
@@ -1925,6 +1981,8 @@ class CollectionPhController
             ':ph_promise_date_start', ':ph_promise_date_end', ':ph_promise_date_created_before');
         $promiseAmountSelectRange = sprintf($promiseSelectRange,
             ':ph_promise_amount_start', ':ph_promise_amount_end', ':ph_promise_amount_created_before');
+        $promiseAmountSummaryRange = sprintf($promiseSelectRange,
+            ':ph_summary_promise_start', ':ph_summary_promise_end', ':ph_summary_promise_created_before');
         $promiseRangeStart = $hasPromiseDueRange ? $promiseDueFrom : ($promiseTargetsOnly === '1' ? $promiseMonthStart : $visitStart);
         $promiseRangeEnd = $hasPromiseDueRange
             ? (new DateTimeImmutable($promiseDueTo))->modify('+1 day')->format('Y-m-d')
@@ -1967,7 +2025,17 @@ class CollectionPhController
             $summary = null;
             if ($includeSummary) {
                 $summaryQuery = $this->db->prepare(
-                    'SELECT COUNT(*) AS total_accounts, ' . ($balanceAmountCall['ready']
+                    'SELECT COUNT(*) AS total_accounts,
+                        COALESCE(SUM((SELECT COUNT(*) FROM collection_ph_visits cv
+                            WHERE cv.ph_account_id = p.id
+                                AND cv.created_at >= :ph_summary_visit_start
+                                AND cv.created_at < :ph_summary_visit_end)), 0) AS total_visit_count,
+                        COALESCE(SUM(COALESCE((SELECT vp.nominal_janji FROM collection_ph_visits vp
+                            WHERE vp.ph_account_id = p.id
+                                AND vp.kode_tindakan IN (' . $promiseTargetCodesSql . ')
+                                AND vp.tanggal_janji IS NOT NULL
+                                AND ' . $promiseAmountSummaryRange . '
+                            ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1), 0.00)), 0.00) AS total_promise_amount, ' . ($balanceAmountCall['ready']
                         ? 'COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac_balance.amount_call, 0.00) END), 0)'
                         : 'NULL') . ' AS total_saldo_ph, ' . ($amountCall['ready']
                         ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
@@ -1985,6 +2053,14 @@ class CollectionPhController
                     ($summaryConditions ? ' WHERE ' . implode(' AND ', $summaryConditions) : '')
                 );
                 $summaryBindingsWithAmount = $summaryBindings;
+                $summaryBindingsWithAmount[':ph_summary_visit_start'] = $visitStart;
+                $summaryBindingsWithAmount[':ph_summary_visit_end'] = $visitEnd;
+                $summaryBindingsWithAmount[':ph_summary_promise_start'] = $promiseRangeStart;
+                $summaryBindingsWithAmount[':ph_summary_promise_end'] = $promiseRangeEnd;
+                if ($hasPromiseDueRange && $promiseTargetsOnly === '1') {
+                    $summaryBindingsWithAmount[':ph_summary_promise_created_before'] = (new DateTimeImmutable($actualDate))
+                        ->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+                }
                 if ($amountCall['ready']) {
                     $summaryBindingsWithAmount[':ph_amount_call_cache_key'] = $amountCall['cache_key'];
                 }
@@ -2167,6 +2243,10 @@ class CollectionPhController
                 'items' => array_map([$this, 'mapPhDebtor'], $rows->fetchAll(PDO::FETCH_ASSOC)),
                 'summary' => $summary === null ? null : [
                     'total_accounts' => (int) ($summary['total_accounts'] ?? 0),
+                    'total_visit_count' => (int) ($summary['total_visit_count'] ?? 0),
+                    'total_promise_amount' => $summary['total_promise_amount'] === null
+                        ? null
+                        : (string) $summary['total_promise_amount'],
                     'total_saldo_ph' => $summary['total_saldo_ph'] === null
                         ? null
                         : (string) $summary['total_saldo_ph'],
