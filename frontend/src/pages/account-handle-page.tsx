@@ -486,7 +486,7 @@ export function AccountHandlePage() {
               {activeTab !== 'visits' && state === 'ready' && data?.items.length === 0 && <div className="account-handle-state">
                 <BriefcaseBusiness size={20} aria-hidden="true" />
                 <strong>{activeTab === 'promises' ? 'Belum ada janji bayar dalam 7 hari ke depan' : 'Belum ada rekening pada periode ini'}</strong>
-                <p>{activeTab === 'promises' ? 'Janji bayar yang jatuh tempo setelah tanggal Actual akan muncul di sini.' : 'Periksa tanggal Closing atau Actual yang dipilih.'}</p>
+                <p>{activeTab === 'promises' ? 'Hasil kunjungan PTP dengan tanggal janji dalam 7 hari setelah Actual akan muncul di sini.' : 'Periksa tanggal Closing atau Actual yang dipilih.'}</p>
               </div>}
             </TabsContent>
           </Tabs>
