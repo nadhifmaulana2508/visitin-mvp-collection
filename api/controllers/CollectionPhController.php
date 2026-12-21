@@ -133,7 +133,9 @@ class CollectionPhController
                 WHERE created_at >= :mapping_visit_start AND created_at < :mapping_visit_end
                 GROUP BY ph_account_id
             ) pv ON pv.ph_account_id = p.id';
-        // Match the PH recap: only the latest promise per account in this visit range contributes.
+        // Promise targets follow their due date, independent of the visit-date range.
+        // Include promises recorded through the Actual date so earlier commitments
+        // due this month are not dropped when the visit range starts later.
         $promiseDateCondition = $promiseDateScope === 'current_month'
             ? ' AND promise_visit.tanggal_janji >= :mapping_promise_due_start
               AND promise_visit.tanggal_janji < :mapping_promise_due_end'
@@ -143,8 +145,7 @@ class CollectionPhController
             WHERE promise_visit.ph_account_id = p.id
               AND promise_visit.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
               AND promise_visit.tanggal_janji IS NOT NULL
-              AND promise_visit.created_at >= :mapping_promise_start
-              AND promise_visit.created_at < :mapping_promise_end
+              AND promise_visit.created_at < :mapping_promise_created_before
               ' . $promiseDateCondition . '
             ORDER BY promise_visit.created_at DESC, promise_visit.id DESC
             LIMIT 1)';
@@ -155,8 +156,7 @@ class CollectionPhController
         $queryBindings = $bindings + [
             ':mapping_visit_start' => $visitStart,
             ':mapping_visit_end' => $visitEnd,
-            ':mapping_promise_start' => $visitStart,
-            ':mapping_promise_end' => $visitEnd,
+            ':mapping_promise_created_before' => $visitEnd,
         ];
         if ($promiseDateScope === 'current_month') {
             $promiseMonthStart = (new DateTimeImmutable($actualDate))->modify('first day of this month')->format('Y-m-d');
@@ -289,8 +289,7 @@ class CollectionPhController
                 $officeQueryBindings = $officeBindings + [
                     ':mapping_visit_start' => $visitStart,
                     ':mapping_visit_end' => $visitEnd,
-                    ':mapping_promise_start' => $visitStart,
-                    ':mapping_promise_end' => $visitEnd,
+                    ':mapping_promise_created_before' => $visitEnd,
                 ];
                 if ($promiseDateScope === 'current_month') {
                     $officeQueryBindings[':mapping_promise_due_start'] = $promiseMonthStart;
