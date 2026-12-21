@@ -20,6 +20,12 @@ export function AppBreadcrumb() {
 
   const segments = pathname.split('/').filter(Boolean)
   if (!segments.length) return null
+  const isPhAccountRoute = segments[0] === 'account-handle' && segments[1] === 'ph'
+  const isPhCollectionRoute = segments[0] === 'collection' && segments[1] === 'hapus-buku'
+  const isPhHistoryRoute = (isPhAccountRoute || isPhCollectionRoute) && (
+    segments.includes('riwayat') || (segments.includes('kunjungan') && segments.length > 4 && segments[segments.length - 1] !== 'new')
+  )
+  if (isPhHistoryRoute) return null
 
   const crumbs = segments.map((segment, index) => ({
     label: decodeURIComponent(segment),
