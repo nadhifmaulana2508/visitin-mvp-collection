@@ -13,7 +13,6 @@ import { PageHeader } from '@/components/page-header'
 import { collectionNavigationLabels } from '@/components/collection-navigation'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -782,15 +781,15 @@ export function CollectionPhListPage() {
     <div className="page-stack ph-list-page">
       <PageHeader title={collectionNavigationLabels.phList} />
       <VisitinKpis items={kpiItems} ariaLabel="Ringkasan Hapus Buku" columns={2} className="ph-list-kpis" />
-      <Card className="collection-list-card ph-list-card">
-        <CardHeader className="ph-list-header">
+      <section className="ph-list-section">
+        <div className="ph-list-header">
           <div className="ph-list-context">
             <span className="ph-list-scope" role="status"><ShieldCheck size={13} />{data?.scope.label || 'Cakupan mengikuti akses akun'}</span>
             <span className="ph-list-snapshot">Closing · {formatSourceDate(data?.filters.created || createdFilter)}</span>
             <span className="ph-list-snapshot">Actual · {formatSourceDate(actualDate)}</span>
           </div>
-        </CardHeader>
-        <CardContent className="list-card-content ph-list-content" aria-busy={state === 'loading'}>
+        </div>
+        <div className="ph-list-content" aria-busy={state === 'loading'}>
 
 
           {mappingMode && <div className="ph-mapping-selection-bar" role="status">
@@ -872,8 +871,8 @@ export function CollectionPhListPage() {
             onRetry={() => setReload((current) => current + 1)}
           />}
 
-        </CardContent>
-      </Card>
+        </div>
+      </section>
       <Dialog open={assignmentOpen} onOpenChange={setAssignmentOpen}>
         <DialogContent className="ph-pic-dialog">
           <DialogHeader>
