@@ -577,7 +577,6 @@ export function CollectionPhVisitDetailPage({ assignedOnly = false }: { assigned
 
   const hasCoordinates = typeof visit.latitude === 'number' && typeof visit.longitude === 'number'
   return <div className="page-stack">
-    <div className="breadcrumbs"><Link to={assignedOnly ? '/account-handle' : '/collection/hapus-buku'}>{assignedOnly ? 'Account Handle' : 'Hapus Buku'}</Link><ChevronRight size={14} /><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>{debtor.nama_nasabah || debtor.nomor_rekening}</Link><ChevronRight size={14} /><span>Detail kunjungan</span></div>
     <PageHeader className="history-intro ph-detail-intro" eyebrow={<div className="overline">Hasil kunjungan · {visit.id}</div>} title={actionLabel(visit.actionCode)} description={<>{debtor.nama_nasabah || 'Nama tidak tersedia'} <i>·</i> {debtor.nomor_rekening}</>} actions={<Button asChild variant="outline"><Link to={recapReturnTo || withRangeQuery(`${accountPath(account, assignedOnly)}/riwayat`, rangeQuery)}><ArrowLeft size={15} /> {recapReturnTo ? 'Kembali ke rekap' : 'Riwayat kunjungan'}</Link></Button>} />
     <div className="ph-visit-detail-meta"><span><CalendarClock size={15} /> {formatDateTime(visit.createdAt)}</span><Badge variant="outline">Hapus Buku</Badge><span>{visit.actionCode}</span></div>
     <div className="ph-visit-detail-grid">
