@@ -211,6 +211,47 @@ class CollectionPhController
             );
             $summarySql->execute($queryBindings);
             $summary = $summarySql->fetch(PDO::FETCH_ASSOC) ?: [];
+            $nominativePromiseConditions = [
+                ...$officeFilters['conditions'],
+                'p.is_current = 1',
+                'p.created = :mapping_promise_closing',
+            ];
+            $nominativePromiseBindings = $officeFilters['bindings'] + [
+                ':mapping_promise_closing' => $closingDate,
+            ];
+            if ($employeeId !== '') {
+                $nominativePromiseConditions[] = 'EXISTS (
+                    SELECT 1 FROM collection_ph_debtor_pic promise_pic
+                    WHERE promise_pic.kode_kantor = p.kode_kantor
+                      AND promise_pic.nomor_rekening = p.nomor_rekening
+                      AND promise_pic.employee_id = :mapping_promise_employee
+                )';
+                $nominativePromiseBindings[':mapping_promise_employee'] = $employeeId;
+            }
+            if ($search !== '') {
+                $searchPattern = '%' . $search . '%';
+                $nominativePromiseConditions[] = '(p.kode_kantor LIKE :mapping_promise_search_code
+                    OR p.nama_kantor LIKE :mapping_promise_search_office
+                    OR EXISTS (
+                        SELECT 1 FROM collection_ph_debtor_pic promise_pic
+                        WHERE promise_pic.kode_kantor = p.kode_kantor
+                          AND promise_pic.nomor_rekening = p.nomor_rekening
+                          AND (promise_pic.employee_id LIKE :mapping_promise_search_employee
+                            OR promise_pic.employee_name LIKE :mapping_promise_search_name
+                            OR promise_pic.employee_job_position LIKE :mapping_promise_search_position)
+                    ))';
+                $nominativePromiseBindings[':mapping_promise_search_code'] = $searchPattern;
+                $nominativePromiseBindings[':mapping_promise_search_office'] = $searchPattern;
+                $nominativePromiseBindings[':mapping_promise_search_employee'] = $searchPattern;
+                $nominativePromiseBindings[':mapping_promise_search_name'] = $searchPattern;
+                $nominativePromiseBindings[':mapping_promise_search_position'] = $searchPattern;
+            }
+            $totalNominativePromiseAmount = $this->sumLatestPhPromiseAmount(
+                $nominativePromiseConditions,
+                $nominativePromiseBindings,
+                $actualDate,
+                $promiseDateScope
+            );
 
             $amountColumns = $amountCall['ready']
                 ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
@@ -305,8 +346,7 @@ class CollectionPhController
                             ' . $officeAmountColumns . ',
                             COALESCE(SUM(CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\'
                                 THEN COALESCE(pv.visit_count, 0) ELSE 0 END), 0) AS visit_count,
-                            COALESCE(SUM(CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\'
-                                THEN COALESCE(' . $promiseAmountExpression . ', 0.00) ELSE 0.00 END), 0.00) AS total_promise_amount'
+                            COALESCE(SUM(COALESCE(' . $promiseAmountExpression . ', 0.00)), 0.00) AS total_promise_amount'
                         . $officeFrom . $officeWhere . '
                      GROUP BY p.kode_kantor
                      ORDER BY p.kode_kantor ASC'
@@ -432,6 +472,7 @@ class CollectionPhController
                     'total_assigned_accounts' => (int) ($summary['total_assigned_accounts'] ?? 0),
                     'total_amount_call' => $summary['total_amount_call'] === null ? null : (string) $summary['total_amount_call'],
                     'total_promise_amount' => (string) ($summary['total_promise_amount'] ?? '0.00'),
+                    'total_nominative_promise_amount' => $totalNominativePromiseAmount,
                     'total_saldo_ph' => $summary['total_saldo_ph'] === null ? null : (string) $summary['total_saldo_ph'],
                     'total_closing_saldo_ph' => (string) ($summary['total_closing_saldo_ph'] ?? '0.00'),
                     'visited_accounts' => (int) ($summary['visited_accounts'] ?? 0),
@@ -2660,24 +2701,65 @@ class CollectionPhController
                 $snapshotQuery->execute($officeFilters['bindings'] + [':visit_snapshot_date' => $closingDate]);
                 $snapshotAvailable = (bool) $snapshotQuery->fetchColumn();
             }
-            $summaryBindings = $countBindings;
-            if ($promiseDateScope === 'current_month') {
-                $promiseTotalExpression = 'COALESCE(SUM(CASE WHEN v.tanggal_janji >= :visit_promise_due_start AND v.tanggal_janji < :visit_promise_due_end
-                        THEN COALESCE(v.nominal_janji, 0.00) ELSE 0.00 END), 0.00)';
-                $summaryBindings[':visit_promise_due_start'] = $promiseMonthStart;
-                $summaryBindings[':visit_promise_due_end'] = $promiseMonthEnd;
-            } else {
-                $promiseTotalExpression = 'COALESCE(SUM(COALESCE(v.nominal_janji, 0.00)), 0.00)';
-            }
             $count = $this->db->prepare(
                 'SELECT COUNT(*) AS visit_count,
                         COUNT(DISTINCT v.ph_account_id) AS debtor_count,
-                        COUNT(DISTINCT v.created_by_employee_id) AS employee_count,
-                        ' . $promiseTotalExpression . ' AS total_promise_amount
+                        COUNT(DISTINCT v.created_by_employee_id) AS employee_count
                  ' . $joinedFrom . $where
             );
-            $count->execute($summaryBindings);
+            $count->execute($countBindings);
             $summary = $count->fetch(PDO::FETCH_ASSOC) ?: [];
+
+            $nominativePromiseConditions = [
+                ...$officeFilters['conditions'],
+                'p.is_current = 1',
+                'p.created = :visit_promise_closing',
+            ];
+            $nominativePromiseBindings = $officeFilters['bindings'] + [
+                ':visit_promise_closing' => $closingDate,
+            ];
+            if ($selectedPicEmployeeId !== '') {
+                $nominativePromiseConditions[] = 'EXISTS (
+                    SELECT 1 FROM collection_ph_debtor_pic promise_pic
+                    WHERE promise_pic.kode_kantor = p.kode_kantor
+                      AND promise_pic.nomor_rekening = p.nomor_rekening
+                      AND promise_pic.employee_id = :visit_promise_pic_employee
+                )';
+                $nominativePromiseBindings[':visit_promise_pic_employee'] = $selectedPicEmployeeId;
+            } elseif ($picStatus === 'mapped' || $picStatus === 'unmapped') {
+                $mappingCondition = 'EXISTS (
+                    SELECT 1 FROM collection_ph_debtor_pic promise_pic
+                    WHERE promise_pic.kode_kantor = p.kode_kantor
+                      AND promise_pic.nomor_rekening = p.nomor_rekening
+                )';
+                $nominativePromiseConditions[] = $picStatus === 'mapped'
+                    ? $mappingCondition
+                    : 'NOT ' . $mappingCondition;
+            }
+            foreach ([
+                'kabupaten_kota' => $selectedKabupaten,
+                'kecamatan' => $selectedKecamatan,
+                'desa' => $selectedDesa,
+            ] as $field => $value) {
+                if ($value === '') continue;
+                $parameter = ':visit_promise_' . $field;
+                $nominativePromiseConditions[] = 'p.' . $field . ' = ' . $parameter;
+                $nominativePromiseBindings[$parameter] = $value;
+            }
+            if ($writeoffYear === 'before_2020') {
+                $nominativePromiseConditions[] = 'p.tanggal_hapus_buku < :visit_promise_writeoff_end';
+                $nominativePromiseBindings[':visit_promise_writeoff_end'] = '2020-01-01';
+            } elseif ($writeoffYear !== 'all') {
+                $nominativePromiseConditions[] = 'p.tanggal_hapus_buku >= :visit_promise_writeoff_start AND p.tanggal_hapus_buku < :visit_promise_writeoff_end';
+                $nominativePromiseBindings[':visit_promise_writeoff_start'] = $writeoffYear . '-01-01';
+                $nominativePromiseBindings[':visit_promise_writeoff_end'] = ((int) $writeoffYear + 1) . '-01-01';
+            }
+            $summary['total_promise_amount'] = $this->sumLatestPhPromiseAmount(
+                $nominativePromiseConditions,
+                $nominativePromiseBindings,
+                $actualDate,
+                $promiseDateScope
+            );
             $totalRows = (int) ($summary['visit_count'] ?? 0);
             $totalPages = max(1, intdiv($totalRows + $perPage - 1, $perPage));
             $page = min($page, $totalPages);
@@ -3460,6 +3542,44 @@ class CollectionPhController
         );
         $statement->execute($bindings);
         return array_values(array_map('strval', $statement->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    private function sumLatestPhPromiseAmount(
+        array $accountConditions,
+        array $accountBindings,
+        string $actualDate,
+        string $promiseDateScope
+    ): string {
+        $promiseDueCondition = $promiseDateScope === 'current_month'
+            ? ' AND promise_visit.tanggal_janji >= :ph_total_promise_due_start
+              AND promise_visit.tanggal_janji < :ph_total_promise_due_end'
+            : '';
+        $statement = $this->db->prepare(
+            'SELECT COALESCE(SUM(COALESCE((
+                SELECT promise_visit.nominal_janji
+                FROM collection_ph_visits promise_visit
+                WHERE promise_visit.ph_account_id = p.id
+                  AND promise_visit.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
+                  AND promise_visit.tanggal_janji IS NOT NULL
+                  AND promise_visit.created_at < :ph_total_promise_created_before
+                  ' . $promiseDueCondition . '
+                ORDER BY promise_visit.created_at DESC, promise_visit.id DESC
+                LIMIT 1
+            ), 0.00)), 0.00)
+             FROM collection_ph_unhandled p
+             WHERE ' . implode(' AND ', $accountConditions)
+        );
+        $bindings = $accountBindings + [
+            ':ph_total_promise_created_before' => (new DateTimeImmutable($actualDate))
+                ->modify('+1 day')->format('Y-m-d') . ' 00:00:00',
+        ];
+        if ($promiseDateScope === 'current_month') {
+            $month = new DateTimeImmutable($actualDate);
+            $bindings[':ph_total_promise_due_start'] = $month->modify('first day of this month')->format('Y-m-d');
+            $bindings[':ph_total_promise_due_end'] = $month->modify('first day of next month')->format('Y-m-d');
+        }
+        $statement->execute($bindings);
+        return (string) ($statement->fetchColumn() ?? '0.00');
     }
 
     private function resolveOfficeFilters(array $query, array $scope, string $alias, ?string $snapshotDate = null): array

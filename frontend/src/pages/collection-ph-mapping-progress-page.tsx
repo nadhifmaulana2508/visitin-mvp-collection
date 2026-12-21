@@ -236,7 +236,7 @@ export function CollectionPhMappingProgressPage() {
   const kpiItems: VisitinKpiItem[] = [
     { id: 'visits-staff', label: 'Kunjungan / Petugas', value: `${countFormatter.format(summary?.visit_count || 0)} / ${countFormatter.format(summary?.employee_count || 0)}`, icon: <MapPin size={16} /> },
     { id: 'debtors', label: 'Debitur kunjungan / mapping', value: `${countFormatter.format(summary?.visited_accounts || 0)} / ${countFormatter.format(summary?.total_assigned_accounts || 0)}`, description: `${visitedAccountPercent}% dikunjungi`, icon: <UsersRound size={16} /> },
-    { id: 'promises', label: 'Nominal janji bayar', value: formatPhCurrency(summary?.total_promise_amount ?? null), valueSize: 'compact', icon: <CalendarClock size={16} /> },
+    { id: 'promises', label: 'Nominal janji bayar', value: formatPhCurrency(summary?.total_nominative_promise_amount ?? summary?.total_promise_amount ?? null), valueSize: 'compact', description: employee !== 'all' ? 'Rekening petugas dipilih' : 'Semua nominatif', icon: <CalendarClock size={16} /> },
     { id: 'amount-call', label: 'Amount Call', value: summary?.total_amount_call == null ? '—' : formatPhCurrency(summary.total_amount_call), valueSize: 'compact', description: 'Hanya rekening terpetakan', icon: <Wallet size={16} /> },
     { id: 'saldo-ph', label: 'Sisa saldo PH mapping', value: summary?.total_saldo_ph == null ? '—' : formatPhCurrency(summary.total_saldo_ph), valueSize: 'compact', description: <span className="ph-mapping-balance-description">Closing {formatPhCurrency(summary?.total_closing_saldo_ph ?? null)}</span>, icon: <WalletCards size={16} /> },
   ]

@@ -36,6 +36,7 @@ export type PhMappingProgressResponse = {
     total_assigned_accounts: number
     total_amount_call: string | null
     total_promise_amount: string
+    total_nominative_promise_amount?: string
     total_saldo_ph: string | null
     total_closing_saldo_ph: string
     visited_accounts: number
