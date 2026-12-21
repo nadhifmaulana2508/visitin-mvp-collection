@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Building2, CalendarClock, Download, FileSpreadsheet, MapPin, Search, Trash2, UsersRound, Wallet, WalletCards } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Building2, CalendarClock, Download, FileSpreadsheet, MapPin, Search, Trash2, Upload, UsersRound, Wallet, WalletCards } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -19,7 +19,8 @@ import { VisitinKpis, type VisitinKpiItem } from '@/components/visitin-kpis'
 import { Checkbox } from '@/components/ui/checkbox'
 import { appContext } from '@/lib/app-context'
 import { formatPhCurrency, formatPhDate } from '@/lib/collection-ph-api'
-import { deletePhPicMappings, loadPhMappingAccounts, loadPhMappingProgress, type PhMappingOfficeItem, type PhMappingProgressItem } from '@/lib/collection-ph-mapping-api'
+import { deletePhPicMappings, importPhDpkAccounts, loadPhMappingAccounts, loadPhMappingProgress, type PhMappingOfficeItem, type PhMappingProgressItem } from '@/lib/collection-ph-mapping-api'
+import { parseCollectionPhDpkFile } from '@/lib/collection-ph-dpk-import'
 import { requireXlsxBlob } from '@/lib/xlsx-download'
 
 const countFormatter = new Intl.NumberFormat('id-ID')
@@ -65,6 +66,7 @@ export function CollectionPhMappingProgressPage() {
   const [office, setOffice] = useState(snapshot.office)
   const [korwil, setKorwil] = useState(snapshot.korwil)
   const [employee, setEmployee] = useState(searchParams.get('employee_id') || 'all')
+  const [includeDpk, setIncludeDpk] = useState(searchParams.get('include_dpk') === '1')
   const [search, setSearch] = useState(searchParams.get('q') || '')
   const [visitDateRange, setVisitDateRange] = useState<DataTableDateRange>(() => {
     if (searchParams.get('visit_period') === 'all') return null
@@ -86,9 +88,20 @@ export function CollectionPhMappingProgressPage() {
   const [deleting, setDeleting] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [recapMode, setRecapMode] = useState<'employee' | 'office'>(searchParams.get('recap_mode') === 'office' ? 'office' : 'employee')
+  const [dpkImportOpen, setDpkImportOpen] = useState(false)
+  const [dpkImportFileName, setDpkImportFileName] = useState('')
+  const [dpkImportAccounts, setDpkImportAccounts] = useState<string[]>([])
+  const [dpkImportError, setDpkImportError] = useState('')
+  const [dpkImportSaving, setDpkImportSaving] = useState(false)
+  const dpkFileInput = useRef<HTMLInputElement>(null)
   const [officePage, setOfficePage] = useState(initialPage)
   const canDeleteMapping = appContext?.canManageRbac === true || appContext?.phMappingActions?.canDelete === true
   const canExportMapping = appContext?.canManageRbac === true || appContext?.phMappingActions?.canExport === true
+  const canImportDpk = appContext?.canManageRbac === true
+
+  useEffect(() => {
+    if (employee !== 'all' && includeDpk) setIncludeDpk(false)
+  }, [employee, includeDpk])
 
   useEffect(() => {
     const params = new URLSearchParams(searchParams)
@@ -101,6 +114,7 @@ export function CollectionPhMappingProgressPage() {
     setOrDelete('kode_kantor', office, 'all')
     setOrDelete('korwil', korwil, 'all')
     setOrDelete('employee_id', employee, 'all')
+    setOrDelete('include_dpk', includeDpk ? '1' : '', '')
     setOrDelete('q', search.trim(), '')
     setOrDelete('promise_date_scope', promiseDateScope, 'current_month')
     setOrDelete('mapping_status', mappingStatus, 'all')
@@ -116,14 +130,15 @@ export function CollectionPhMappingProgressPage() {
     }
     const currentQuery = searchParams.toString()
     if (params.toString() !== currentQuery) setSearchParams(params, { replace: true })
-  }, [created, actualDate, office, korwil, employee, search, promiseDateScope, visitDateRange, mappingStatus, pageSize, page, recapMode, officePage, searchParams, setSearchParams])
+  }, [created, actualDate, office, korwil, employee, includeDpk, search, promiseDateScope, visitDateRange, mappingStatus, pageSize, page, recapMode, officePage, searchParams, setSearchParams])
 
   const progressQuery = useQuery({
-    queryKey: ['collection', 'ph-mapping-progress', basePath, created, actualDate, visitDateRange?.from || 'all', promiseDateScope, search, page, pageSize, office, korwil, employee, recapMode],
+    queryKey: ['collection', 'ph-mapping-progress', basePath, created, actualDate, visitDateRange?.from || 'all', promiseDateScope, includeDpk, search, page, pageSize, office, korwil, employee, recapMode],
     queryFn: ({ signal }) => {
     const params = new URLSearchParams({ created, actual_date: actualDate, page: String(page), per_page: pageSize })
     params.set('include_office_summary', recapMode === 'office' ? '1' : '0')
     params.set('promise_date_scope', promiseDateScope)
+    if (includeDpk) params.set('include_dpk', '1')
     if (visitDateRange) params.set('visit_from', visitDateRange.from)
     if (search.trim()) params.set('q', search.trim())
     if (office !== 'all') params.set('kode_kantor', office)
@@ -146,13 +161,14 @@ export function CollectionPhMappingProgressPage() {
   const hasRecapRows = recapMode === 'employee' ? Boolean(data?.items.length) : filteredOfficeItems.length > 0
   const defaultVisitRange = defaultMappingVisitRange(created, actualDate)
   const visitRangeIsDefault = Boolean(visitDateRange && visitDateRange.from === defaultVisitRange.from && visitDateRange.to === defaultVisitRange.to)
-  const filterCount = Number(created !== defaultClosingDate) + Number(actualDate !== todayJakarta()) + Number(employee !== 'all') + Number(recapMode === 'office' && mappingStatus !== 'all') + Number(pageSize !== '25') + Number(promiseDateScope !== 'current_month') + Number(search.trim() !== '') + Number(!visitRangeIsDefault)
+  const filterCount = Number(created !== defaultClosingDate) + Number(actualDate !== todayJakarta()) + Number(employee !== 'all') + Number(recapMode === 'office' && mappingStatus !== 'all') + Number(pageSize !== '25') + Number(promiseDateScope !== 'current_month') + Number(includeDpk) + Number(search.trim() !== '') + Number(!visitRangeIsDefault)
   const resetFilters = () => {
     setCreated(defaultClosingDate)
     setActualDate(todayJakarta())
     setOffice('all')
     setKorwil('all')
     setEmployee('all')
+    setIncludeDpk(false)
     setSearch('')
     setVisitDateRange(defaultMappingVisitRange(defaultClosingDate, todayJakarta()))
     setPromiseDateScope('current_month')
@@ -203,6 +219,7 @@ export function CollectionPhMappingProgressPage() {
   const employeeColumns: ColumnDef<PhMappingProgressItem>[] = [
     { accessorKey: 'employee_name', id: 'employee', header: 'Pegawai', cell: ({ row }) => {
       const item = row.original
+      if (item.team_type === 'dpk') return <span className="ph-mapping-employee-link"><strong>Tim DPK</strong><small>Daftar DPK dari Excel</small></span>
       const params = employeeDetailParams(item)
       return <Link className="ph-mapping-employee-link" to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><strong>{item.employee_name}</strong><small>{item.employee_id}{item.employee_job_position ? ` · ${item.employee_job_position}` : ''}</small></Link>
     } },
@@ -215,6 +232,7 @@ export function CollectionPhMappingProgressPage() {
     { accessorKey: 'total_saldo_ph', id: 'phBalance', header: 'Sisa saldo PH', cell: ({ row }) => formatPhCurrency(row.original.total_saldo_ph) },
     { id: 'actions', header: 'Aksi', enableSorting: false, cell: ({ row }) => {
       const item = row.original
+      if (item.team_type === 'dpk') return null
       const params = employeeDetailParams(item)
       return <div className="inline-flex items-center gap-1"><Button asChild variant="ghost" size="icon-sm" aria-label={`Lihat rekening mapping ${item.employee_name}`}><Link to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><ArrowRight size={15} /></Link></Button>{canDeleteMapping && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Hapus mapping ${item.employee_name}`} onClick={() => setDeleteTarget(item)}><Trash2 size={15} /></Button>}</div>
     } },
@@ -236,7 +254,7 @@ export function CollectionPhMappingProgressPage() {
   const kpiItems: VisitinKpiItem[] = [
     { id: 'visits-staff', label: 'Kunjungan / Petugas', value: `${countFormatter.format(summary?.visit_count || 0)} / ${countFormatter.format(summary?.employee_count || 0)}`, icon: <MapPin size={16} /> },
     { id: 'debtors', label: 'Debitur kunjungan / mapping', value: `${countFormatter.format(summary?.visited_accounts || 0)} / ${countFormatter.format(summary?.total_assigned_accounts || 0)}`, description: `${visitedAccountPercent}% dikunjungi`, icon: <UsersRound size={16} /> },
-    { id: 'promises', label: 'Nominal janji bayar', value: formatPhCurrency(summary?.total_nominative_promise_amount ?? summary?.total_promise_amount ?? null), valueSize: 'compact', description: employee !== 'all' ? 'Rekening petugas dipilih' : 'Semua nominatif', icon: <CalendarClock size={16} /> },
+    { id: 'promises', label: 'Nominal janji bayar', value: formatPhCurrency(summary?.total_promise_amount ?? null), valueSize: 'compact', description: employee !== 'all' ? 'Rekening petugas dipilih' : includeDpk ? 'Task Force + DPK' : 'Task Force saja', icon: <CalendarClock size={16} /> },
     { id: 'amount-call', label: 'Amount Call', value: summary?.total_amount_call == null ? '—' : formatPhCurrency(summary.total_amount_call), valueSize: 'compact', description: 'Hanya rekening terpetakan', icon: <Wallet size={16} /> },
     { id: 'saldo-ph', label: 'Sisa saldo PH mapping', value: summary?.total_saldo_ph == null ? '—' : formatPhCurrency(summary.total_saldo_ph), valueSize: 'compact', description: <span className="ph-mapping-balance-description">Closing {formatPhCurrency(summary?.total_closing_saldo_ph ?? null)}</span>, icon: <WalletCards size={16} /> },
   ]
@@ -245,9 +263,15 @@ export function CollectionPhMappingProgressPage() {
     <Checkbox checked={promiseDateScope === 'all'} onCheckedChange={(checked) => { setPromiseDateScope(checked === true ? 'all' : 'current_month'); resetPage() }} aria-label="Hitung semua PTP" />
     <span><strong>PTP</strong></span>
   </label>
+  const dpkToggle = <label className="ph-visit-promise-scope-toggle" title={includeDpk ? 'DPK ikut dihitung terpisah dari Task Force' : 'Rekening dari daftar DPK tidak dihitung'}>
+    <Checkbox checked={includeDpk} disabled={employee !== 'all'} onCheckedChange={(checked) => { setIncludeDpk(checked === true); resetPage() }} aria-label="Sertakan DPK" />
+    <span><strong>DPK</strong></span>
+  </label>
   const mappingToolbarActions = <div className="collection-toolbar-actions">
+    {dpkToggle}
     {promiseDateScopeToggle}
     <div className="ph-visit-promise-scope-actions">
+      {canImportDpk && <Button type="button" variant="outline" size="icon" className="collection-toolbar-icon" aria-label="Impor daftar DPK dari Excel" title="Impor daftar DPK" onClick={() => { setDpkImportOpen(true); setDpkImportError(''); setDpkImportAccounts([]); setDpkImportFileName(''); if (dpkFileInput.current) dpkFileInput.current.value = '' }}><Upload size={15} /></Button>}
       <CollectionFiltersPopover
         offices={data?.offices || []}
         korwils={data?.korwils || []}
@@ -259,7 +283,7 @@ export function CollectionPhMappingProgressPage() {
         onOfficeChange={(value) => { setOffice(value); resetPage() }}
         onResetAdditional={resetFilters}
         filterItems={[
-          { id: 'employee', label: 'Pegawai', active: employee !== 'all', content: <FilterMenuSelect inline id="ph-mapping-employee" ariaLabel="Filter pegawai" value={employee} onValueChange={(value) => { setEmployee(value); resetPage() }} options={[{ value: 'all', label: 'Semua pegawai' }, ...employeeOptions.map((item) => ({ value: item.id, label: item.name }))]} /> },
+          { id: 'employee', label: 'Pegawai', active: employee !== 'all', content: <FilterMenuSelect inline id="ph-mapping-employee" ariaLabel="Filter pegawai" value={employee} onValueChange={(value) => { setEmployee(value); if (value !== 'all') setIncludeDpk(false); resetPage() }} options={[{ value: 'all', label: 'Semua pegawai' }, ...employeeOptions.map((item) => ({ value: item.id, label: item.name }))]} /> },
           ...(recapMode === 'office' ? [{ id: 'mapping-status', label: 'Status mapping cabang', active: mappingStatus !== 'all', content: <FilterMenuSelect inline id="ph-mapping-status" ariaLabel="Filter cabang berdasarkan status mapping" value={mappingStatus} onValueChange={(value) => { setMappingStatus(value as 'all' | 'mapped' | 'unmapped'); setOfficePage(1) }} options={[{ value: 'all', label: 'Semua cabang' }, { value: 'mapped', label: 'Sudah mapping' }, { value: 'unmapped', label: 'Belum mapping' }]} /> }] : []),
           { id: 'snapshot', label: 'Tanggal snapshot', active: created !== defaultClosingDate || actualDate !== todayJakarta(), content: <div className="ph-snapshot-filter-group"><label className="ph-created-filter"><span>Closing</span><Input type="date" value={created} onChange={(event) => updateClosingDate(event.target.value)} /></label><label className="ph-created-filter"><span>Actual</span><Input type="date" min={dayAfter(created)} value={actualDate} onChange={(event) => updateActualDate(event.target.value)} /></label></div> },
           { id: 'page-size', label: 'Jumlah baris', active: pageSize !== '25', content: <FilterMenuSelect inline id="ph-mapping-page-size" ariaLabel="Jumlah baris" value={pageSize} onValueChange={(value) => { setPageSize(value); resetPage() }} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /> },
@@ -281,6 +305,7 @@ export function CollectionPhMappingProgressPage() {
         include_office_summary: recapMode === 'office' ? '1' : '0',
         promise_date_scope: promiseDateScope,
       })
+      if (includeDpk) params.set('include_dpk', '1')
       if (visitDateRange) params.set('visit_from', visitDateRange.from)
       if (search.trim()) params.set('q', search.trim())
       if (office !== 'all') params.set('kode_kantor', office)
@@ -330,6 +355,41 @@ export function CollectionPhMappingProgressPage() {
     }
   }
 
+  async function readDpkFile(file?: File) {
+    setDpkImportFileName(file?.name || '')
+    setDpkImportAccounts([])
+    setDpkImportError('')
+    if (!file) return
+    try {
+      setDpkImportAccounts(await parseCollectionPhDpkFile(file))
+    } catch (reason) {
+      setDpkImportError(reason instanceof Error ? reason.message : 'File DPK tidak dapat dibaca.')
+    }
+  }
+
+  async function saveDpkFile() {
+    if (!dpkImportAccounts.length || !dpkImportFileName || dpkImportSaving) return
+    setDpkImportSaving(true)
+    try {
+      const result = await importPhDpkAccounts(basePath, {
+        accounts: dpkImportAccounts,
+        source_file_name: dpkImportFileName,
+      })
+      setIncludeDpk(true)
+      setDpkImportOpen(false)
+      setDpkImportAccounts([])
+      setDpkImportFileName('')
+      setPage(1)
+      setOfficePage(1)
+      await queryClient.invalidateQueries({ queryKey: ['collection', 'ph-mapping-progress'] })
+      toast.success(`${countFormatter.format(result.imported_count)} rekening DPK berhasil dimuat.`)
+    } catch (reason) {
+      setDpkImportError(reason instanceof Error ? reason.message : 'Daftar DPK gagal diimpor.')
+    } finally {
+      setDpkImportSaving(false)
+    }
+  }
+
   return <div className="page-stack ph-visit-recap-page ph-mapping-progress-page">
     <PageHeader title={collectionNavigationLabels.phMappingProgress} description={`${office !== 'all' ? data?.offices.find((item) => item.kode_kantor === office)?.nama_kantor || `Kantor ${office}` : korwil !== 'all' ? data?.korwils.find((item) => item.key === korwil)?.label || data?.scope.label : data?.scope.label || 'Cakupan akses akun'} · Closing ${formatPhDate(created)} · Actual ${formatPhDate(actualDate)}${recapMode === 'office' && data ? ` · Belum mapping ${countFormatter.format(data.unmapped_office_count)} cabang` : ''}`} />
     <div className="ph-mapping-view-controls">
@@ -343,6 +403,7 @@ export function CollectionPhMappingProgressPage() {
       <CardContent className="ph-visit-recap-content ph-mapping-progress-table-content" aria-busy={loading}>
         {!loading && error && <PageStatus state="error" message={error} />}
         {!loading && !error && data?.amount_call && (!data.amount_call.available || data.amount_call.stale) && <div className="ph-amount-call-notice" role="status">{data.amount_call.message || 'Data Amount Call belum tersedia untuk tanggal yang dipilih.'}</div>}
+        {!loading && !error && includeDpk && <div className="ph-amount-call-notice" role="status">DPK dihitung terpisah; rekap pegawai hanya menampilkan mapping Task Force.</div>}
         {loading ? <PageStatus state="loading" /> : !error && data && hasRecapRows ? recapMode === 'office' ? <>
           <VisitinTable
             ariaLabel="Rekap progres mapping PH per kantor"
@@ -376,6 +437,7 @@ export function CollectionPhMappingProgressPage() {
             cellClassNames={{ accounts: 'text-center', visitedAccounts: 'text-center', visits: 'text-center', amountCall: 'text-right', promiseAmount: 'text-right', phBalance: 'text-right', actions: 'text-center' }}
             pagination={{ pageIndex: data.pagination.page - 1, pageSize: data.pagination.per_page, pageCount: Math.max(data.pagination.total_pages, 1), totalRows: data.pagination.total_rows, label: `Halaman ${data.pagination.page} dari ${Math.max(data.pagination.total_pages, 1)}`, statusText: `${countFormatter.format(data.pagination.total_rows)} pegawai`, pageSizeOptions: [25, 50, 100], onPageChange: (nextPage) => setPage(nextPage + 1), onPageSizeChange: (nextSize) => { setPageSize(String(nextSize)); resetPage() } }}
             renderMobileRow={({ original: item }) => {
+              if (item.team_type === 'dpk') return <div className="ph-mapping-employee-mobile"><div className="ph-mapping-employee-mobile-link"><div><strong>Tim DPK</strong><span>Daftar DPK dari Excel</span></div><Badge variant="secondary">{countFormatter.format(item.assigned_accounts)} rekening</Badge><small>{item.office_count === 1 ? item.office_names : `${countFormatter.format(item.office_count)} kantor`} · {countFormatter.format(item.visited_accounts)} debitur dikunjungi</small><div className="ph-visit-mobile-values"><span>Amount Call<strong>{formatPhCurrency(item.total_amount_call)}</strong></span><span>Nominal janji bayar<strong>{formatPhCurrency(item.total_promise_amount)}</strong></span><span>Kunjungan<strong>{countFormatter.format(item.visit_count)}</strong></span><span>Sisa saldo PH<strong>{formatPhCurrency(item.total_saldo_ph)}</strong></span></div></div></div>
               const params = employeeDetailParams(item)
               return <div className="ph-mapping-employee-mobile"><Link to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`} className="ph-mapping-employee-mobile-link"><div><strong>{item.employee_name}</strong><span>{item.employee_id} · {item.employee_job_position || 'Pegawai'}</span></div><Badge variant="secondary">{countFormatter.format(item.assigned_accounts)} rekening</Badge><small>{item.office_count === 1 ? item.office_names : `${countFormatter.format(item.office_count)} kantor`} · {countFormatter.format(item.visited_accounts)} debitur dikunjungi</small><div className="ph-visit-mobile-values"><span>Amount Call<strong>{formatPhCurrency(item.total_amount_call)}</strong></span><span>Nominal janji bayar<strong>{formatPhCurrency(item.total_promise_amount)}</strong></span><span>Kunjungan<strong>{countFormatter.format(item.visit_count)}</strong></span><span>Sisa saldo PH<strong>{formatPhCurrency(item.total_saldo_ph)}</strong></span></div></Link><div className="ph-mapping-employee-mobile-actions"><Button asChild variant="ghost" size="icon-sm" aria-label={`Lihat rekening mapping ${item.employee_name}`}><Link to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><ArrowRight size={15} /></Link></Button>{canDeleteMapping && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Hapus mapping ${item.employee_name}`} onClick={() => setDeleteTarget(item)}><Trash2 size={15} /></Button>}</div></div>
             }}
@@ -395,6 +457,36 @@ export function CollectionPhMappingProgressPage() {
           <Button type="button" variant="outline" disabled={deleting} onClick={() => setDeleteTarget(null)}>Batal</Button>
           <Button type="button" variant="destructive" disabled={deleting} onClick={() => void confirmDeleteMapping()}>
             {deleting ? 'Menghapus…' : 'Hapus mapping'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <input
+      ref={dpkFileInput}
+      type="file"
+      accept=".xlsx,.csv"
+      className="sr-only"
+      onChange={(event) => void readDpkFile(event.target.files?.[0])}
+      aria-label="Pilih workbook daftar DPK"
+    />
+    <Dialog open={dpkImportOpen} onOpenChange={(open) => { if (!dpkImportSaving) setDpkImportOpen(open) }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Impor daftar DPK</DialogTitle>
+          <DialogDescription>Unggah workbook daftar rekening DPK. File harus memuat nomor rekening 12 digit di kolom pertama.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <Button type="button" variant="outline" className="w-full" onClick={() => dpkFileInput.current?.click()}>
+            <FileSpreadsheet size={16} /> Pilih Excel / CSV
+          </Button>
+          {dpkImportFileName && <div className="rounded-md border p-3 text-sm">{dpkImportFileName}{dpkImportAccounts.length > 0 ? ` · ${countFormatter.format(dpkImportAccounts.length)} rekening siap dimuat` : ''}</div>}
+          {dpkImportError && <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive" role="alert">{dpkImportError}</div>}
+          <div className="rounded-md bg-muted p-3 text-sm text-muted-foreground">Daftar DPK saat ini akan diganti setelah Anda menekan tombol impor. Rekening DPK tidak masuk hitungan saat checkbox DPK mati.</div>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={dpkImportSaving} onClick={() => setDpkImportOpen(false)}>Batal</Button>
+          <Button type="button" disabled={dpkImportSaving || dpkImportAccounts.length === 0} onClick={() => void saveDpkFile()}>
+            {dpkImportSaving ? 'Mengimpor…' : `Impor DPK · ${countFormatter.format(dpkImportAccounts.length)}`}
           </Button>
         </DialogFooter>
       </DialogContent>

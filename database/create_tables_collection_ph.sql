@@ -92,3 +92,15 @@ CREATE TABLE IF NOT EXISTS `collection_ph_debtor_pic` (
     KEY `idx_collection_ph_debtor_pic_employee` (`kode_kantor`, `employee_id`),
     KEY `idx_collection_ph_debtor_pic_employee_global` (`employee_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- DPK accounts are kept separate from employee PIC assignments.
+-- The office code is the first three digits of the account number in the DPK workbook.
+CREATE TABLE IF NOT EXISTS `collection_ph_dpk_accounts` (
+    `kode_kantor` VARCHAR(10) NOT NULL,
+    `nomor_rekening` VARCHAR(50) NOT NULL,
+    `source_file_name` VARCHAR(255) NOT NULL,
+    `imported_by_employee_id` VARCHAR(40) NOT NULL,
+    `imported_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`kode_kantor`, `nomor_rekening`),
+    KEY `idx_collection_ph_dpk_account` (`nomor_rekening`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

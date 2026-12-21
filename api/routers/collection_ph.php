@@ -23,6 +23,7 @@ $collectionPhActions = [
     'collection_ph_pic_employees',
     'collection_ph_pic_assign',
     'collection_ph_pic_import',
+    'collection_ph_dpk_import',
     'collection_ph_pic_export',
     'collection_ph_pic_delete',
     'collection_ph_promise_notifications',
@@ -49,7 +50,7 @@ $allowedMethods = match ($action) {
     'collection_ph_my_visit_detail', 'collection_ph_my_visit_photo', 'collection_visit_action_catalog', 'collection_ph_visit_list', 'collection_ph_visit_history',
     'collection_ph_visit_detail', 'collection_ph_visit_photo', 'collection_ph_pic_employees',
     'collection_ph_mapping_progress', 'collection_ph_mapping_progress_export', 'collection_ph_mapping_accounts', 'collection_ph_pic_export', 'collection_ph_promise_notifications' => ['GET'],
-    'collection_ph_visit_create', 'collection_ph_my_visit_create', 'collection_ph_pic_assign', 'collection_ph_pic_import', 'collection_ph_pic_delete', 'collection_ph_report_docx' => ['POST'],
+    'collection_ph_visit_create', 'collection_ph_my_visit_create', 'collection_ph_pic_assign', 'collection_ph_pic_import', 'collection_ph_dpk_import', 'collection_ph_pic_delete', 'collection_ph_report_docx' => ['POST'],
     default => [],
 };
 if (!in_array($request_method, $allowedMethods, true)) {
@@ -89,7 +90,7 @@ if ($isAccountHandleAction && $actorEmployeeId === '') {
 $requiredAccess = match ($action) {
     'collection_ph_report_docx' => 'can_access_ph_report',
     'collection_ph_visit_list' => 'can_access_ph_visits',
-    'collection_ph_mapping_progress', 'collection_ph_mapping_progress_export', 'collection_ph_mapping_accounts', 'collection_ph_pic_delete' => 'can_access_ph_mapping_progress',
+    'collection_ph_mapping_progress', 'collection_ph_mapping_progress_export', 'collection_ph_mapping_accounts', 'collection_ph_pic_delete', 'collection_ph_dpk_import' => 'can_access_ph_mapping_progress',
     default => 'can_access_hapus_buku',
 };
 $isReportDataReadAction = match ($action) {
@@ -137,8 +138,8 @@ if (!$isAccountHandleAction && !$isPtpNotificationAction && empty($access[$requi
     sendResponse(403, $message, null);
 }
 
-$isPhPicMappingAction = in_array($action, ['collection_ph_pic_employees', 'collection_ph_pic_assign', 'collection_ph_pic_import'], true);
-if ($isPhPicMappingAction && !visitinRbacCanManagePhMapping($actor)) {
+$isPhPicMappingAction = in_array($action, ['collection_ph_pic_employees', 'collection_ph_pic_assign', 'collection_ph_pic_import', 'collection_ph_dpk_import'], true);
+if ($isPhPicMappingAction && !$isAdmin && !visitinRbacCanManagePhMapping($actor)) {
     sendResponse(403, 'Mapping PIC PH hanya tersedia untuk Kepala Bidang Pemasaran atau Kepala Cabang.', null);
 }
 if ($action === 'collection_ph_pic_export' && empty($access['can_export_ph_mapping']) && !$isAdmin) {
@@ -157,6 +158,9 @@ if ($action === 'collection_ph_pic_delete' && empty($access['can_delete_ph_mappi
 $scope = CollectionPhController::resolveActorScope($actor);
 if ($isPhPicMappingAction && !$isAdmin && ($scope['type'] ?? '') !== 'cabang') {
     sendResponse(403, 'Mapping PIC PH hanya dapat dilakukan untuk cabang akun sendiri.', null);
+}
+if ($action === 'collection_ph_dpk_import' && !$isAdmin) {
+    sendResponse(403, 'Impor daftar DPK hanya tersedia untuk admin.', null);
 }
 $accountHandleEmployeeId = $isAdmin ? null : $actorEmployeeId;
 $accountHandleVisitEmployeeId = $actorEmployeeId;
@@ -213,6 +217,9 @@ switch ($action) {
         break;
     case 'collection_ph_pic_import':
         $controller->importPicMappings(readJsonBody(), $scope, $actor);
+        break;
+    case 'collection_ph_dpk_import':
+        $controller->importDpkAccounts(readJsonBody(), $actor);
         break;
     case 'collection_ph_pic_export':
         $controller->exportPicMappings($_GET, $scope);
