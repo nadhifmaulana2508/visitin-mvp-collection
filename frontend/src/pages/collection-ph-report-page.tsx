@@ -47,7 +47,7 @@ function phCoordinatorForOffice(office: PhOfficeOption) {
   const region = clean(office.korwil_label || office.korwil).toLocaleLowerCase('id-ID')
   if (region.includes('solo')) return 'Noviyawan Deniyantoro, SH.'
   if (region.includes('semarang')) return 'Akhmat Mustofa, SE., MM.'
-  if (region.includes('pekalongan')) return 'Nasrudin Muttaqin Hidayar, S.Kom.'
+  if (region.includes('pekalongan')) return 'Nasrudin Muttaqin Hidayat, S.Kom.'
   if (region.includes('banyumas')) return 'Muhtar Sugianto, Spd. MM.'
   return ''
 }
