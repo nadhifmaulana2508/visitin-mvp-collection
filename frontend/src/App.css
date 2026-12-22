@@ -841,6 +841,7 @@
   .ph-list-toolbar { grid-template-columns: minmax(0, 1fr); }
   .ph-list-toolbar .collection-toolbar-actions { justify-content: flex-start; flex-wrap: wrap; }
   .ph-desktop-table-wrap { display: none; }
+  .data-table-mobile-content { display: block; }
   .ph-mobile-results { display: grid; gap: 8px; border: 0; border-radius: 0; overflow: visible; }
   .ph-loading-row { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 12px; }
   .ph-mobile-card { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); transition: border-color 140ms ease, background 140ms ease; }
@@ -897,6 +898,7 @@
   .ph-list-page .data-table-standard-toolbar-content { width: 100%; align-items: center; gap: 5px; }
   .ph-list-page .data-table-standard-toolbar-content > .credit-search { width: 100%; min-width: 0; flex: 0 0 100%; }
   .ph-list-page .collection-toolbar-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .ph-list-page .data-table-mobile-content { max-height: min(56dvh, 480px); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
   .ph-list-page .ph-snapshot-toolbar { width: 100%; justify-content: space-between; }
   .ph-list-page .ph-snapshot-toolbar label { flex: 1 1 0; justify-content: space-between; }
   .ph-list-page .ph-list-icon-action,
@@ -1420,7 +1422,7 @@
 .credit-prospect-list { min-width: 0; }
 .data-table-standard-toolbar { display: flex; min-width: 0; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding: 8px 10px; }
 .data-table-standard-toolbar-content { display: flex; min-width: 0; flex: 1 1 auto; align-items: center; gap: 8px; }
-.data-table-mobile-controls-trigger, .data-table-mobile-cards { display: none; }
+.data-table-mobile-controls-trigger, .data-table-mobile-cards, .data-table-mobile-content { display: none; }
 .data-table-mobile-sheet { max-height: min(84dvh, 720px); overflow: hidden; border-color: var(--border); border-radius: 16px 16px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 .data-table-mobile-sheet-header { flex: 0 0 auto; padding: 18px 18px 4px; }
 .data-table-mobile-sheet-header [data-slot="sheet-title"] { font-size: 17px; }

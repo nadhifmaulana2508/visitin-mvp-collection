@@ -125,6 +125,7 @@ type DataTableProps<TData> = {
   emptyContent?: ReactNode
   toolbar?: ReactNode
   toolbarAfterDate?: ReactNode
+  mobileContent?: ReactNode
   filterShortcutItems?: DataTableFilterShortcutItem[]
   externalFilterActive?: boolean
   onResetExternalFilters?: () => void
@@ -182,6 +183,7 @@ export function DataTable<TData>({
   emptyContent,
   toolbar,
   toolbarAfterDate,
+  mobileContent,
   filterShortcutItems = [],
   externalFilterActive = false,
   onResetExternalFilters,
@@ -351,6 +353,7 @@ export function DataTable<TData>({
           {showResetFilters && <button type="button" className="data-table-reset-filters" aria-label="Reset filter" title="Reset filter" onClick={resetFilters}><RotateCcw size={16} /></button>}
         </div>}
       </div>}
+      {mobileContent != null && <div className="data-table-mobile-content">{mobileContent}</div>}
       {mobileCardsEnabled && <div className="data-table-mobile-cards" role="list" aria-label={ariaLabel}>
         {rows.length ? rows.map((row) => <div role="listitem" key={row.id}>{renderMobileRow ? renderMobileRow(row) : <DefaultMobileCard row={row} />}</div>) : <div className="data-table-mobile-empty">{emptyContent ?? emptyMessage}</div>}
       </div>}
