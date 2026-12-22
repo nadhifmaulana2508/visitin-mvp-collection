@@ -2082,7 +2082,12 @@ class CollectionPhController
         $summaryConditions[] = 'p.created = :ph_filter_created';
         $summaryBindings[':ph_filter_created'] = $created;
         if ($selectedPicEmployeeId !== '') {
-            $summaryConditions[] = 'pic.employee_id = :ph_filter_pic_employee_id';
+            $summaryConditions[] = 'EXISTS (
+                SELECT 1 FROM collection_ph_debtor_pic selected_pic
+                WHERE selected_pic.kode_kantor = p.kode_kantor
+                  AND selected_pic.nomor_rekening = p.nomor_rekening
+                  AND selected_pic.employee_id = :ph_filter_pic_employee_id
+            )';
             $summaryBindings[':ph_filter_pic_employee_id'] = $selectedPicEmployeeId;
         }
         if ($writeoffYear === 'before_2020') {
@@ -2161,14 +2166,29 @@ class CollectionPhController
         }
 
         if ($paymentStatus !== 'all') {
+            $summaryBindings[':ph_filter_amount_call_cache_key'] = $amountCall['cache_key'];
+            $filteredAmountCall = '(SELECT filtered_ac.amount_call
+                FROM collection_ph_amount_call_cache_items filtered_ac
+                WHERE filtered_ac.cache_key = :ph_filter_amount_call_cache_key
+                  AND filtered_ac.kode_kantor = p.kode_kantor
+                  AND filtered_ac.no_rekening = p.nomor_rekening
+                LIMIT 1)';
             $summaryConditions[] = $paymentStatus === 'paid'
-                ? 'COALESCE(ac.amount_call, 0) > 0'
-                : 'COALESCE(ac.amount_call, 0) <= 0';
+                ? 'COALESCE(' . $filteredAmountCall . ', 0) > 0'
+                : 'COALESCE(' . $filteredAmountCall . ', 0) <= 0';
         }
         if ($picStatus === 'mapped') {
-            $summaryConditions[] = 'pic.employee_id IS NOT NULL';
+            $summaryConditions[] = 'EXISTS (
+                SELECT 1 FROM collection_ph_debtor_pic mapped_pic
+                WHERE mapped_pic.kode_kantor = p.kode_kantor
+                  AND mapped_pic.nomor_rekening = p.nomor_rekening
+            )';
         } elseif ($picStatus === 'unmapped') {
-            $summaryConditions[] = 'pic.employee_id IS NULL';
+            $summaryConditions[] = 'NOT EXISTS (
+                SELECT 1 FROM collection_ph_debtor_pic mapped_pic
+                WHERE mapped_pic.kode_kantor = p.kode_kantor
+                  AND mapped_pic.nomor_rekening = p.nomor_rekening
+            )';
         }
 
         $conditions = $summaryConditions;
@@ -2292,6 +2312,17 @@ class CollectionPhController
                 }
                 $summaryQuery->execute($summaryBindingsWithAmount);
                 $summary = $summaryQuery->fetch(PDO::FETCH_ASSOC) ?: [];
+                if ($hasPromiseDueRange) {
+                    $summaryPromiseDueEnd = (new DateTimeImmutable($promiseDueTo))
+                        ->modify('+1 day')->format('Y-m-d');
+                    $summary['total_promise_amount'] = $this->sumLatestPhPromiseAmount(
+                        $summaryConditions,
+                        $summaryBindings,
+                        $actualDate,
+                        'all',
+                        [$promiseDueFrom, $summaryPromiseDueEnd]
+                    );
+                }
             }
 
             $totalRows = $includeSummary ? (int) ($summary['total_accounts'] ?? 0) : 0;
@@ -3745,12 +3776,14 @@ class CollectionPhController
         array $accountConditions,
         array $accountBindings,
         string $actualDate,
-        string $promiseDateScope
+        string $promiseDateScope,
+        ?array $promiseDueRange = null
     ): string {
-        $promiseDueCondition = $promiseDateScope === 'current_month'
-            ? ' AND promise_visit.tanggal_janji >= :ph_total_promise_due_start
-              AND promise_visit.tanggal_janji < :ph_total_promise_due_end'
-            : '';
+        $promiseDueCondition = '';
+        if ($promiseDueRange !== null || $promiseDateScope === 'current_month') {
+            $promiseDueCondition = ' AND promise_visit.tanggal_janji >= :ph_total_promise_due_start
+              AND promise_visit.tanggal_janji < :ph_total_promise_due_end';
+        }
         $statement = $this->db->prepare(
             'SELECT COALESCE(SUM(COALESCE((
                 SELECT promise_visit.nominal_janji
@@ -3770,7 +3803,10 @@ class CollectionPhController
             ':ph_total_promise_created_before' => (new DateTimeImmutable($actualDate))
                 ->modify('+1 day')->format('Y-m-d') . ' 00:00:00',
         ];
-        if ($promiseDateScope === 'current_month') {
+        if ($promiseDueRange !== null) {
+            $bindings[':ph_total_promise_due_start'] = $promiseDueRange[0];
+            $bindings[':ph_total_promise_due_end'] = $promiseDueRange[1];
+        } elseif ($promiseDateScope === 'current_month') {
             $month = new DateTimeImmutable($actualDate);
             $bindings[':ph_total_promise_due_start'] = $month->modify('first day of this month')->format('Y-m-d');
             $bindings[':ph_total_promise_due_end'] = $month->modify('first day of next month')->format('Y-m-d');
