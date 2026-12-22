@@ -229,18 +229,24 @@ class CollectionPhController
             $dpkConditions = [];
             $dpkBindings = [];
             if ($includeDpk) {
-                $dpkConditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_dpk_closing'];
+                $dpkConditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_dpk_closing', 'TRIM(dpk_pic.employee_id) <> \'\''];
                 $dpkBindings = $officeFilters['bindings'] + [':mapping_dpk_closing' => $closingDate];
                 if ($search !== '') {
                     $searchPattern = '%' . $search . '%';
                     $dpkConditions[] = '(p.nomor_rekening LIKE :mapping_dpk_search_account
                         OR p.nama_nasabah LIKE :mapping_dpk_search_name
                         OR p.kode_kantor LIKE :mapping_dpk_search_code
-                        OR p.nama_kantor LIKE :mapping_dpk_search_office)';
+                        OR p.nama_kantor LIKE :mapping_dpk_search_office
+                        OR dpk_pic.employee_id LIKE :mapping_dpk_search_employee_id
+                        OR dpk_pic.employee_name LIKE :mapping_dpk_search_employee_name
+                        OR dpk_pic.employee_job_position LIKE :mapping_dpk_search_employee_position)';
                     $dpkBindings[':mapping_dpk_search_account'] = $searchPattern;
                     $dpkBindings[':mapping_dpk_search_name'] = $searchPattern;
                     $dpkBindings[':mapping_dpk_search_code'] = $searchPattern;
                     $dpkBindings[':mapping_dpk_search_office'] = $searchPattern;
+                    $dpkBindings[':mapping_dpk_search_employee_id'] = $searchPattern;
+                    $dpkBindings[':mapping_dpk_search_employee_name'] = $searchPattern;
+                    $dpkBindings[':mapping_dpk_search_employee_position'] = $searchPattern;
                 }
                 $dpkQueryBindings = $dpkBindings + [
                     ':mapping_visit_start' => $visitStart,
@@ -266,7 +272,9 @@ class CollectionPhController
                             GROUP_CONCAT(DISTINCT COALESCE(NULLIF(p.nama_kantor, \'\'), CONCAT(\'Kantor \', p.kode_kantor)) SEPARATOR \', \') AS office_names
                      FROM collection_ph_unhandled p
                      INNER JOIN collection_ph_dpk_accounts dpk
-                       ON dpk.kode_kantor = p.kode_kantor AND dpk.nomor_rekening = p.nomor_rekening'
+                       ON dpk.kode_kantor = p.kode_kantor AND dpk.nomor_rekening = p.nomor_rekening
+                     INNER JOIN collection_ph_debtor_pic dpk_pic
+                       ON dpk_pic.kode_kantor = p.kode_kantor AND dpk_pic.nomor_rekening = p.nomor_rekening'
                     . $amountJoin . $visitJoin . '
                      WHERE ' . implode(' AND ', $dpkConditions)
                 );
@@ -440,7 +448,9 @@ class CollectionPhController
                                 COALESCE(SUM(COALESCE(' . $promiseAmountExpression . ', 0.00)), 0.00) AS total_promise_amount
                          FROM collection_ph_unhandled p
                          INNER JOIN collection_ph_dpk_accounts dpk
-                           ON dpk.kode_kantor = p.kode_kantor AND dpk.nomor_rekening = p.nomor_rekening'
+                           ON dpk.kode_kantor = p.kode_kantor AND dpk.nomor_rekening = p.nomor_rekening
+                         INNER JOIN collection_ph_debtor_pic dpk_pic
+                           ON dpk_pic.kode_kantor = p.kode_kantor AND dpk_pic.nomor_rekening = p.nomor_rekening'
                         . $amountJoin . $visitJoin . '
                          WHERE ' . implode(' AND ', $dpkConditions) . '
                          GROUP BY p.kode_kantor'

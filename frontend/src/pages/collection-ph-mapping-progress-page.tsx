@@ -219,7 +219,7 @@ export function CollectionPhMappingProgressPage() {
   const employeeColumns: ColumnDef<PhMappingProgressItem>[] = [
     { accessorKey: 'employee_name', id: 'employee', header: 'Pegawai', cell: ({ row }) => {
       const item = row.original
-      if (item.team_type === 'dpk') return <span className="ph-mapping-employee-link"><strong>Tim DPK</strong><small>Daftar DPK dari Excel</small></span>
+      if (item.team_type === 'dpk') return <span className="ph-mapping-employee-link"><strong>Tim DPK</strong><small>Rekening DPK yang sudah dipetakan</small></span>
       const params = employeeDetailParams(item)
       return <Link className="ph-mapping-employee-link" to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><strong>{item.employee_name}</strong><small>{item.employee_id}{item.employee_job_position ? ` · ${item.employee_job_position}` : ''}</small></Link>
     } },
@@ -263,7 +263,7 @@ export function CollectionPhMappingProgressPage() {
     <Checkbox checked={promiseDateScope === 'all'} onCheckedChange={(checked) => { setPromiseDateScope(checked === true ? 'all' : 'current_month'); resetPage() }} aria-label="Hitung semua PTP" />
     <span><strong>PTP</strong></span>
   </label>
-  const dpkToggle = <label className="ph-visit-promise-scope-toggle" title={includeDpk ? 'DPK ikut dihitung terpisah dari Task Force' : 'Rekening dari daftar DPK tidak dihitung'}>
+  const dpkToggle = <label className="ph-visit-promise-scope-toggle" title={includeDpk ? 'Hitung rekening DPK yang sudah dipetakan ke pegawai' : 'Rekening DPK tidak dihitung'}>
     <Checkbox checked={includeDpk} disabled={employee !== 'all'} onCheckedChange={(checked) => { setIncludeDpk(checked === true); resetPage() }} aria-label="Sertakan DPK" />
     <span><strong>DPK</strong></span>
   </label>
@@ -403,7 +403,7 @@ export function CollectionPhMappingProgressPage() {
       <CardContent className="ph-visit-recap-content ph-mapping-progress-table-content" aria-busy={loading}>
         {!loading && error && <PageStatus state="error" message={error} />}
         {!loading && !error && data?.amount_call && (!data.amount_call.available || data.amount_call.stale) && <div className="ph-amount-call-notice" role="status">{data.amount_call.message || 'Data Amount Call belum tersedia untuk tanggal yang dipilih.'}</div>}
-        {!loading && !error && includeDpk && <div className="ph-amount-call-notice" role="status">DPK dihitung terpisah; rekap pegawai hanya menampilkan mapping Task Force.</div>}
+        {!loading && !error && includeDpk && <div className="ph-amount-call-notice" role="status">DPK hanya menghitung rekening dari daftar Excel yang sudah dipetakan ke pegawai.</div>}
         {loading ? <PageStatus state="loading" /> : !error && data && hasRecapRows ? recapMode === 'office' ? <>
           <VisitinTable
             ariaLabel="Rekap progres mapping PH per kantor"
@@ -437,7 +437,7 @@ export function CollectionPhMappingProgressPage() {
             cellClassNames={{ accounts: 'text-center', visitedAccounts: 'text-center', visits: 'text-center', amountCall: 'text-right', promiseAmount: 'text-right', phBalance: 'text-right', actions: 'text-center' }}
             pagination={{ pageIndex: data.pagination.page - 1, pageSize: data.pagination.per_page, pageCount: Math.max(data.pagination.total_pages, 1), totalRows: data.pagination.total_rows, label: `Halaman ${data.pagination.page} dari ${Math.max(data.pagination.total_pages, 1)}`, statusText: `${countFormatter.format(data.pagination.total_rows)} pegawai`, pageSizeOptions: [25, 50, 100], onPageChange: (nextPage) => setPage(nextPage + 1), onPageSizeChange: (nextSize) => { setPageSize(String(nextSize)); resetPage() } }}
             renderMobileRow={({ original: item }) => {
-              if (item.team_type === 'dpk') return <div className="ph-mapping-employee-mobile"><div className="ph-mapping-employee-mobile-link"><div><strong>Tim DPK</strong><span>Daftar DPK dari Excel</span></div><Badge variant="secondary">{countFormatter.format(item.assigned_accounts)} rekening</Badge><small>{item.office_count === 1 ? item.office_names : `${countFormatter.format(item.office_count)} kantor`} · {countFormatter.format(item.visited_accounts)} debitur dikunjungi</small><div className="ph-visit-mobile-values"><span>Amount Call<strong>{formatPhCurrency(item.total_amount_call)}</strong></span><span>Nominal janji bayar<strong>{formatPhCurrency(item.total_promise_amount)}</strong></span><span>Kunjungan<strong>{countFormatter.format(item.visit_count)}</strong></span><span>Sisa saldo PH<strong>{formatPhCurrency(item.total_saldo_ph)}</strong></span></div></div></div>
+              if (item.team_type === 'dpk') return <div className="ph-mapping-employee-mobile"><div className="ph-mapping-employee-mobile-link"><div><strong>Tim DPK</strong><span>Rekening DPK yang sudah dipetakan</span></div><Badge variant="secondary">{countFormatter.format(item.assigned_accounts)} rekening</Badge><small>{item.office_count === 1 ? item.office_names : `${countFormatter.format(item.office_count)} kantor`} · {countFormatter.format(item.visited_accounts)} debitur dikunjungi</small><div className="ph-visit-mobile-values"><span>Amount Call<strong>{formatPhCurrency(item.total_amount_call)}</strong></span><span>Nominal janji bayar<strong>{formatPhCurrency(item.total_promise_amount)}</strong></span><span>Kunjungan<strong>{countFormatter.format(item.visit_count)}</strong></span><span>Sisa saldo PH<strong>{formatPhCurrency(item.total_saldo_ph)}</strong></span></div></div></div>
               const params = employeeDetailParams(item)
               return <div className="ph-mapping-employee-mobile"><Link to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`} className="ph-mapping-employee-mobile-link"><div><strong>{item.employee_name}</strong><span>{item.employee_id} · {item.employee_job_position || 'Pegawai'}</span></div><Badge variant="secondary">{countFormatter.format(item.assigned_accounts)} rekening</Badge><small>{item.office_count === 1 ? item.office_names : `${countFormatter.format(item.office_count)} kantor`} · {countFormatter.format(item.visited_accounts)} debitur dikunjungi</small><div className="ph-visit-mobile-values"><span>Amount Call<strong>{formatPhCurrency(item.total_amount_call)}</strong></span><span>Nominal janji bayar<strong>{formatPhCurrency(item.total_promise_amount)}</strong></span><span>Kunjungan<strong>{countFormatter.format(item.visit_count)}</strong></span><span>Sisa saldo PH<strong>{formatPhCurrency(item.total_saldo_ph)}</strong></span></div></Link><div className="ph-mapping-employee-mobile-actions"><Button asChild variant="ghost" size="icon-sm" aria-label={`Lihat rekening mapping ${item.employee_name}`}><Link to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><ArrowRight size={15} /></Link></Button>{canDeleteMapping && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Hapus mapping ${item.employee_name}`} onClick={() => setDeleteTarget(item)}><Trash2 size={15} /></Button>}</div></div>
             }}
