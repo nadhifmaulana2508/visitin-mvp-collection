@@ -841,7 +841,7 @@
   .ph-list-toolbar { grid-template-columns: minmax(0, 1fr); }
   .ph-list-toolbar .collection-toolbar-actions { justify-content: flex-start; flex-wrap: wrap; }
   .ph-desktop-table-wrap { display: none; }
-  .data-table-mobile-content { display: block; }
+  .ph-list-page .data-table-mobile-content { display: block; }
   .ph-mobile-results { display: grid; gap: 8px; border: 0; border-radius: 0; overflow: visible; }
   .ph-loading-row { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 12px; }
   .ph-mobile-card { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); transition: border-color 140ms ease, background 140ms ease; }
