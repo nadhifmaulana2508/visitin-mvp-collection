@@ -74,6 +74,7 @@ buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_collection_ph_visits.s
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_collection_visit_action_catalog.sql');
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_collection_visit_person_catalog.sql');
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_visitin_audit_log.sql');
+buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_credit_workflow.sql');
 
 $phColumns = [
     'kode_kantor' => 'VARCHAR(10) DEFAULT NULL',
