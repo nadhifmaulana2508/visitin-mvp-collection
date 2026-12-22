@@ -850,9 +850,8 @@ export function CollectionPhListPage() {
               ariaLabel="Daftar rekening Hapus Buku"
               className="ph-desktop-table-wrap"
               variant="standard"
-              mobileCardMode="off"
-              mobileContent={<div className="ph-mobile-results" role="region" aria-label="Daftar rekening Hapus Buku" tabIndex={0}>
-                {data.items.length > 0 ? data.items.map((debtor) => <PhMobileCard
+              mobileCardMode="auto"
+              renderMobileRow={({ original: debtor }) => <PhMobileCard
                   debtor={debtor}
                   closingDate={createdFilter}
                   actualDate={actualDate}
@@ -860,9 +859,7 @@ export function CollectionPhListPage() {
                   selected={selectedAccounts.some((account) => account.kode_kantor === debtor.kode_kantor && account.nomor_rekening === debtor.nomor_rekening)}
                   selectionDisabled={Boolean(mappingOfficeCode && mappingOfficeCode !== debtor.kode_kantor)}
                   onSelect={toggleSelection}
-                  key={debtor.id}
-                />) : <div className="ph-empty-state"><strong>{debouncedSearch ? 'Rekening tidak ditemukan' : 'Belum ada rekening yang cocok'}</strong><p>{debouncedSearch ? 'Ubah pencarian atau pilihan filter.' : 'Coba ubah filter Hapus Buku.'}</p></div>}
-              </div>}
+                />}
               enableSorting
               serverSorting={serverSorting}
               onServerSortingChange={(sorting) => { setServerSorting(sorting); setPage(1) }}
