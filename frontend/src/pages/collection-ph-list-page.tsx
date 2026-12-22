@@ -787,7 +787,7 @@ export function CollectionPhListPage() {
         aria-label="Tampilkan semua PTP"
         onCheckedChange={(checked) => { setAllPtpPromises(checked === true); setPage(1) }}
       />
-      <span>Semua PTP</span>
+      <span>PTP</span>
     </label>
     <CollectionReportToggle view="list" />
     <Button type="button" variant="outline" className="ph-mapping-trigger ph-list-icon-action" aria-label="Ekspor Excel" title="Ekspor Excel" onClick={() => void downloadPhListExcel()} disabled={listExporting || state !== 'ready'}>

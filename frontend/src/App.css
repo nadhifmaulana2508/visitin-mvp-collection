@@ -881,6 +881,27 @@
   .ph-list-page .ph-list-icon-action { width: 40px; min-width: 40px; justify-content: center; padding-inline: 0; }
   .ph-list-page .ph-list-icon-action > span { display: none; }
   .ph-list-page .ph-list-ptp-scope { min-height: 40px; }
+  .ph-list-page > .visitin-kpis-wrapper { gap: 2px; margin-bottom: 8px; }
+  .ph-list-page .visitin-kpis-toolbar { min-height: 18px; }
+  .ph-list-page .visitin-kpi { min-height: 78px; align-items: flex-start; aspect-ratio: auto; gap: 6px; padding: 10px; }
+  .ph-list-page .visitin-kpi-copy { height: auto; gap: 5px; }
+  .ph-list-page .visitin-kpi-heading { gap: 6px; }
+  .ph-list-page .visitin-kpi-heading > small { font-size: 10px; }
+  .ph-list-page .visitin-kpi-icon { width: 15px; height: 15px; flex-basis: 15px; }
+  .ph-list-page .visitin-kpi-icon > svg { width: 14px; height: 14px; }
+  .ph-list-page .visitin-kpi strong { font-size: 23px; }
+  .ph-list-page .visitin-kpi-value-row.is-compact strong { font-size: clamp(12px, 6cqi, 17px); white-space: nowrap; overflow-wrap: normal; }
+  .ph-list-page .visitin-kpi-description { font-size: 9px !important; line-height: 1.25; }
+  .ph-list-page .visitin-kpi:nth-child(odd):last-child:not(:first-child) { grid-column: 1 / -1; min-height: 70px; aspect-ratio: auto; border-left: 0; }
+  .ph-list-page .data-table-standard-toolbar { align-items: center; gap: 6px; padding: 7px; }
+  .ph-list-page .data-table-standard-toolbar-content { width: 100%; align-items: center; gap: 5px; }
+  .ph-list-page .data-table-standard-toolbar-content > .credit-search { width: 100%; min-width: 0; flex: 0 0 100%; }
+  .ph-list-page .collection-toolbar-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .ph-list-page .ph-snapshot-toolbar { width: 100%; justify-content: space-between; }
+  .ph-list-page .ph-snapshot-toolbar label { flex: 1 1 0; justify-content: space-between; }
+  .ph-list-page .ph-list-icon-action,
+  .ph-list-page .collection-toolbar-actions .collection-office-filter-trigger,
+  .ph-list-page .collection-toolbar-actions .collection-toolbar-icon { width: 36px; min-width: 36px; height: 36px; min-height: 36px; flex: 0 0 36px; justify-content: center; gap: 0; padding-inline: 0; }
   .ph-mapping-start { color: var(--primary); border-color: color-mix(in oklab, var(--primary) 28%, var(--border)); background: color-mix(in oklab, var(--primary) 4%, var(--card)); }
   .ph-mapping-cancel { width: 40px; height: 40px; justify-content: center; padding: 0; }
   .ph-mapping-cancel span { display: none; }
