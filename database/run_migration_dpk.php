@@ -106,6 +106,9 @@ $db->exec($collectionVisitsSql);
 if (tableExists($db, 'collection_ph_visits') && !columnExists($db, 'collection_ph_visits', 'telepon_orang_ditemui')) {
     $db->exec("ALTER TABLE `collection_ph_visits` ADD COLUMN `telepon_orang_ditemui` VARCHAR(30) DEFAULT NULL AFTER `orang_ditemui`");
 }
+if (tableExists($db, 'collection_ph_visits') && !columnExists($db, 'collection_ph_visits', 'nama_orang_ditemui')) {
+    $db->exec("ALTER TABLE `collection_ph_visits` ADD COLUMN `nama_orang_ditemui` VARCHAR(150) DEFAULT NULL AFTER `orang_ditemui`");
+}
 
 require_once __DIR__ . '/run_migration_collection_visit_action_catalog.php';
 

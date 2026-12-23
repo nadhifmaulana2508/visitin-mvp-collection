@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS `collection_ph_visits` (
     `jenis_tindakan` VARCHAR(20) NOT NULL,
     `lokasi_tindakan` VARCHAR(30) NOT NULL,
     `orang_ditemui` VARCHAR(30) NOT NULL,
+    `nama_orang_ditemui` VARCHAR(150) DEFAULT NULL,
     `telepon_orang_ditemui` VARCHAR(30) DEFAULT NULL,
     `nominal_janji` DECIMAL(18,2) DEFAULT NULL,
     `tanggal_janji` DATE DEFAULT NULL,

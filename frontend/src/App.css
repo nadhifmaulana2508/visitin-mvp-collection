@@ -1928,14 +1928,18 @@
 .ph-visit-preview-notice strong { color: var(--foreground); font-weight: 560; }
 .ph-visit-history-card [data-slot="card-content"] { padding-top: 0; }
 .ph-visit-history-list { display: flex; flex-direction: column; }
-.ph-visit-history-row { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 13px 2px; border-bottom: 1px solid var(--border); color: inherit; text-decoration: none; }
+.ph-visit-history-row { display: flex; min-width: 0; align-items: center; gap: 14px; padding: 16px 2px; border-bottom: 1px solid var(--border); color: inherit; text-decoration: none; }
 .ph-visit-history-row:last-child { border-bottom: 0; }
 .ph-visit-history-row:hover .ph-visit-history-main strong, .ph-visit-history-row:hover .ph-visit-history-arrow { color: var(--primary); }
 .ph-visit-history-icon { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; border: 1px solid var(--border); border-radius: 6px; color: var(--muted-foreground); background: var(--background); }
-.ph-visit-history-main { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
-.ph-visit-history-main strong { color: var(--foreground); font-size: 12px; font-weight: 550; }
-.ph-visit-history-main > span { overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.ph-visit-history-main small { color: var(--muted-foreground); font-size: 11px; }
+.ph-visit-history-main { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 5px; }
+.ph-visit-history-main > strong { color: var(--foreground); font-size: 15px; font-weight: 600; }
+.ph-visit-history-main > span:not(.ph-visit-history-contact) { overflow: hidden; color: var(--muted-foreground); font-size: 14px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.ph-visit-history-main > small { color: var(--muted-foreground); font-size: 13px; line-height: 1.45; }
+.ph-visit-history-contact { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px 18px; margin-top: 5px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--muted); }
+.ph-visit-history-contact-field { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.ph-visit-history-contact-field > small { color: var(--muted-foreground); font-size: 13px; line-height: 1.4; }
+.ph-visit-history-contact-field > strong { overflow-wrap: anywhere; color: var(--foreground); font-size: 15px; font-weight: 550; line-height: 1.4; }
 .ph-visit-history-arrow { flex: 0 0 auto; color: var(--muted-foreground); }
 .ph-visit-empty, .ph-request-state, .ph-page-state { display: flex; min-height: 185px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 22px; text-align: center; }
 .ph-visit-empty > svg, .ph-request-state > svg { color: var(--muted-foreground); }

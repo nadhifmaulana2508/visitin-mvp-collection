@@ -1549,7 +1549,7 @@ class CollectionPhController
         return $counts;
     }
 
-    public function actionCatalog(?string $assignedEmployeeId = null): void
+    public function actionCatalog(?string $assignedEmployeeId = null, int|string|null $phAccountId = null, array $scope = []): void
     {
         try {
             if ($assignedEmployeeId !== null) {
@@ -1609,6 +1609,48 @@ class CollectionPhController
                     error_log('Collection PH person catalog diagnostics unavailable: ' . $error->getMessage());
                 }
             }
+            $savedPeople = [];
+            if ($phAccountId !== null && trim((string) $phAccountId) !== '') {
+                $accountId = $this->positiveInteger($phAccountId, 'ID rekening');
+                [$savedScopeConditions, $savedScopeBindings] = $this->scopeConditions($scope, 'p');
+                $savedConditions = ['p.id = :saved_people_scoped_account_id', 'p.is_current = 1', ...$savedScopeConditions];
+                $savedBindings = [':saved_people_scoped_account_id' => $accountId, ...$savedScopeBindings];
+                if ($assignedEmployeeId !== null) {
+                    $savedConditions[] = 'EXISTS (
+                        SELECT 1 FROM collection_ph_debtor_pic saved_pic
+                        WHERE saved_pic.kode_kantor = p.kode_kantor
+                          AND saved_pic.nomor_rekening = p.nomor_rekening
+                          AND saved_pic.employee_id = :saved_people_employee_id
+                    )';
+                    $savedBindings[':saved_people_employee_id'] = trim($assignedEmployeeId);
+                    $savedConditions[] = 'v.created_by_employee_id = :saved_people_created_by_employee_id';
+                    $savedBindings[':saved_people_created_by_employee_id'] = trim($assignedEmployeeId);
+                }
+                $savedPeopleQuery = $this->db->prepare(
+                    'SELECT v.orang_ditemui AS relation, v.nama_orang_ditemui AS name,
+                            v.telepon_orang_ditemui AS phone
+                     FROM collection_ph_visits v
+                     INNER JOIN (
+                        SELECT MAX(id) AS latest_id
+                        FROM collection_ph_visits
+                        WHERE ph_account_id = :saved_people_history_account_id
+                          AND nama_orang_ditemui IS NOT NULL AND TRIM(nama_orang_ditemui) <> \'\'
+                          AND orang_ditemui <> \'Tidak Ada\'
+                        GROUP BY orang_ditemui, LOWER(TRIM(nama_orang_ditemui))
+                     ) latest ON latest.latest_id = v.id
+                     INNER JOIN collection_ph_unhandled p ON p.id = v.ph_account_id
+                     WHERE ' . implode(' AND ', $savedConditions) . '
+                     ORDER BY v.id DESC LIMIT 100'
+                );
+                $savedPeopleQuery->execute([':saved_people_history_account_id' => $accountId, ...$savedBindings]);
+                $savedPeople = array_map(static function (array $person): array {
+                    return [
+                        'relation' => (string) $person['relation'],
+                        'name' => (string) $person['name'],
+                        'phone' => isset($person['phone']) && trim((string) $person['phone']) !== '' ? (string) $person['phone'] : null,
+                    ];
+                }, $savedPeopleQuery->fetchAll(PDO::FETCH_ASSOC));
+            }
             sendResponse(200, 'Katalog tindakan berhasil dimuat.', [
                 'items' => array_map(static function (array $action): array {
                     return [
@@ -1619,6 +1661,7 @@ class CollectionPhController
                     ];
                 }, $actions),
                 'people_met' => $peopleMet,
+                'saved_people' => $savedPeople,
                 'person_catalog_source' => $personCatalogSource,
                 'person_catalog_diagnostic' => $personCatalogDiagnostic,
             ]);
@@ -2889,7 +2932,7 @@ class CollectionPhController
                 'DATE_FORMAT(v.created_at, "%Y-%m-%d %H:%i:%s")',
                 'p.nama_nasabah', 'p.nomor_rekening', 'p.nomor_rekening_lama', 'p.kode_kantor', 'p.nama_kantor',
                 'p.alamat', 'p.desa', 'p.kecamatan', 'p.kabupaten_kota',
-                'v.kode_tindakan', 'v.jenis_tindakan', 'v.lokasi_tindakan', 'v.orang_ditemui', 'v.telepon_orang_ditemui', 'v.keterangan',
+                'v.kode_tindakan', 'v.jenis_tindakan', 'v.lokasi_tindakan', 'v.orang_ditemui', 'v.nama_orang_ditemui', 'v.telepon_orang_ditemui', 'v.keterangan',
                 'CAST(COALESCE(v.nominal_janji, 0.00) AS CHAR)',
                 'CAST(COALESCE(p.saldo_hapus_buku, 0.00) AS CHAR)',
                 'DATE_FORMAT(v.tanggal_janji, "%Y-%m-%d")',
@@ -3074,7 +3117,7 @@ class CollectionPhController
                         v.created_by_employee_id, v.created_by_name, v.kode_tindakan, v.jenis_tindakan,
                         (SELECT action.status_kunjungan FROM collection_visit_action_catalog action
                          WHERE action.kode_tindakan = v.kode_tindakan LIMIT 1) AS action_status,
-                        v.lokasi_tindakan, v.orang_ditemui, v.telepon_orang_ditemui, v.nominal_janji, v.tanggal_janji,
+                        v.lokasi_tindakan, v.orang_ditemui, v.nama_orang_ditemui, v.telepon_orang_ditemui, v.nominal_janji, v.tanggal_janji,
                         v.keterangan, v.latitude, v.longitude, v.created_at, ' . $amountCallSelect . ',
                         (v.foto_data IS NOT NULL) AS has_photo
                  ' . $joinedFrom . $where . '
@@ -3093,7 +3136,7 @@ class CollectionPhController
             if ($exportXlsx) {
                 $headings = [
                     'Waktu', 'No. rekening', 'Nama debitur', 'Kode kantor', 'Kantor',
-                    'Hasil kunjungan', 'Jenis tindakan', 'Lokasi', 'Orang ditemui', 'Telepon orang ditemui', 'Keterangan',
+                    'Hasil kunjungan', 'Jenis tindakan', 'Lokasi', 'Hubungan orang ditemui', 'Nama orang ditemui', 'Telepon orang ditemui', 'Keterangan',
                     'Nominal janji', 'Tanggal janji', 'Amount Call', 'Tanggal terakhir bayar',
                     'Saldo PH', 'Petugas',
                 ];
@@ -3107,10 +3150,10 @@ class CollectionPhController
                     . '<col min="3" max="3" width="30" customWidth="1"/><col min="4" max="4" width="14" customWidth="1"/>'
                     . '<col min="5" max="5" width="26" customWidth="1"/><col min="6" max="6" width="20" customWidth="1"/>'
                     . '<col min="7" max="7" width="30" customWidth="1"/><col min="8" max="8" width="20" customWidth="1"/>'
-                    . '<col min="9" max="9" width="20" customWidth="1"/><col min="10" max="10" width="22" customWidth="1"/>'
-                    . '<col min="11" max="11" width="52" customWidth="1"/><col min="12" max="12" width="20" customWidth="1"/>'
+                    . '<col min="9" max="9" width="20" customWidth="1"/><col min="10" max="10" width="30" customWidth="1"/>'
+                    . '<col min="11" max="11" width="22" customWidth="1"/><col min="12" max="12" width="52" customWidth="1"/>'
                     . '<col min="13" max="13" width="18" customWidth="1"/><col min="14" max="14" width="20" customWidth="1"/>'
-                    . '<col min="15" max="15" width="22" customWidth="1"/><col min="16" max="16" width="20" customWidth="1"/><col min="17" max="17" width="30" customWidth="1"/>'
+                    . '<col min="15" max="15" width="22" customWidth="1"/><col min="16" max="16" width="20" customWidth="1"/><col min="17" max="17" width="20" customWidth="1"/><col min="18" max="18" width="30" customWidth="1"/>'
                     . '</cols><sheetData>' . $this->visitRecapXlsxRow($rowNumber, $headings, true);
                 while ($row = $rows->fetch(PDO::FETCH_ASSOC)) {
                     $visit = $this->mapVisit($row);
@@ -3118,13 +3161,13 @@ class CollectionPhController
                     $worksheet .= $this->visitRecapXlsxRow($rowNumber, [
                         $visit['createdAt'], $visit['account'], $visit['debtorName'], $visit['branchCode'],
                         $visit['branchName'], $visit['actionCode'], $visit['actionType'], $visit['location'],
-                        $visit['personMet'], $visit['personPhone'], $visit['note'],
+                        $visit['personMet'], $visit['personName'], $visit['personPhone'], $visit['note'],
                         ['value' => $visit['promiseAmount'], 'numeric' => true], $visit['promiseDate'],
                         ['value' => $visit['amountCall'], 'numeric' => true], $visit['lastPaymentDate'],
                         ['value' => $visit['phBalance'], 'numeric' => true], $visit['author'],
                     ]);
                 }
-                $worksheet .= '</sheetData><autoFilter ref="A1:Q' . $rowNumber . '"/></worksheet>';
+                $worksheet .= '</sheetData><autoFilter ref="A1:R' . $rowNumber . '"/></worksheet>';
                 $xlsx = $this->buildMappingXlsx([
                     '[Content_Types].xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                         . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -3299,7 +3342,7 @@ class CollectionPhController
             $rows = $this->db->prepare(
                 'SELECT v.id, v.ph_account_id, v.nomor_rekening, v.nama_nasabah, v.kode_kantor,
                         v.created_by_employee_id, v.created_by_name, v.kode_tindakan, v.jenis_tindakan,
-                        v.lokasi_tindakan, v.orang_ditemui, v.telepon_orang_ditemui, v.nominal_janji, v.tanggal_janji,
+                        v.lokasi_tindakan, v.orang_ditemui, v.nama_orang_ditemui, v.telepon_orang_ditemui, v.nominal_janji, v.tanggal_janji,
                         v.keterangan, v.latitude, v.longitude, v.created_at,
                         (v.foto_data IS NOT NULL) AS has_photo
                  FROM collection_ph_visits v' . $where . '
@@ -3350,7 +3393,7 @@ class CollectionPhController
             $statement = $this->db->prepare(
                 'SELECT v.id, v.ph_account_id, v.nomor_rekening, v.nama_nasabah, v.kode_kantor,
                         v.created_by_employee_id, v.created_by_name, v.kode_tindakan, v.jenis_tindakan,
-                        v.lokasi_tindakan, v.orang_ditemui, v.telepon_orang_ditemui, v.nominal_janji, v.tanggal_janji,
+                        v.lokasi_tindakan, v.orang_ditemui, v.nama_orang_ditemui, v.telepon_orang_ditemui, v.nominal_janji, v.tanggal_janji,
                         v.keterangan, v.latitude, v.longitude, v.created_at,
                         (v.foto_data IS NOT NULL) AS has_photo
                  FROM collection_ph_visits v WHERE ' . implode(' AND ', $conditions) . ' LIMIT 1'
@@ -3376,6 +3419,7 @@ class CollectionPhController
         $actionType = $this->inputString($input, 'jenis_tindakan');
         $location = $this->inputString($input, 'lokasi_tindakan');
         $personMet = $this->inputString($input, 'orang_ditemui');
+        $personName = $this->inputString($input, 'nama_orang_ditemui');
         $personPhone = $this->inputString($input, 'telepon_orang_ditemui');
         $note = $this->inputString($input, 'keterangan');
 
@@ -3403,6 +3447,7 @@ class CollectionPhController
         }
         if ($actionCode === 'RKS') {
             $personMet = 'Tidak Ada';
+            $personName = '';
         } else {
             try {
                 $validPerson = collectionVisitPersonIsActive($this->db, $personMet);
@@ -3411,6 +3456,9 @@ class CollectionPhController
                 sendResponse(500, 'Katalog orang ditemui tidak tersedia.', null);
             }
             if (!$validPerson) sendResponse(422, 'Orang yang ditemui tidak valid.', null);
+        }
+        if ($personMet !== 'Tidak Ada' && ($personName === '' || strlen($personName) > 150)) {
+            sendResponse(422, 'Nama orang yang ditemui wajib diisi dan maksimal 150 karakter.', null);
         }
         if ($personPhone !== '') {
             $phoneDigits = preg_replace('/\D+/', '', $personPhone);
@@ -3572,12 +3620,12 @@ class CollectionPhController
                 'INSERT INTO collection_ph_visits
                     (ph_account_id, nomor_rekening, nama_nasabah, kode_kantor,
                      created_by_employee_id, created_by_name, kode_tindakan, jenis_tindakan,
-                     lokasi_tindakan, orang_ditemui, telepon_orang_ditemui, nominal_janji, tanggal_janji, keterangan,
+                     lokasi_tindakan, orang_ditemui, nama_orang_ditemui, telepon_orang_ditemui, nominal_janji, tanggal_janji, keterangan,
                      latitude, longitude, foto_mime_type, foto_data)
                  VALUES
                     (:ph_account_id, :nomor_rekening, :nama_nasabah, :kode_kantor,
                      :employee_id, :employee_name, :kode_tindakan, :jenis_tindakan,
-                     :lokasi_tindakan, :orang_ditemui, :telepon_orang_ditemui, :nominal_janji, :tanggal_janji, :keterangan,
+                     :lokasi_tindakan, :orang_ditemui, :nama_orang_ditemui, :telepon_orang_ditemui, :nominal_janji, :tanggal_janji, :keterangan,
                      :latitude, :longitude, :foto_mime_type, :foto_data)'
             );
             $insert->bindValue(':ph_account_id', (int) $account['id'], PDO::PARAM_INT);
@@ -3590,6 +3638,7 @@ class CollectionPhController
             $insert->bindValue(':jenis_tindakan', $actionType, PDO::PARAM_STR);
             $insert->bindValue(':lokasi_tindakan', $location, PDO::PARAM_STR);
             $insert->bindValue(':orang_ditemui', $personMet, PDO::PARAM_STR);
+            $insert->bindValue(':nama_orang_ditemui', $personName === '' ? null : $personName, $personName === '' ? PDO::PARAM_NULL : PDO::PARAM_STR);
             $insert->bindValue(':telepon_orang_ditemui', $personPhone === '' ? null : $personPhone, $personPhone === '' ? PDO::PARAM_NULL : PDO::PARAM_STR);
             $insert->bindValue(':nominal_janji', $promiseAmount, $promiseAmount === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
             $insert->bindValue(':tanggal_janji', $promiseDate, $promiseDate === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
@@ -3970,6 +4019,7 @@ class CollectionPhController
             'actionType' => (string) $row['jenis_tindakan'],
             'location' => (string) $row['lokasi_tindakan'],
             'personMet' => (string) $row['orang_ditemui'],
+            'personName' => isset($row['nama_orang_ditemui']) && trim((string) $row['nama_orang_ditemui']) !== '' ? (string) $row['nama_orang_ditemui'] : null,
             'personPhone' => isset($row['telepon_orang_ditemui']) && trim((string) $row['telepon_orang_ditemui']) !== '' ? (string) $row['telepon_orang_ditemui'] : null,
             'note' => (string) $row['keterangan'],
             'promiseAmount' => $row['nominal_janji'] === null ? null : (string) $row['nominal_janji'],

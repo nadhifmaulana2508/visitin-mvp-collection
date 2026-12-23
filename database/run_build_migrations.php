@@ -72,6 +72,7 @@ function buildMigrationEnsureIndex(PDO $db, string $table, string $index, string
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_collection_ph.sql');
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_collection_ph_visits.sql');
 buildMigrationEnsureColumn($db, 'collection_ph_visits', 'telepon_orang_ditemui', 'VARCHAR(30) DEFAULT NULL');
+buildMigrationEnsureColumn($db, 'collection_ph_visits', 'nama_orang_ditemui', 'VARCHAR(150) DEFAULT NULL AFTER `orang_ditemui`');
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_collection_visit_action_catalog.sql');
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_collection_visit_person_catalog.sql');
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_visitin_audit_log.sql');

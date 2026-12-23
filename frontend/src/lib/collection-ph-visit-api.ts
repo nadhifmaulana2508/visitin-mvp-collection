@@ -22,6 +22,7 @@ export type PhVisit = {
   actionType: string
   location: string
   personMet: string
+  personName: string | null
   personPhone: string | null
   note: string
   promiseAmount: string | null
@@ -96,6 +97,7 @@ export type PhVisitPersonOption = { value: string; label: string; hint: string |
 type PhVisitCatalogResponse = {
   items: PhVisitAction[]
   people_met: PhVisitPersonOption[]
+  saved_people?: Array<{ relation: string; name: string; phone: string | null }>
   person_catalog_source?: 'database' | 'fallback'
   person_catalog_diagnostic?: { database: string; total_count: number; active_count: number; eligible_count: number } | null
 }
@@ -112,8 +114,9 @@ export class PhVisitApiError extends Error {
   }
 }
 
-export async function loadPhVisitActionCatalog(basePath: string, signal?: AbortSignal, assignedOnly = false): Promise<PhVisitCatalogResponse> {
+export async function loadPhVisitActionCatalog(basePath: string, signal?: AbortSignal, assignedOnly = false, phAccountId?: number): Promise<PhVisitCatalogResponse> {
   const params = new URLSearchParams({ action: assignedOnly ? 'collection_ph_my_visit_action_catalog' : 'collection_visit_action_catalog' })
+  if (phAccountId) params.set('ph_account_id', String(phAccountId))
   try {
     const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'GET',
@@ -270,6 +273,7 @@ export type CreatePhVisitInput = {
   jenis_tindakan: string
   lokasi_tindakan: string
   orang_ditemui: string
+  nama_orang_ditemui?: string
   telepon_orang_ditemui?: string
   keterangan: string
   closing_date?: string

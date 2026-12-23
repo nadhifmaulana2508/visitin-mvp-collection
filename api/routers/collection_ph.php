@@ -195,7 +195,7 @@ switch ($action) {
         $controller->listVisits($_GET, $scope, $accountHandleVisitEmployeeId);
         break;
     case 'collection_ph_my_visit_action_catalog':
-        $controller->actionCatalog($accountHandleEmployeeId);
+        $controller->actionCatalog($accountHandleEmployeeId, $_GET['ph_account_id'] ?? null, $scope);
         break;
     case 'collection_ph_my_visit_history':
         $controller->visitHistory($_GET, $scope, $accountHandleVisitEmployeeId);
@@ -242,7 +242,7 @@ switch ($action) {
         $controller->promiseNotifications($scope, $notificationAssignedEmployeeId);
         break;
     case 'collection_visit_action_catalog':
-        $controller->actionCatalog();
+        $controller->actionCatalog(null, $_GET['ph_account_id'] ?? null, $scope);
         break;
     case 'collection_ph_visit_list':
         $controller->listVisits($_GET, $scope);
