@@ -1982,6 +1982,8 @@
 .ph-visit-form-section-title small { color: var(--muted-foreground); font-size: 11px; }
 .ph-visit-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
 .ph-visit-form-grid .form-field { display: flex; flex-direction: column; gap: 6px; }
+.ph-visit-person-phone-field { grid-column: 1 / -1; }
+.field-optional { color: var(--muted-foreground); font-size: .85em; font-weight: 400; }
 .ph-visit-form .form-field > label { color: var(--foreground); font-size: 12px; }
 .ph-visit-form .form-field [data-slot="input"], .ph-visit-form .form-field [data-slot="select-trigger"] { width: 100%; height: 38px; }
 .ph-visit-location-row { display: flex; min-width: 0; align-items: center; gap: 7px; }

@@ -10,6 +10,12 @@ if (!is_string($sql) || trim($sql) === '') {
     throw new RuntimeException('Schema kunjungan PH tidak dapat dibaca.');
 }
 
-Database::getDpk()->exec($sql);
+$db = Database::getDpk();
+$db->exec($sql);
+$column = $db->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table_name AND COLUMN_NAME = :column_name');
+$column->execute([':table_name' => 'collection_ph_visits', ':column_name' => 'telepon_orang_ditemui']);
+if ((int) $column->fetchColumn() === 0) {
+    $db->exec('ALTER TABLE `collection_ph_visits` ADD COLUMN `telepon_orang_ditemui` VARCHAR(30) DEFAULT NULL AFTER `orang_ditemui`');
+}
 require_once __DIR__ . '/run_migration_collection_visit_action_catalog.php';
 echo "Migration kunjungan PH berhasil\n";

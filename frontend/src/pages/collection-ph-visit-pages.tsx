@@ -594,6 +594,7 @@ export function CollectionPhVisitDetailPage({ assignedOnly = false }: { assigned
           <PhField label="Jenis tindakan" value={visit.actionType} />
           <PhField label="Lokasi tindakan" value={visit.location} />
           <PhField label="Orang ditemui" value={visit.personMet} />
+          {visit.personPhone && <PhField label="Telepon orang ditemui" value={visit.personPhone} />}
           {visit.promiseAmount !== null && <PhField label="Nominal janji bayar" value={formatPhCurrency(visit.promiseAmount)} />}
           {visit.promiseDate && <PhField label="Tanggal janji bayar" value={formatPhDate(visit.promiseDate)} />}
           <div className="ph-visit-note"><span>Keterangan</span><p>{visit.note}</p></div>
@@ -626,6 +627,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
   const [actionType, setActionType] = useState('Kunjungan')
   const [location, setLocation] = useState('')
   const [person, setPerson] = useState('')
+  const [personPhone, setPersonPhone] = useState('')
   const [note, setNote] = useState('')
   const [promiseAmount, setPromiseAmount] = useState('')
   const [promiseDate, setPromiseDate] = useState('')
@@ -699,7 +701,9 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
   useEffect(() => () => { cameraOpenRef.current = false; cameraSessionRef.current += 1 }, [])
 
   useEffect(() => {
-    if (actionCode === 'RKS') setPerson('Tidak Ada')
+    if (actionCode === 'RKS') {
+      setPerson('Tidak Ada')
+    }
     else if (person === 'Tidak Ada') setPerson('')
     if (!promiseCodes.has(actionCode)) {
       setPromiseAmount('')
@@ -969,6 +973,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
       jenis_tindakan: actionType,
       lokasi_tindakan: location,
       orang_ditemui: person,
+      telepon_orang_ditemui: personPhone.trim(),
       keterangan: note.trim(),
       closing_date: activeDebtor.created || '',
       actual_date: activeDebtor.actual_date,
@@ -1006,6 +1011,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
                   <div className="form-field"><Label htmlFor="ph-visit-action">Kode tindakan <span className="required-star">*</span></Label><Select value={actionCode} onValueChange={setActionCode} required disabled={actionCatalogLoading || !!actionCatalogError}><SelectTrigger id="ph-visit-action"><SelectValue placeholder={actionCatalogLoading ? 'Memuat katalog tindakan…' : 'Pilih hasil kunjungan'} /></SelectTrigger><SelectContent><SelectGroup><SelectLabel>Contacted</SelectLabel>{actionCatalog.filter((item) => item.status_kunjungan === 'contacted').map((item) => <SelectItem key={item.kode_tindakan} value={item.kode_tindakan}>{item.kode_tindakan} · {item.nama_tindakan}</SelectItem>)}</SelectGroup><SelectGroup><SelectLabel>Non-contacted</SelectLabel>{actionCatalog.filter((item) => item.status_kunjungan === 'non_contacted').map((item) => <SelectItem key={item.kode_tindakan} value={item.kode_tindakan}>{item.kode_tindakan} · {item.nama_tindakan}</SelectItem>)}</SelectGroup></SelectContent></Select>{actionCatalogError && <span className="field-error" role="alert">{actionCatalogError}</span>}</div>
                   <div className="form-field"><Label htmlFor="ph-visit-location">Lokasi tindakan <span className="required-star">*</span></Label><Select value={location} onValueChange={setLocation} required><SelectTrigger id="ph-visit-location"><SelectValue placeholder="Pilih lokasi" /></SelectTrigger><SelectContent>{locations.map((item) => <SelectItem key={item} value={item}>{item === 'Rumah' ? 'Rumah debitur' : item === 'Kantor' ? 'Kantor bank' : item}</SelectItem>)}</SelectContent></Select></div>
                   <div className="form-field"><Label htmlFor="ph-visit-person">Orang ditemui <span className="required-star">*</span></Label><Select value={person} onValueChange={setPerson} required disabled={actionCode === 'RKS' || actionCatalogLoading || !!actionCatalogError || !!peopleMetError}><SelectTrigger id="ph-visit-person"><SelectValue placeholder="Pilih orang yang ditemui" /></SelectTrigger><SelectContent>{peopleMet.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select>{actionCode === 'RKS' ? <span className="field-hint">RKS mengisi orang ditemui sebagai “Tidak Ada”.</span> : peopleMetError ? <span className="field-error" role="alert">{peopleMetError}</span> : peopleMetUsingFallback ? <span className="field-hint">Memakai daftar sementara aplikasi karena katalog database belum terbaca.</span> : peopleMet.find((item) => item.value === person)?.hint && <span className="field-hint">{peopleMet.find((item) => item.value === person)?.hint}</span>}</div>
+                  {person && <div className="form-field ph-visit-person-phone-field"><Label htmlFor="ph-visit-person-phone">Nomor telepon orang ditemui <span className="field-optional">(opsional)</span></Label><Input id="ph-visit-person-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={30} value={personPhone} onChange={(event) => setPersonPhone(event.target.value)} placeholder="Contoh: 0812… atau +62…" /><span className="field-hint">Isi jika ada nomor yang bisa dihubungi untuk tindak lanjut.</span></div>}
                 </div>
               </section>
               {needsPromise && <section className="ph-visit-form-section"><div className="ph-visit-form-section-title"><span>02</span><div><strong>Janji bayar</strong><small>Wajib untuk PTP, PET, PPK, LNS, dan RES.</small></div></div>
@@ -1314,7 +1320,7 @@ export function CollectionPhVisitRecapPage() {
     { accessorKey: 'debtorName', id: 'debtor', header: 'Debitur', cell: ({ row }) => { const visit = row.original; const address = [visit.address, visit.village, visit.district, visit.regency].filter((value) => value?.trim()).join(', '); return <Link to={accountPath(visit.account)} className="ph-visit-debtor-link"><strong>{visit.debtorName}</strong><small className="ph-visit-secondary" title={address || undefined}>{compactAddress(address) || 'Alamat belum tersedia'}</small></Link> } },
     { accessorKey: 'account', id: 'account', header: 'Rekening', cell: ({ row }) => <Link to={accountPath(row.original.account)} className="ph-visit-debtor-link"><strong>{row.original.account}</strong><small>{row.original.branchCode || '—'}{row.original.branchName ? ` · ${row.original.branchName}` : ''}</small></Link> },
     { accessorKey: 'actionCode', id: 'actionCode', header: 'Hasil kunjungan', enableSorting: false, cell: ({ row }) => { const { actionCode, actionType } = row.original; return <div className="ph-visit-action-result"><CollectionVisitActionBadge code={actionCode} /><small className="ph-visit-secondary">{actionName(actionCode)}{actionType ? ` · ${actionType}` : ''}</small></div> } },
-    { accessorKey: 'location', id: 'location', header: 'Lokasi', enableSorting: false, cell: ({ row }) => <>{row.original.location}<small className="ph-visit-secondary">Ditemui: {row.original.personMet}</small></> },
+    { accessorKey: 'location', id: 'location', header: 'Lokasi', enableSorting: false, cell: ({ row }) => <>{row.original.location}<small className="ph-visit-secondary">Ditemui: {row.original.personMet}{row.original.personPhone ? ` · ${row.original.personPhone}` : ''}</small></> },
     { accessorKey: 'promiseAmount', id: 'promiseAmount', header: 'Nominal janji', cell: ({ row }) => <>{row.original.promiseAmount ? formatPhCurrency(row.original.promiseAmount) : '—'}{row.original.promiseDate && <small className="ph-visit-secondary">Janji: {formatPhDate(row.original.promiseDate)}</small>}</> },
     { accessorKey: 'amountCall', id: 'amountCall', header: 'Amount Call', cell: ({ row }) => <>{formatPhCurrency(row.original.amountCall)}<small className="ph-visit-secondary">Terakhir: {formatPhDate(row.original.lastPaymentDate)}</small></> },
     { accessorKey: 'phBalance', id: 'phBalance', header: 'Saldo PH', cell: ({ row }) => <strong>{formatPhCurrency(row.original.phBalance)}</strong> },
@@ -1415,6 +1421,7 @@ export function CollectionPhVisitRecapPage() {
               <div className="ph-visit-recap-mobile-meta">
                 <span>{visit.author || 'Petugas tidak tersedia'}</span>
                 <span>{visit.actionType || 'Jenis kunjungan tidak tersedia'} · {visit.location || 'Lokasi tidak tersedia'}</span>
+                <span>Ditemui: {visit.personMet}{visit.personPhone ? ` · ${visit.personPhone}` : ''}</span>
                 <span>{formatDateTime(visit.createdAt)}</span>
               </div>
               <span className="ph-visit-mobile-note" title={address || undefined}>{compactAddress(address) || 'Alamat belum tersedia'}</span>

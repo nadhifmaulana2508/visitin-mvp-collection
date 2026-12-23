@@ -103,6 +103,9 @@ $db->exec($collectionSql);
 
 $collectionVisitsSql = file_get_contents(__DIR__ . '/create_tables_collection_ph_visits.sql');
 $db->exec($collectionVisitsSql);
+if (tableExists($db, 'collection_ph_visits') && !columnExists($db, 'collection_ph_visits', 'telepon_orang_ditemui')) {
+    $db->exec("ALTER TABLE `collection_ph_visits` ADD COLUMN `telepon_orang_ditemui` VARCHAR(30) DEFAULT NULL AFTER `orang_ditemui`");
+}
 
 require_once __DIR__ . '/run_migration_collection_visit_action_catalog.php';
 

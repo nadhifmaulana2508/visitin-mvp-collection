@@ -22,6 +22,7 @@ export type PhVisit = {
   actionType: string
   location: string
   personMet: string
+  personPhone: string | null
   note: string
   promiseAmount: string | null
   promiseDate: string | null
@@ -269,6 +270,7 @@ export type CreatePhVisitInput = {
   jenis_tindakan: string
   lokasi_tindakan: string
   orang_ditemui: string
+  telepon_orang_ditemui?: string
   keterangan: string
   closing_date?: string
   actual_date?: string
