@@ -2220,38 +2220,39 @@ class CollectionPhController
                 ? 'COALESCE(' . $filteredAmountCall . ', 0) > 0'
                 : 'COALESCE(' . $filteredAmountCall . ', 0) <= 0';
         }
-        if ($picStatus === 'mapped') {
-            $summaryConditions[] = 'EXISTS (
+        $mappedPicCondition = 'EXISTS (
                 SELECT 1 FROM collection_ph_debtor_pic mapped_pic
                 WHERE mapped_pic.kode_kantor = p.kode_kantor
                   AND mapped_pic.nomor_rekening = p.nomor_rekening
             )';
-        } elseif ($picStatus === 'task_force') {
-            $summaryConditions[] = 'EXISTS (
-                SELECT 1 FROM collection_ph_debtor_pic task_force_pic
-                WHERE task_force_pic.kode_kantor = p.kode_kantor
-                  AND task_force_pic.nomor_rekening = p.nomor_rekening
-            ) AND NOT EXISTS (
-                SELECT 1 FROM collection_ph_dpk_accounts task_force_dpk
-                WHERE task_force_dpk.kode_kantor = p.kode_kantor
-                  AND task_force_dpk.nomor_rekening = p.nomor_rekening
-            )';
-        } elseif ($picStatus === 'dpk') {
-            $summaryConditions[] = 'EXISTS (
+        $dpkAccountCondition = 'EXISTS (
                 SELECT 1 FROM collection_ph_dpk_accounts dpk_account
                 WHERE dpk_account.kode_kantor = p.kode_kantor
                   AND dpk_account.nomor_rekening = p.nomor_rekening
             )';
-        } elseif ($picStatus === 'unmapped') {
-            $summaryConditions[] = 'NOT EXISTS (
-                SELECT 1 FROM collection_ph_debtor_pic mapped_pic
-                WHERE mapped_pic.kode_kantor = p.kode_kantor
-                  AND mapped_pic.nomor_rekening = p.nomor_rekening
-            ) AND NOT EXISTS (
-                SELECT 1 FROM collection_ph_dpk_accounts unmapped_dpk
-                WHERE unmapped_dpk.kode_kantor = p.kode_kantor
-                  AND unmapped_dpk.nomor_rekening = p.nomor_rekening
+        $taskForcePaidCondition = '';
+        if ($amountCall['ready'] && in_array($picStatus, ['task_force', 'unmapped'], true)) {
+            $summaryBindings[':ph_filter_task_force_amount_call_cache_key'] = $amountCall['cache_key'];
+            $taskForcePaidCondition = 'EXISTS (
+                SELECT 1 FROM collection_ph_amount_call_cache_items task_force_ac
+                WHERE task_force_ac.cache_key = :ph_filter_task_force_amount_call_cache_key
+                  AND task_force_ac.kode_kantor = p.kode_kantor
+                  AND task_force_ac.no_rekening = p.nomor_rekening
+                  AND COALESCE(task_force_ac.amount_call, 0) > 0
             )';
+        }
+        if ($picStatus === 'mapped') {
+            $summaryConditions[] = $mappedPicCondition;
+        } elseif ($picStatus === 'task_force') {
+            $taskForceConditions = [$mappedPicCondition];
+            if ($taskForcePaidCondition !== '') $taskForceConditions[] = $taskForcePaidCondition;
+            $summaryConditions[] = 'NOT ' . $dpkAccountCondition . ' AND (' . implode(' OR ', $taskForceConditions) . ')';
+        } elseif ($picStatus === 'dpk') {
+            $summaryConditions[] = $dpkAccountCondition;
+        } elseif ($picStatus === 'unmapped') {
+            $unmappedConditions = ['NOT ' . $mappedPicCondition, 'NOT ' . $dpkAccountCondition];
+            if ($taskForcePaidCondition !== '') $unmappedConditions[] = 'NOT ' . $taskForcePaidCondition;
+            $summaryConditions[] = '(' . implode(' AND ', $unmappedConditions) . ')';
         }
 
         $conditions = $summaryConditions;
