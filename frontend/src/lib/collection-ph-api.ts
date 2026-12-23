@@ -59,11 +59,13 @@ export type PhScope = { type: 'pusat' | 'korwil' | 'cabang'; label: string }
 export type PhKorwilOption = { key: string; label: string; start: string; end: string }
 export type PhOfficeOption = { kode_kantor: string; nama_kantor: string; korwil: string | null; korwil_label: string | null }
 export type PhMappedEmployee = { employee_id: string; employee_name: string; job_position: string; assigned_count: number }
+export type PhOfficeSummary = { kode_kantor: string; nama_kantor: string; nominative_count: number; mapped_account_count: number; visit_count: number }
 
 export type PhListResponse = {
   items: PhDebtor[]
   summary: {
     total_accounts: number
+    visited_accounts?: number
     total_saldo_ph: string | null
     total_amount_call?: string | null
     total_promise_amount?: string | null
@@ -75,6 +77,7 @@ export type PhListResponse = {
   }
   scope: PhScope
   offices: PhOfficeOption[]
+  office_items?: PhOfficeSummary[]
   korwils: PhKorwilOption[]
   pic_employees?: PhMappedEmployee[]
   filters: {

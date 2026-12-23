@@ -45,6 +45,14 @@ export type PhVisitListResponse = {
     mapped_visit_count: number
     unmapped_visit_count: number
   }
+  visit_detail_by_office?: Array<{
+    kode_kantor: string
+    nama_kantor: string
+    kode_tindakan: string
+    nama_tindakan: string
+    status_kunjungan: 'contacted' | 'non_contacted' | null
+    jumlah: number
+  }>
   employees: Array<{ id: string; name: string }>
   offices: PhOfficeOption[]
   korwils: PhKorwilOption[]

@@ -24,6 +24,7 @@ export type VisitinAppContext = {
     collectionWorkspace?: boolean
     creditWorkspace?: boolean
     dashboard?: boolean
+    collectionSummaryDetail?: boolean
     phVisits?: boolean
     phReport?: boolean
     phMappingProgress?: boolean

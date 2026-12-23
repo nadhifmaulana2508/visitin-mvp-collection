@@ -2,6 +2,8 @@ import { createContext, useContext, type CSSProperties, type ReactNode } from 'r
 import {
   Area,
   AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
   Legend,
   ResponsiveContainer,
@@ -108,4 +110,4 @@ export function ChartLegendContent({ payload }: { payload?: Array<{ value?: stri
   </div>
 }
 
-export { Area, AreaChart, CartesianGrid, XAxis, YAxis }
+export { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis }
