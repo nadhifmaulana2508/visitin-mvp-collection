@@ -22,6 +22,7 @@ export type PhDebtor = {
   last_visit_status: 'contacted' | 'non_contacted' | null
   last_visit_code: string | null
   last_visit_at: string | null
+  last_visit_note: string | null
   last_promise_code: string | null
   last_promise_at: string | null
   last_promise_amount?: string | null

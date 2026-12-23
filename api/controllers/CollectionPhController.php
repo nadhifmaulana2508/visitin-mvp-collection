@@ -1913,7 +1913,10 @@ class CollectionPhController
                             ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_code,
                         (SELECT lv.created_at FROM collection_ph_visits lv
                             WHERE lv.ph_account_id = p.id
-                            ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_at
+                            ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_at,
+                        (SELECT lv.keterangan FROM collection_ph_visits lv
+                            WHERE lv.ph_account_id = p.id
+                            ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_note
                  FROM collection_ph_unhandled p
                  LEFT JOIN collection_ph_debtor_pic pic
                     ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening'
@@ -4052,6 +4055,9 @@ class CollectionPhController
             : null;
         $row['last_promise_amount'] = isset($row['last_promise_amount']) && $row['last_promise_amount'] !== ''
             ? (string) $row['last_promise_amount']
+            : null;
+        $row['last_visit_note'] = isset($row['last_visit_note']) && trim((string) $row['last_visit_note']) !== ''
+            ? trim((string) $row['last_visit_note'])
             : null;
         $row['amount_call'] = isset($row['amount_call']) && $row['amount_call'] !== ''
             ? (string) $row['amount_call']

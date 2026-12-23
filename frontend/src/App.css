@@ -2069,9 +2069,11 @@
 .ph-mapping-employee-link small, .ph-mapping-account-table td small { display: block; margin-top: 3px; color: var(--muted-foreground); font-size: 11px; }
 .ph-mapping-detail-actions { display: flex; align-items: center; gap: 8px; }
 .ph-mapping-search { width: min(280px, 38vw); height: 34px; font-size: 12px; }
-.ph-mapping-account-table { min-width: 1200px; }
+.ph-mapping-account-table { min-width: 1400px; }
 .ph-mapping-account-table th:nth-child(2), .ph-mapping-account-table td:nth-child(2), .ph-mapping-account-table th:nth-child(7), .ph-mapping-account-table td:nth-child(7) { text-align: center; }
 .ph-mapping-account-table th:nth-child(3), .ph-mapping-account-table td:nth-child(3), .ph-mapping-account-table th:nth-child(4), .ph-mapping-account-table td:nth-child(4), .ph-mapping-account-table th:nth-child(5), .ph-mapping-account-table td:nth-child(5), .ph-mapping-account-table th:nth-child(6), .ph-mapping-account-table td:nth-child(6) { text-align: right; white-space: nowrap; }
+.ph-mapping-promise-date { color: var(--muted-foreground); font-size: 11px; font-weight: 400; }
+.ph-mapping-last-note { display: -webkit-box; width: min(260px, 20vw); overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; line-height: 1.4; text-align: left; }
 .ph-visit-recap-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .ph-visit-recap-summary .summary-mini { min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
 .ph-visit-recap-summary .summary-mini [data-slot="card-content"] { display: grid; min-height: 112px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; align-items: start; gap: 0 8px; padding: 14px; }
@@ -2234,6 +2236,7 @@
   .ph-mapping-mobile-metrics a:hover, .ph-mapping-mobile-metrics a:focus-visible { border-color: var(--primary); background: var(--accent); }
   .ph-mapping-mobile-metrics span { color: var(--muted-foreground); font-size: 10px; line-height: 1.25; }
   .ph-mapping-mobile-metrics strong { color: var(--foreground); font-size: 13px; }
+  .ph-mapping-mobile-note { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; font-weight: 400; line-height: 1.4; }
   .ph-mapping-employee-mobile-actions { display: flex; flex: 0 0 auto; align-items: center; padding: 7px 5px 0 0; }
   .ph-mapping-office-mobile-card { gap: 8px; border: 0; padding: 12px; }
   .ph-mapping-office-mobile-card > div:first-child { display: grid; gap: 3px; }
