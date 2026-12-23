@@ -2195,10 +2195,6 @@ class CollectionPhController
             )';
         } elseif ($picStatus === 'dpk') {
             $summaryConditions[] = 'EXISTS (
-                SELECT 1 FROM collection_ph_debtor_pic dpk_pic
-                WHERE dpk_pic.kode_kantor = p.kode_kantor
-                  AND dpk_pic.nomor_rekening = p.nomor_rekening
-            ) AND EXISTS (
                 SELECT 1 FROM collection_ph_dpk_accounts dpk_account
                 WHERE dpk_account.kode_kantor = p.kode_kantor
                   AND dpk_account.nomor_rekening = p.nomor_rekening
@@ -2208,6 +2204,10 @@ class CollectionPhController
                 SELECT 1 FROM collection_ph_debtor_pic mapped_pic
                 WHERE mapped_pic.kode_kantor = p.kode_kantor
                   AND mapped_pic.nomor_rekening = p.nomor_rekening
+            ) AND NOT EXISTS (
+                SELECT 1 FROM collection_ph_dpk_accounts unmapped_dpk
+                WHERE unmapped_dpk.kode_kantor = p.kode_kantor
+                  AND unmapped_dpk.nomor_rekening = p.nomor_rekening
             )';
         }
 
