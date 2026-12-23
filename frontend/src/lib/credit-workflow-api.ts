@@ -6,6 +6,8 @@ export type CreditReferral = {
   phone_number: string
   business_summary: string | null
   location_note: string | null
+  referral_reason: string | null
+  estimated_loan_amount: string | null
   kode_kantor: string
   nama_kantor: string | null
   referrer_branch_name: string | null
@@ -31,6 +33,7 @@ export type CreditReferral = {
 }
 export type CreditReferralFollowUp = {
   id: number
+  created_at: string
   follow_up_date: string
   method: 'TELEPON' | 'WHATSAPP' | 'KUNJUNGAN' | 'LAINNYA'
   phase: 'SEBELUM_RAC' | 'PIPELINE'
@@ -38,6 +41,7 @@ export type CreditReferralFollowUp = {
   next_step: string | null
   next_follow_up_date: string | null
   created_by: string
+  created_by_name?: string | null
 }
 export type CreditWorkflowBootstrap = {
   offices: CreditWorkflowOffice[]
@@ -129,7 +133,7 @@ export async function loadCreditAos(basePath: string, kodeKantor: string) {
   })
   return { items }
 }
-export const createCreditReferral = (basePath: string, body: { customer_name: string; phone_number: string; business_summary?: string; location_note?: string; kode_kantor: string }) =>
+export const createCreditReferral = (basePath: string, body: { customer_name: string; phone_number: string; business_summary?: string; location_note?: string; referral_reason: string; estimated_loan_amount?: string; kode_kantor: string }) =>
   request<{ id: number; assigned_to: string | null }>(basePath, 'create', { body })
 export const assignCreditReferral = (basePath: string, body: { referral_id: number; assigned_to: string }) =>
   request<null>(basePath, 'assign', { body })

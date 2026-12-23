@@ -563,7 +563,7 @@ export function AppShell() {
             <Button type="button" variant="ghost" size="sm" className="pwa-install-button" aria-label="Unduh PWA Visitin" title="Unduh PWA Visitin" onClick={() => void installVisitin()}>
               <Download size={15} /><span className="pwa-install-label">Unduh PWA</span>
             </Button>
-            {pathname.startsWith('/credit') && appContext?.creditAccess?.canInput && <Button asChild size="sm" className="credit-global-create">
+            {pathname.startsWith('/credit') && appContext?.creditAccess?.canInput && <Button asChild variant="ghost" size="sm" className="credit-global-create">
               <Link to="/credit/referrals?new=1" aria-label="Input prospek kredit"><Plus size={15} /><span>Input Prospek</span></Link>
             </Button>}
             <Popover open={notificationOpen} onOpenChange={changeNotificationOpen}>

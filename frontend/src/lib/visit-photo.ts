@@ -7,7 +7,7 @@ export function isSupportedVisitPhoto(file: File): boolean {
   return supportedVisitPhotoTypes.has(file.type.toLocaleLowerCase('en-US')) || ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'].includes(extension ?? '')
 }
 
-export async function compressPhotoToWebp(file: File): Promise<{ blob: Blob; dataUrl: string }> {
+export async function compressPhoto(file: File): Promise<{ blob: Blob; dataUrl: string; mimeType: string }> {
   const sourceUrl = URL.createObjectURL(file)
   try {
     const image = new Image()
@@ -22,7 +22,8 @@ export async function compressPhotoToWebp(file: File): Promise<{ blob: Blob; dat
     height = Math.max(1, Math.round(height * initialScale))
     const canvas = document.createElement('canvas')
 
-    for (let pass = 0; pass < 9; pass += 1) {
+    const outputTypes = ['image/webp', 'image/jpeg', 'image/png']
+    for (const outputType of outputTypes) for (let pass = 0; pass < 9; pass += 1) {
       canvas.width = width
       canvas.height = height
       const context = canvas.getContext('2d')
@@ -34,8 +35,8 @@ export async function compressPhotoToWebp(file: File): Promise<{ blob: Blob; dat
       let bestBlob: Blob | null = null
       for (let attempt = 0; attempt < 6; attempt += 1) {
         const quality = (minQuality + maxQuality) / 2
-        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality))
-        if (!blob || blob.type !== 'image/webp') throw new Error('Browser ini tidak dapat menyimpan foto sebagai WebP.')
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, outputType, quality))
+        if (!blob || blob.type !== outputType) break
         if (blob.size < maxCompressedPhotoBytes) {
           bestBlob = blob
           minQuality = quality
@@ -47,11 +48,11 @@ export async function compressPhotoToWebp(file: File): Promise<{ blob: Blob; dat
         const compressedBlob = bestBlob
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader()
-          reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Foto WebP tidak dapat dibaca.'))
-          reader.onerror = () => reject(new Error('Foto WebP tidak dapat dibaca.'))
+          reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Foto hasil kompresi tidak dapat dibaca.'))
+          reader.onerror = () => reject(new Error('Foto hasil kompresi tidak dapat dibaca.'))
           reader.readAsDataURL(compressedBlob)
         })
-        return { blob: compressedBlob, dataUrl }
+        return { blob: compressedBlob, dataUrl, mimeType: outputType }
       }
 
       if (Math.max(width, height) <= 640) break

@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Icon } from '@iconify/react'
-import { ArrowUpRight, Building2, CalendarClock, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, ClipboardCheck, FolderKanban, LoaderCircle, Phone, Search, UserRound, UserRoundCog, UsersRound, X } from 'lucide-react'
+import { ArrowUpRight, Building2, CalendarClock, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, ClipboardCheck, FolderKanban, History, LoaderCircle, Phone, Search, UserRound, UserRoundCog, UsersRound, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { VisitinTable, type DataTableDateRange } from '@/components/data-table'
 import { VisitinKpis } from '@/components/visitin-kpis'
 import { PageHeader } from '@/components/page-header'
 import { creditMenuItems } from '@/components/credit-navigation'
+import { FilterMenuSelect } from '@/components/filter-menu-select'
 import { PillBadge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { TableCell, TableRow } from '@/components/ui/table'
 import { appContext } from '@/lib/app-context'
@@ -45,6 +48,10 @@ function localDateString(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+function formatRupiahInput(value: string) {
+  return value.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 }
 
 function referralDateRange(preset: Exclude<ReferralDateRange['preset'], 'custom'>, now = new Date()): ReferralDateRange {
@@ -99,6 +106,7 @@ function matchesReferralSearch(item: CreditReferral, search: string) {
     item.phone_number,
     item.business_summary,
     item.location_note,
+    item.referral_reason,
     item.nama_kantor,
     item.kode_kantor,
     item.referrer_name,
@@ -136,6 +144,58 @@ function formatDate(value?: string | null) {
   if (!value) return 'Belum ada'
   const date = new Date(value.replace(' ', 'T'))
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
+}
+
+function formatDateTime(value?: string | null) {
+  if (!value) return 'Belum ada'
+  const date = new Date(value.replace(' ', 'T'))
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date)
+}
+
+function formatActivityTime(value: string) {
+  const date = new Date(value.replace(' ', 'T'))
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' }).format(date)
+}
+
+function formatActivityDay(value: string) {
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(date)
+}
+
+type CreditActivityEvent = { key: string; title: string; at: string; actor?: string; detail?: string; next?: string }
+
+function CreditActivityLog({ events, emptyMessage }: { events: CreditActivityEvent[]; emptyMessage: string }) {
+  if (!events.length) return <p className="credit-activity-empty">{emptyMessage}</p>
+  const groups = new Map<string, CreditActivityEvent[]>()
+  for (const event of events) {
+    const day = event.at.slice(0, 10)
+    if (!groups.has(day)) groups.set(day, [])
+    groups.get(day)!.push(event)
+  }
+  return <div className="credit-activity-groups">
+    {Array.from(groups, ([day, entries]) => <section className="credit-activity-group" key={day}>
+      <h3>{formatActivityDay(day)}</h3>
+      <ol className="credit-activity-list">
+        {entries.map((event) => <li key={event.key}>
+          <time dateTime={event.at}>{formatActivityTime(event.at)}</time>
+          <div className="credit-activity-entry">
+            <strong>{event.title}</strong>
+            {event.actor && <span className="credit-activity-actor">{event.actor}</span>}
+            {event.detail && <p>{event.detail}</p>}
+            {event.next && <span className="credit-activity-next">Berikutnya: {event.next}</span>}
+          </div>
+        </li>)}
+      </ol>
+    </section>)}
+  </div>
+}
+
+function formatTrackingTime(value?: string | null) {
+  return value?.includes('T') || value?.includes(' ') ? formatDateTime(value) : formatDate(value)
+}
+
+function formatEstimatedAmount(value: string) {
+  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(value))
 }
 
 function statusText(item: CreditReferral) {
@@ -240,12 +300,15 @@ function workflowError(error: unknown) {
 
 export function CreditWorkflowPage() {
   const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const { referralId } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
+  const isDetailPage = Boolean(referralId)
   const isOverview = pathname === '/credit'
   const isAssignment = pathname.startsWith('/credit/assignment')
   const isPipeline = pathname.startsWith('/credit/pipeline')
   const isAgenda = pathname.startsWith('/credit/agenda')
-  const isReferralList = !isOverview && !isAssignment && !isAgenda && !isPipeline
+  const isReferralList = !isOverview && !isAssignment && !isAgenda && !isPipeline && !isDetailPage
   const [bootstrap, setBootstrap] = useState<CreditWorkflowBootstrap | null>(null)
   const bootstrapCache = useRef<CreditWorkflowBootstrap | null>(null)
   const officesLoaded = useRef(false)
@@ -253,6 +316,8 @@ export function CreditWorkflowPage() {
   const [items, setItems] = useState<CreditReferral[]>([])
   const [pipelineItems, setPipelineItems] = useState<CreditReferral[]>([])
   const [selected, setSelected] = useState<CreditReferral | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState('')
   const [search, setSearch] = useState('')
   const [settledSearch, setSettledSearch] = useState(search)
   const [activeKpiFilter, setActiveKpiFilter] = useState<string | null>(null)
@@ -261,8 +326,9 @@ export function CreditWorkflowPage() {
   const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
-  const [detailOpen, setDetailOpen] = useState(false)
-  const [newProspect, setNewProspect] = useState({ customer_name: '', phone_number: '', business_summary: '', location_note: '', kode_kantor: '' })
+  const [followUpOpen, setFollowUpOpen] = useState(false)
+  const [activityOpen, setActivityOpen] = useState(false)
+  const [newProspect, setNewProspect] = useState({ customer_name: '', phone_number: '', kode_kantor: '', referral_reason: '', business_summary: '', location_note: '', estimated_loan_amount: '' })
   const [followUp, setFollowUp] = useState({ method: 'TELEPON', result: '', next_step: '', next_follow_up_date: '' })
   const [racNote, setRacNote] = useState('')
   const [finalNote, setFinalNote] = useState('')
@@ -305,6 +371,13 @@ export function CreditWorkflowPage() {
         if (generation !== refreshGeneration.current) return
         setItems(referrals.items)
         setPipelineItems(pipeline.items)
+      } else if (isDetailPage) {
+        const initial = bootstrapCache.current ?? await loadCreditWorkflow(basePath)
+        if (generation !== refreshGeneration.current) return
+        bootstrapCache.current = initial
+        setBootstrap(initial)
+        setItems([])
+        setPipelineItems([])
       } else {
         const bootstrapRequest = bootstrapCache.current ? Promise.resolve(bootstrapCache.current) : loadCreditWorkflow(basePath)
         const listRequest = isAgenda
@@ -329,12 +402,31 @@ export function CreditWorkflowPage() {
     } finally {
       if (generation === refreshGeneration.current) setLoading(false)
     }
-  }, [basePath, isOverview, isPipeline, isAgenda, searchKey, shouldEnrichNames])
+  }, [basePath, isOverview, isPipeline, isAgenda, isDetailPage, searchKey, shouldEnrichNames])
 
   useEffect(() => {
     void refresh()
     return () => { refreshGeneration.current += 1 }
   }, [refresh])
+
+  useEffect(() => {
+    if (!referralId) return
+    let active = true
+    setDetailLoading(true)
+    setDetailError('')
+    setSelected(null)
+    void loadCreditReferral(basePath, Number(referralId)).then((detail) => {
+      if (!active) return
+      setSelected(detail)
+      setRacNote(detail.rac_note || '')
+      setFinalNote(detail.final_note || '')
+    }).catch((error: unknown) => {
+      if (active) setDetailError(workflowError(error))
+    }).finally(() => {
+      if (active) setDetailLoading(false)
+    })
+    return () => { active = false }
+  }, [referralId])
 
   useEffect(() => {
     if (!createOpen || !bootstrap || officesLoaded.current) return
@@ -407,28 +499,34 @@ export function CreditWorkflowPage() {
     try {
       const detail = await loadCreditReferral(basePath, item.id)
       setSelected(detail)
-      setDetailOpen(true)
       setRacNote(detail.rac_note || '')
       setFinalNote(detail.final_note || '')
+      navigate(`/credit/${detail.rac_result === 'LOLOS' ? 'pipeline' : 'referrals'}/${detail.id}`)
     } catch (error) {
       toast.error('Detail prospek gagal dimuat', { description: workflowError(error) })
     }
-  }, [])
+  }, [navigate])
 
   async function reloadDetail() {
     if (!selected) return
     const detail = await loadCreditReferral(basePath, selected.id)
     setSelected(detail)
+    if (detail.rac_result === 'LOLOS' && !isPipeline) navigate(`/credit/pipeline/${detail.id}`)
+    if (detail.rac_result !== 'LOLOS' && isPipeline) navigate(`/credit/referrals/${detail.id}`)
     await refresh()
   }
 
   async function submitReferral(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!newProspect.kode_kantor) {
+      toast.error('Pilih cabang tujuan terlebih dahulu')
+      return
+    }
     setSaving(true)
     try {
       await createCreditReferral(basePath, newProspect)
-      toast.success('Referal prospek kredit dicatat')
-      setNewProspect({ customer_name: '', phone_number: '', business_summary: '', location_note: '', kode_kantor: '' })
+      toast.success('Prospek kredit dicatat')
+      setNewProspect({ customer_name: '', phone_number: '', kode_kantor: '', referral_reason: '', business_summary: '', location_note: '', estimated_loan_amount: '' })
       setCreateOpen(false)
       await refresh()
     } catch (error) {
@@ -477,6 +575,7 @@ export function CreditWorkflowPage() {
       await addCreditReferralFollowUp(basePath, { referral_id: selected.id, ...followUp, follow_up_date: dateToday, next_follow_up_date: followUp.next_follow_up_date || undefined })
       toast.success('Follow-up disimpan')
       setFollowUp({ method: 'TELEPON', result: '', next_step: '', next_follow_up_date: '' })
+      setFollowUpOpen(false)
       await reloadDetail()
     } catch (error) {
       toast.error('Follow-up gagal disimpan', { description: workflowError(error) })
@@ -552,7 +651,7 @@ export function CreditWorkflowPage() {
   const columns = useMemo<ColumnDef<CreditReferral, any>[]>(() => isAgenda ? [
     { accessorFn: (item) => item.agenda_date || '', id: 'schedule', header: 'Jadwal', cell: ({ row }) => <strong>{formatDate(row.original.agenda_date)}</strong> },
     { accessorFn: (item) => item.agenda_step || 'Follow-up', id: 'follow_up', header: 'Tindak lanjut', cell: ({ row }) => row.original.agenda_step || 'Follow-up' },
-    { accessorKey: 'customer_name', id: 'customer', header: 'Prospek', cell: ({ row }) => <button type="button" className="credit-table-prospect" onClick={() => void openDetail(row.original)}><FolderKanban size={17} aria-hidden="true" /><span><strong>{row.original.customer_name}</strong><small>{row.original.business_summary || 'Usaha atau pekerjaan belum dicatat'}</small></span></button> },
+    { accessorKey: 'customer_name', id: 'customer', header: 'Prospek', cell: ({ row }) => <button type="button" className="credit-table-prospect" onClick={() => void openDetail(row.original)}><FolderKanban size={17} aria-hidden="true" /><span><strong>{row.original.customer_name}</strong><small>{row.original.business_summary || row.original.referral_reason || 'Kebutuhan belum dicatat'}</small></span></button> },
     { accessorFn: (item) => item.nama_kantor || item.kode_kantor, id: 'branch', header: 'Cabang', filterFn: 'equalsString', meta: { filterVariant: 'select' }, cell: ({ row }) => <span className="credit-table-unit">{row.original.nama_kantor || row.original.kode_kantor}</span> },
     { accessorFn: (item) => statusText(item), id: 'status', header: 'Status', filterFn: 'equalsString', meta: { filterVariant: 'select' }, cell: ({ row }) => <StatusBadge item={row.original} /> },
     { id: 'actions', header: 'Aksi', accessorFn: () => '', enableSorting: false, enableColumnFilter: false, cell: ({ row }) => <Button className="credit-table-open-button" size="icon" variant="outline" aria-label={`Buka detail ${row.original.customer_name}`} onClick={() => void openDetail(row.original)}><ArrowUpRight size={15} /></Button> },
@@ -604,7 +703,7 @@ export function CreditWorkflowPage() {
         const isChoosingAo = canAssignItem && assignmentId === item.id
         return <article className="credit-mobile-prospect-card">
           <div className="credit-mobile-prospect-heading">
-            <div className="credit-mobile-prospect-copy"><FolderKanban size={17} aria-hidden="true" /><span><strong>{item.customer_name}</strong><small>{item.business_summary || 'Usaha atau pekerjaan belum dicatat'}</small></span></div>
+            <div className="credit-mobile-prospect-copy"><FolderKanban size={17} aria-hidden="true" /><span><strong>{item.customer_name}</strong><small>{item.business_summary || item.referral_reason || 'Kebutuhan belum dicatat'}</small></span></div>
             <Button className="credit-table-open-button" size="icon" variant="outline" aria-label={`Buka detail ${item.customer_name}`} onClick={() => void openDetail(item)}><ArrowUpRight size={15} /></Button>
           </div>
           <div className="credit-mobile-prospect-status"><StatusBadge item={item} /><span className="credit-table-date"><CalendarDays size={14} />{formatDate(item.updated_at || item.created_at)}</span></div>
@@ -654,6 +753,124 @@ export function CreditWorkflowPage() {
     </section>
   )
 
+  if (isDetailPage) {
+    const preRacFollowUps = selected?.follow_ups?.filter((entry) => entry.phase === 'SEBELUM_RAC') ?? []
+    const pipelineFollowUps = selected?.follow_ups?.filter((entry) => entry.phase === 'PIPELINE') ?? []
+    const detailStages = selected ? [
+      { title: 'Prospek dicatat', state: 'done', date: selected.created_at, note: `Diinput oleh ${selected.referrer_name || selected.referrer_id}` },
+      { title: 'Delegasi ke AO', state: selected.assigned_at ? 'done' : selected.workflow_status === 'MENUNGGU_PENUGASAN' ? 'current' : 'pending', date: selected.assigned_at, note: selected.assigned_name ? `${selected.assigned_by_name ? selected.assigned_by_name === selected.assigned_name ? 'Penugasan otomatis' : `Didelegasikan oleh ${selected.assigned_by_name}` : 'Ditugaskan oleh sistem'} · AO penerima: ${selected.assigned_name}` : 'Menunggu AO ditetapkan' },
+      { title: 'Follow-up oleh AO', state: preRacFollowUps.length ? 'done' : selected.rac_result ? 'done' : selected.assigned_to ? 'current' : 'pending', date: preRacFollowUps[0]?.follow_up_date, note: `${preRacFollowUps.length} follow-up sebelum RAC` },
+      { title: 'Keputusan RAC', state: selected.rac_result ? selected.rac_result === 'LOLOS' ? 'done' : 'rejected' : preRacFollowUps.length ? 'current' : 'pending', date: selected.rac_at, note: selected.rac_result ? `${selected.rac_result === 'LOLOS' ? 'Lolos' : 'Tidak lolos'}${selected.rac_note ? ` · ${selected.rac_note}` : ''}` : 'Menunggu hasil RAC' },
+      { title: 'Pipeline kredit', state: selected.rac_result === 'TIDAK_LOLOS' ? 'skipped' : selected.final_outcome ? 'done' : selected.rac_result === 'LOLOS' ? 'current' : 'pending', date: selected.rac_result === 'LOLOS' ? selected.rac_at : null, note: selected.rac_result === 'TIDAK_LOLOS' ? 'Tidak dilanjutkan karena RAC tidak lolos' : `${pipelineFollowUps.length} tindak lanjut pipeline` },
+      { title: 'Closing', state: selected.final_outcome ? 'done' : selected.rac_result === 'LOLOS' ? 'current' : selected.rac_result === 'TIDAK_LOLOS' ? 'skipped' : 'pending', date: selected.finalized_at, note: selected.final_outcome ? `${statusText(selected)}${selected.final_note ? ` · ${selected.final_note}` : ''}` : selected.rac_result === 'TIDAK_LOLOS' ? 'Prospek berhenti di tahap RAC' : 'Belum ada hasil akhir' },
+    ] as const : []
+    const activityEvents: CreditActivityEvent[] = []
+    const followUpEvents: CreditActivityEvent[] = []
+    if (selected) {
+      activityEvents.push({ key: 'created', title: 'Prospek dicatat', at: selected.created_at, actor: `Oleh ${selected.referrer_name || selected.referrer_id}` })
+      if (selected.assigned_at) activityEvents.push({ key: 'assigned', title: 'AO ditetapkan', at: selected.assigned_at, actor: selected.assigned_by_name === selected.assigned_name ? 'Penugasan otomatis' : selected.assigned_by_name ? `Oleh ${selected.assigned_by_name}` : undefined, detail: selected.assigned_name ? `AO penerima: ${selected.assigned_name}` : undefined })
+      for (const entry of selected.follow_ups ?? []) {
+        const method = entry.method === 'TELEPON' ? 'Telepon' : entry.method === 'WHATSAPP' ? 'WhatsApp' : entry.method === 'KUNJUNGAN' ? 'Kunjungan' : 'Lainnya'
+        followUpEvents.push({ key: `follow-up-${entry.id}`, title: `Follow-up ${entry.phase === 'PIPELINE' ? 'pipeline' : 'awal'} · ${method}`, at: entry.created_at || entry.follow_up_date, actor: entry.created_by_name ? `Oleh ${entry.created_by_name}` : undefined, detail: entry.result, next: entry.next_step ? `${entry.next_step}${entry.next_follow_up_date ? ` · ${formatDate(entry.next_follow_up_date)}` : ''}` : undefined })
+      }
+      if (selected.rac_at) activityEvents.push({ key: 'rac', title: selected.rac_result === 'LOLOS' ? 'RAC lolos' : 'RAC tidak lolos', at: selected.rac_at, detail: selected.rac_note || undefined })
+      if (selected.finalized_at) activityEvents.push({ key: 'closing', title: `Closing · ${statusText(selected)}`, at: selected.finalized_at, detail: selected.final_note || undefined })
+      activityEvents.sort((a, b) => b.at.localeCompare(a.at))
+      followUpEvents.sort((a, b) => b.at.localeCompare(a.at))
+    }
+    return <div className="page-stack credit-workflow-page credit-detail-page">
+      <PageHeader className="credit-workflow-header" title="Detail prospek" />
+      {detailLoading && <div className="credit-detail-page-state"><LoaderCircle size={17} className="credit-spinner" />Memuat detail prospek…</div>}
+      {detailError && <div className="credit-list-state credit-list-error" role="alert"><CircleAlert size={18} /><span>{detailError}</span><Button variant="outline" size="sm" onClick={() => navigate(isPipeline ? '/credit/pipeline' : '/credit/referrals')}>Kembali</Button></div>}
+      {selected && !detailLoading && <>
+        <div className="credit-record-heading">
+          <div className="credit-record-heading-summary">
+            <div className="credit-record-heading-item">
+              <span>Nama calon debitur</span>
+              <strong>{selected.customer_name}</strong>
+            </div>
+            <div className="credit-record-heading-item">
+              <span>AO pengelola</span>
+              <strong>{selected.assigned_name && selected.assigned_name !== selected.assigned_to ? selected.assigned_name : selected.assigned_to ? 'Nama AO belum tersedia' : 'Menunggu penugasan'}</strong>
+            </div>
+            <div className="credit-record-heading-item">
+              <span>Perkiraan kebutuhan kredit</span>
+              <strong>{selected.estimated_loan_amount ? formatEstimatedAmount(selected.estimated_loan_amount) : 'Belum dicatat'}</strong>
+            </div>
+          </div>
+          <div className="credit-record-heading-actions">
+            <Button type="button" variant="outline" onClick={() => setActivityOpen(true)}><History size={15} />Aktivitas</Button>
+            {canAddFollowUp && <Button type="button" onClick={() => setFollowUpOpen(true)}><Phone size={15} />Catat follow-up</Button>}
+          </div>
+        </div>
+        <article className="credit-record">
+        <div className="credit-record-body">
+          <section className="credit-record-progress" aria-label="Tracking prospek">
+            <div className="credit-record-section-title"><h2>Tracking prospek</h2><p>Urutan dari pencatatan hingga Closing.</p></div>
+            <ol className="credit-record-timeline">{detailStages.map((stage, index) => <li key={stage.title} className={`credit-record-step is-${stage.state}`}>
+              <span className="credit-record-step-marker" aria-hidden="true">{stage.state === 'done' ? <Check size={14} /> : stage.state === 'rejected' ? <X size={14} /> : index + 1}</span>
+              <div className="credit-record-step-body"><div><strong>{stage.title}</strong><span>{stage.state === 'done' ? 'Selesai' : stage.state === 'current' ? 'Sedang berjalan' : stage.state === 'rejected' ? 'Berhenti' : stage.state === 'skipped' ? 'Dilewati' : 'Menunggu'}</span></div><p>{stage.note}</p>{stage.date && <time dateTime={stage.date}>{formatTrackingTime(stage.date)}</time>}</div>
+            </li>)}</ol>
+          </section>
+          <div className="credit-record-content">
+            <section className="credit-record-section">
+              <div className="credit-record-section-title"><h2>Informasi prospek</h2><p>Informasi yang diberikan saat prospek dicatat.</p></div>
+              <dl className="credit-record-info">
+                <div><dt>Nama calon debitur</dt><dd>{selected.customer_name}</dd></div>
+                <div><dt>Cabang tujuan</dt><dd>{selected.nama_kantor || selected.kode_kantor}</dd></div>
+                <div><dt>AO pengelola</dt><dd>{selected.assigned_name && selected.assigned_name !== selected.assigned_to ? selected.assigned_name : selected.assigned_to ? 'Nama AO belum tersedia' : 'Menunggu penugasan'}</dd></div>
+                <div><dt>Nomor HP / WhatsApp</dt><dd>{selected.phone_number}</dd></div>
+                <div><dt>Perkiraan kebutuhan</dt><dd>{selected.estimated_loan_amount ? formatEstimatedAmount(selected.estimated_loan_amount) : 'Belum dicatat'}</dd></div>
+                <div><dt>Kebutuhan atau alasan referal</dt><dd>{selected.referral_reason || 'Belum dicatat'}</dd></div>
+                <div><dt>Usaha atau pekerjaan</dt><dd>{selected.business_summary || 'Belum dicatat'}</dd></div>
+                <div><dt>Lokasi singkat</dt><dd>{selected.location_note || 'Belum dicatat'}</dd></div>
+                <div><dt>Penginput</dt><dd>{selected.referrer_name || selected.referrer_id}{selected.referrer_branch_name ? ` · ${selected.referrer_branch_name}` : ''}</dd></div>
+                <div><dt>Waktu pencatatan</dt><dd>{formatDateTime(selected.created_at)}</dd></div>
+              </dl>
+            </section>
+            {!selected.rac_result && canWorkSelected && bootstrap?.permissions.can_decide_rac && <section className="credit-record-section credit-record-decision">
+              <div className="credit-record-section-title"><h2>RAC</h2><p>Catat hasil setelah ada follow-up awal.</p></div>
+              <div className="credit-field"><Label>Catatan penilaian <span>(wajib jika tidak lolos)</span></Label><Textarea rows={2} value={racNote} onChange={(event) => setRacNote(event.target.value)} /></div>
+              {preRacFollowUps.length ? <div className="credit-choice-row"><Button type="button" variant="outline" onClick={() => void chooseRac('TIDAK_LOLOS')} disabled={saving || !racNote.trim()}><X size={15} />Tidak lolos</Button><Button type="button" onClick={() => void chooseRac('LOLOS')} disabled={saving}><Check size={15} />Lolos RAC</Button></div> : <p className="credit-inline-help">Catat minimal satu follow-up awal untuk mengisi RAC.</p>}
+            </section>}
+            {selected.rac_result === 'LOLOS' && !selected.final_outcome && canWorkSelected && bootstrap?.permissions.can_finalize_pipeline && <section className="credit-record-section credit-record-decision">
+              <div className="credit-record-section-title"><h2>Closing</h2><p>Catat hasil akhir setelah tindak lanjut pipeline.</p></div>
+              <div className="credit-field"><Label>Catatan hasil <span>(wajib jika tidak menjadi kredit)</span></Label><Textarea rows={2} value={finalNote} onChange={(event) => setFinalNote(event.target.value)} /></div>
+              {pipelineFollowUps.length ? <div className="credit-choice-row"><Button type="button" variant="outline" onClick={() => void chooseFinal('TIDAK_MENJADI_KREDIT')} disabled={saving || !finalNote.trim()}><X size={15} />Tidak menjadi kredit</Button><Button type="button" onClick={() => void chooseFinal('KREDIT_TERJADI')} disabled={saving}><Check size={15} />Kredit terjadi</Button></div> : <p className="credit-inline-help">Catat minimal satu follow-up pipeline untuk mengisi Closing.</p>}
+            </section>}
+          </div>
+        </div>
+      </article></>}
+      <Sheet open={activityOpen} onOpenChange={setActivityOpen}>
+        <SheetContent side="right" className="credit-activity-sheet">
+          <SheetHeader className="credit-activity-sheet-header">
+            <SheetTitle>Riwayat prospek</SheetTitle>
+            <SheetDescription>{selected?.customer_name || 'Prospek'}</SheetDescription>
+          </SheetHeader>
+          <Tabs defaultValue="activity" className="credit-activity-tabs">
+            <TabsList variant="line" className="credit-activity-tabs-list" aria-label="Jenis riwayat prospek">
+              <TabsTrigger value="activity">Aktivitas</TabsTrigger>
+              <TabsTrigger value="followups">Follow-up AO</TabsTrigger>
+            </TabsList>
+            <TabsContent value="activity"><CreditActivityLog events={activityEvents} emptyMessage="Belum ada aktivitas tercatat." /></TabsContent>
+            <TabsContent value="followups"><CreditActivityLog events={followUpEvents} emptyMessage="Belum ada follow-up AO tercatat." /></TabsContent>
+          </Tabs>
+        </SheetContent>
+      </Sheet>
+      <Dialog open={followUpOpen} onOpenChange={setFollowUpOpen}>
+        <DialogContent className="credit-workflow-dialog credit-followup-dialog">
+          <DialogHeader><DialogTitle>Catat follow-up</DialogTitle><DialogDescription>{selected?.customer_name} · {selected?.rac_result === 'LOLOS' ? 'Pipeline kredit' : 'Follow-up awal'}</DialogDescription></DialogHeader>
+          <form onSubmit={(event) => void submitFollowUp(event)} className="credit-form credit-followup-form">
+            <div className="credit-form-two"><div className="credit-field"><Label htmlFor="credit-follow-up-method">Metode</Label><FilterMenuSelect id="credit-follow-up-method" value={followUp.method} onValueChange={(method) => setFollowUp({ ...followUp, method })} ariaLabel="Pilih metode follow-up" searchable searchPlaceholder="Cari metode…" className="credit-select-trigger" options={[{ value: 'TELEPON', label: 'Telepon' }, { value: 'WHATSAPP', label: 'WhatsApp' }, { value: 'KUNJUNGAN', label: 'Kunjungan' }, { value: 'LAINNYA', label: 'Lainnya' }]} /></div><div className="credit-field"><Label>Tanggal follow-up</Label><Input type="date" value={dateToday} readOnly /></div></div>
+            <div className="credit-field"><Label>Hasil follow-up</Label><Textarea rows={3} value={followUp.result} onChange={(event) => setFollowUp({ ...followUp, result: event.target.value })} placeholder="Contoh: calon debitur tertarik dan bersedia dijadwalkan kunjungan." required /></div>
+            <div className="credit-form-two"><div className="credit-field"><Label>Langkah selanjutnya <span>(opsional)</span></Label><Input value={followUp.next_step} onChange={(event) => setFollowUp({ ...followUp, next_step: event.target.value })} /></div><div className="credit-field"><Label>Jadwal berikutnya <span>(opsional)</span></Label><Input type="date" value={followUp.next_follow_up_date} onChange={(event) => setFollowUp({ ...followUp, next_follow_up_date: event.target.value })} /></div></div>
+            <DialogFooter><Button type="button" variant="outline" onClick={() => setFollowUpOpen(false)}>Batal</Button><Button type="submit" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan follow-up'}</Button></DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  }
+
   return <div className="page-stack credit-workflow-page">
     <PageHeader
       className="credit-workflow-header"
@@ -680,39 +897,26 @@ export function CreditWorkflowPage() {
     {!isOverview && referralList}
 
     <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-      <DialogContent className="credit-workflow-dialog">
-        <DialogHeader><DialogTitle>Input referal prospek kredit</DialogTitle><DialogDescription>Referalkan calon nasabah dari cabang mana pun. Penginput tercatat otomatis dari sesi Anda.</DialogDescription></DialogHeader>
-        <form onSubmit={(event) => void submitReferral(event)} className="credit-form">
-          <div className="credit-field"><Label htmlFor="credit-customer-name">Nama calon nasabah</Label><Input id="credit-customer-name" value={newProspect.customer_name} onChange={(event) => setNewProspect({ ...newProspect, customer_name: event.target.value })} autoComplete="name" required /></div>
-          <div className="credit-field"><Label htmlFor="credit-customer-phone">Nomor kontak</Label><Input id="credit-customer-phone" value={newProspect.phone_number} onChange={(event) => setNewProspect({ ...newProspect, phone_number: event.target.value })} inputMode="tel" autoComplete="tel" required /></div>
-          <div className="credit-field"><Label htmlFor="credit-customer-office">Cabang prospek</Label><select id="credit-customer-office" className="credit-select" value={newProspect.kode_kantor} onChange={(event) => setNewProspect({ ...newProspect, kode_kantor: event.target.value })} required><option value="">Pilih cabang calon nasabah</option>{bootstrap?.offices.filter((office) => office.kode_kantor !== '000').map((office) => <option key={office.kode_kantor} value={office.kode_kantor}>{office.nama_kantor}</option>)}</select><small>Cabang prospek berbeda dari cabang penginput? Tetap bisa dipilih.</small></div>
-          <div className="credit-field"><Label htmlFor="credit-business">Gambaran usaha atau pekerjaan <span>(opsional)</span></Label><Input id="credit-business" value={newProspect.business_summary} onChange={(event) => setNewProspect({ ...newProspect, business_summary: event.target.value })} placeholder="Contoh: usaha toko bahan bangunan" /></div>
-          <div className="credit-field"><Label htmlFor="credit-location">Lokasi atau catatan referal <span>(opsional)</span></Label><Textarea id="credit-location" rows={3} value={newProspect.location_note} onChange={(event) => setNewProspect({ ...newProspect, location_note: event.target.value })} /></div>
-          <DialogFooter><Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Batal</Button><Button type="submit" disabled={saving || !bootstrap?.permissions.can_input}>{saving ? 'Menyimpan…' : 'Simpan referal'}</Button></DialogFooter>
+      <DialogContent className="credit-workflow-dialog credit-create-prospect-dialog">
+        <DialogHeader><DialogTitle>Tambah prospek reguler</DialogTitle><DialogDescription>Catat informasi awal calon debitur. Nama penginput dan waktu input tercatat otomatis.</DialogDescription></DialogHeader>
+        <form onSubmit={(event) => void submitReferral(event)} className="credit-form credit-create-form">
+          <div className="credit-form-section-heading"><strong>Informasi calon debitur</strong><span>Data dasar untuk membantu AO memulai tindak lanjut.</span></div>
+          <div className="credit-create-grid">
+            <div className="credit-field"><Label htmlFor="credit-customer-name">Nama calon debitur <span>Wajib</span></Label><Input id="credit-customer-name" value={newProspect.customer_name} onChange={(event) => setNewProspect({ ...newProspect, customer_name: event.target.value })} autoComplete="name" required /></div>
+            <div className="credit-field"><Label htmlFor="credit-customer-phone">Nomor HP / WhatsApp <span>Wajib</span></Label><Input id="credit-customer-phone" value={newProspect.phone_number} onChange={(event) => setNewProspect({ ...newProspect, phone_number: event.target.value })} inputMode="tel" autoComplete="tel" required /></div>
+            <div className="credit-field credit-create-span-two"><Label htmlFor="credit-customer-office">Cabang tujuan <span>Wajib</span></Label><FilterMenuSelect id="credit-customer-office" value={newProspect.kode_kantor} onValueChange={(kode_kantor) => setNewProspect({ ...newProspect, kode_kantor })} ariaLabel="Pilih cabang calon debitur" placeholder="Pilih cabang calon debitur" searchable searchPlaceholder="Cari nama atau kode cabang…" className="credit-select-trigger" contentClassName="credit-office-select-content" options={(bootstrap?.offices.filter((office) => office.kode_kantor !== '000') ?? []).map((office) => ({ value: office.kode_kantor, label: `${office.nama_kantor} · ${office.kode_kantor}` }))} /></div>
+          </div>
+          <div className="credit-form-section-heading credit-create-needs-heading"><strong>Kebutuhan kredit</strong><span>Perkiraan boleh diisi jika sudah diketahui.</span></div>
+          <div className="credit-create-grid">
+            <div className="credit-field credit-create-span-two"><Label htmlFor="credit-referral-reason">Alasan atau kebutuhan calon debitur <span>Wajib</span></Label><Textarea id="credit-referral-reason" rows={3} maxLength={500} value={newProspect.referral_reason} onChange={(event) => setNewProspect({ ...newProspect, referral_reason: event.target.value })} placeholder="Contoh: pemilik toko mencari tambahan modal untuk stok." required /><small>Tulis singkat agar AO tahu alasan untuk menindaklanjuti.</small></div>
+            <div className="credit-field"><Label htmlFor="credit-business">Usaha atau pekerjaan <span>Opsional</span></Label><Input id="credit-business" value={newProspect.business_summary} onChange={(event) => setNewProspect({ ...newProspect, business_summary: event.target.value })} placeholder="Contoh: toko bahan bangunan" /></div>
+            <div className="credit-field"><Label htmlFor="credit-location">Lokasi singkat <span>Opsional</span></Label><Input id="credit-location" value={newProspect.location_note} onChange={(event) => setNewProspect({ ...newProspect, location_note: event.target.value })} placeholder="Desa atau kecamatan" /></div>
+            <div className="credit-field"><Label htmlFor="credit-estimated-loan-amount">Perkiraan kebutuhan kredit <span>Opsional</span></Label><Input id="credit-estimated-loan-amount" inputMode="numeric" value={formatRupiahInput(newProspect.estimated_loan_amount)} onChange={(event) => setNewProspect({ ...newProspect, estimated_loan_amount: event.target.value.replace(/\D/g, '') })} placeholder="Contoh: 50.000.000" /><small>Dalam rupiah, isi jika sudah tahu.</small></div>
+          </div>
+          <DialogFooter><Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Batal</Button><Button type="submit" disabled={saving || !bootstrap?.permissions.can_input}>{saving ? 'Menyimpan…' : 'Simpan prospek'}</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
 
-    <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
-      <DialogContent className="credit-workflow-dialog credit-detail-dialog">
-        <DialogHeader><DialogTitle>{selected?.customer_name || 'Detail prospek'}</DialogTitle><DialogDescription>Cabang prospek {selected?.nama_kantor || selected?.kode_kantor} · Referal dari {selected?.referrer_name}{selected?.referrer_branch_name ? `, ${selected.referrer_branch_name}` : ''}</DialogDescription></DialogHeader>
-        {selected && <div className="credit-detail-content">
-          <div className="credit-detail-status"><StatusBadge item={selected} /><span>Masuk {formatDate(selected.created_at)}</span></div>
-          <div className="credit-detail-facts"><div><small>Nomor kontak</small><strong>{selected.phone_number}</strong></div><div><small>Usaha / pekerjaan</small><strong>{selected.business_summary || 'Belum dicatat'}</strong></div><div><small>AO pengelola</small><strong>{selected.assigned_name || 'Belum ditugaskan'}</strong></div><div><small>Lokasi / catatan</small><strong>{selected.location_note || 'Belum dicatat'}</strong></div></div>
-          {canAddFollowUp && <section className="credit-detail-section"><h3><Phone size={15} />Catat follow-up {selected.rac_result === 'LOLOS' ? 'pipeline' : 'awal'}</h3><form onSubmit={(event) => void submitFollowUp(event)} className="credit-form">
-            <div className="credit-form-two"><div className="credit-field"><Label>Metode</Label><select className="credit-select" value={followUp.method} onChange={(event) => setFollowUp({ ...followUp, method: event.target.value })}><option value="TELEPON">Telepon</option><option value="WHATSAPP">WhatsApp</option><option value="KUNJUNGAN">Kunjungan</option><option value="LAINNYA">Lainnya</option></select></div><div className="credit-field"><Label>Tanggal follow-up</Label><Input type="date" value={dateToday} readOnly /></div></div>
-            <div className="credit-field"><Label>Hasil follow-up</Label><Textarea rows={2} value={followUp.result} onChange={(event) => setFollowUp({ ...followUp, result: event.target.value })} required /></div>
-            <div className="credit-form-two"><div className="credit-field"><Label>Langkah selanjutnya <span>(opsional)</span></Label><Input value={followUp.next_step} onChange={(event) => setFollowUp({ ...followUp, next_step: event.target.value })} /></div><div className="credit-field"><Label>Jadwal berikutnya <span>(akan tampil di Agenda AO)</span></Label><Input type="date" value={followUp.next_follow_up_date} onChange={(event) => setFollowUp({ ...followUp, next_follow_up_date: event.target.value })} /></div></div>
-            <Button type="submit" size="sm" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan follow-up'}</Button>
-          </form></section>}
-          {!selected.rac_result && canWorkSelected && bootstrap?.permissions.can_decide_rac && <section className="credit-rac-box"><div><strong>RAC singkat</strong><span>Penilaian sementara sebelum prospek masuk pipeline.</span></div><div className="credit-field"><Label>Catatan penilaian <span>(alasan wajib jika tidak lolos)</span></Label><Textarea rows={2} value={racNote} onChange={(event) => setRacNote(event.target.value)} /></div>{selected.follow_ups?.some((entry) => entry.phase === 'SEBELUM_RAC') ? <div className="credit-choice-row"><Button type="button" variant="outline" onClick={() => void chooseRac('TIDAK_LOLOS')} disabled={saving || !racNote.trim()}><X size={15} /> Tidak lolos</Button><Button type="button" onClick={() => void chooseRac('LOLOS')} disabled={saving}><Check size={15} /> Lolos, masukkan pipeline</Button></div> : <p className="credit-inline-help">Catat minimal satu follow-up awal sebelum mengisi RAC.</p>}</section>}
-          {selected.rac_result === 'LOLOS' && !selected.final_outcome && canWorkSelected && bootstrap?.permissions.can_finalize_pipeline && <section className="credit-rac-box credit-final-box"><div><strong>Hasil akhir pipeline</strong><span>Catat setelah follow-up pada tahap pipeline.</span></div><div className="credit-field"><Label>Catatan hasil <span>(alasan wajib jika tidak menjadi kredit)</span></Label><Textarea rows={2} value={finalNote} onChange={(event) => setFinalNote(event.target.value)} /></div>{selected.follow_ups?.some((entry) => entry.phase === 'PIPELINE') ? <div className="credit-choice-row"><Button type="button" variant="outline" onClick={() => void chooseFinal('TIDAK_MENJADI_KREDIT')} disabled={saving || !finalNote.trim()}><X size={15} /> Tidak menjadi kredit</Button><Button type="button" onClick={() => void chooseFinal('KREDIT_TERJADI')} disabled={saving}><Check size={15} /> Kredit terjadi</Button></div> : <p className="credit-inline-help">Catat minimal satu follow-up pipeline sebelum mengisi hasil akhir.</p>}</section>}
-          {selected.rac_result === 'TIDAK_LOLOS' && <div className="credit-result-note"><CircleAlert size={15} /><span>RAC tidak lolos · {selected.rac_note}</span></div>}
-          {selected.final_outcome && <div className="credit-result-note"><Check size={15} /><span>{statusText(selected)}{selected.final_note ? ` · ${selected.final_note}` : ''}</span></div>}
-          <section className="credit-detail-section credit-history-section"><h3><CalendarClock size={15} />Riwayat follow-up</h3>{selected.follow_ups?.length ? selected.follow_ups.map((entry) => <div className="credit-followup-entry" key={entry.id}><span className="credit-followup-marker" /><div><strong>{entry.method === 'TELEPON' ? 'Telepon' : entry.method === 'WHATSAPP' ? 'WhatsApp' : entry.method === 'KUNJUNGAN' ? 'Kunjungan' : 'Lainnya'} · {entry.phase === 'PIPELINE' ? 'Pipeline' : 'Sebelum RAC'}</strong><small>{formatDate(entry.follow_up_date)} · Petugas {entry.created_by}</small><p>{entry.result}</p>{entry.next_step && <small>Berikutnya: {entry.next_step}{entry.next_follow_up_date ? ` · ${formatDate(entry.next_follow_up_date)}` : ''}</small>}</div></div>) : <p className="credit-inline-help">Belum ada follow-up tercatat.</p>}</section>
-        </div>}
-        <DialogFooter><Button variant="outline" onClick={() => setDetailOpen(false)}>Tutup</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
   </div>
 }

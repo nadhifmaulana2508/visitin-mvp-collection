@@ -136,12 +136,13 @@ class CreditWorkflowController
                 $id = trim((string)($row[$field] ?? ''));
                 if ($id !== '') $ids[$id] = true;
             }
+            foreach ($row['follow_ups'] ?? [] as $followUp) {
+                $id = trim((string)($followUp['created_by'] ?? ''));
+                if ($id !== '') $ids[$id] = true;
+            }
         }
-        $names = array_combine(array_keys($ids), array_keys($ids)) ?: [];
-        $requestHost = parse_url('http://' . trim((string) ($_SERVER['HTTP_HOST'] ?? '')), PHP_URL_HOST);
-        $requestHost = is_string($requestHost) ? strtolower(trim($requestHost, '[]')) : '';
-        $isLocalRequest = in_array($requestHost, ['localhost', '127.0.0.1', '::1'], true);
-        if ($ids && !$isLocalRequest) {
+        $names = [];
+        if ($ids) {
             try {
                 $host = (string)env('SIMPEG_DB_HOST', env('DB_HOST', 'localhost'));
                 $port = (string)env('SIMPEG_DB_PORT', env('DB_PORT', '3306'));
@@ -153,20 +154,31 @@ class CreditWorkflowController
                     PDO::ATTR_TIMEOUT => 2,
                 ]);
                 $placeholders = implode(',', array_fill(0, count($ids), '?'));
-                $stmt = $simpeg->prepare("SELECT j.id_peg, p.nama FROM tb_jabatan j INNER JOIN tb_pegawai p ON p.id_peg = j.id_peg WHERE j.status_jab = 'Aktif' AND j.id_peg IN ({$placeholders})");
+                $stmt = $simpeg->prepare("SELECT p.id_peg, p.nama FROM tb_pegawai p WHERE p.id_peg IN ({$placeholders})");
                 $stmt->execute(array_keys($ids));
                 foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $employee) {
                     $id = (string)$employee['id_peg'];
-                    $names[$id] = (string)$employee['nama'];
+                    $name = trim((string)$employee['nama']);
+                    if ($name !== '') $names[$id] = $name;
                 }
             } catch (Throwable $error) {
                 error_log('Visitin credit employee names unavailable: ' . $error->getMessage());
             }
         }
+        $actor = $_SESSION['user_data'] ?? [];
+        $actorId = (string)($actor['employee_id'] ?? $actor['id_peg'] ?? '');
+        $actorName = trim((string)($actor['full_name'] ?? $actor['name'] ?? ''));
+        if ($actorId !== '' && $actorName !== '') $names[$actorId] = $actorName;
         foreach ($rows as &$row) {
-            $row['referrer_name'] = $names[$row['referrer_id']] ?? $row['referrer_id'];
-            $row['assigned_name'] = $names[$row['assigned_to']] ?? null;
-            $row['assigned_by_name'] = $names[$row['assigned_by']] ?? null;
+            $row['referrer_name'] = $names[$row['referrer_id'] ?? ''] ?? ($row['referrer_id'] ?? '');
+            $row['assigned_name'] = $names[$row['assigned_to'] ?? ''] ?? null;
+            $row['assigned_by_name'] = $names[$row['assigned_by'] ?? ''] ?? null;
+            if (isset($row['follow_ups'])) {
+                foreach ($row['follow_ups'] as &$followUp) {
+                    $followUp['created_by_name'] = $names[$followUp['created_by'] ?? ''] ?? null;
+                }
+                unset($followUp);
+            }
         }
         unset($row);
     }
@@ -197,7 +209,16 @@ class CreditWorkflowController
         $name = trim((string)($input['customer_name'] ?? ''));
         $phone = trim((string)($input['phone_number'] ?? ''));
         $officeCode = trim((string)($input['kode_kantor'] ?? ''));
-        if ($name === '' || $phone === '' || $officeCode === '') sendResponse(400, 'Nama calon nasabah, nomor kontak, dan cabang prospek wajib diisi.', null);
+        $reason = trim((string)($input['referral_reason'] ?? ''));
+        $amountInput = trim((string)($input['estimated_loan_amount'] ?? ''));
+        if ($name === '' || $phone === '' || $officeCode === '' || $reason === '') sendResponse(400, 'Nama calon nasabah, nomor kontak, cabang prospek, dan kebutuhan kredit wajib diisi.', null);
+        if (strlen($reason) > 500) sendResponse(400, 'Kebutuhan atau alasan referal maksimal 500 karakter.', null);
+        $estimatedAmount = null;
+        if ($amountInput !== '') {
+            $normalizedAmount = preg_replace('/\D/', '', $amountInput) ?? '';
+            if ($normalizedAmount === '' || strlen($normalizedAmount) > 18) sendResponse(400, 'Perkiraan kebutuhan kredit tidak valid.', null);
+            $estimatedAmount = $normalizedAmount . '.00';
+        }
 
         $officeStmt = $this->db->prepare('SELECT kode_kantor FROM kode_kantor WHERE kode_kantor = :office LIMIT 1');
         $officeStmt->execute([':office' => $officeCode]);
@@ -207,14 +228,16 @@ class CreditWorkflowController
         $autoAssign = $this->isCreditAo($user);
         $assignedTo = $autoAssign ? $employeeId : null;
         $stmt = $this->db->prepare('INSERT INTO credit_referrals
-            (customer_name, phone_number, business_summary, location_note, kode_kantor, referrer_id, referrer_office_code,
+            (customer_name, phone_number, business_summary, location_note, referral_reason, estimated_loan_amount, kode_kantor, referrer_id, referrer_office_code,
              assigned_to, assigned_by, assigned_at)
-            VALUES (:name, :phone, :business, :location, :office, :referrer, :referrer_office, :assignee, :assigned_by, :assigned_at)');
+            VALUES (:name, :phone, :business, :location, :reason, :estimated_amount, :office, :referrer, :referrer_office, :assignee, :assigned_by, :assigned_at)');
         $stmt->execute([
             ':name' => $name,
             ':phone' => $phone,
             ':business' => trim((string)($input['business_summary'] ?? '')) ?: null,
             ':location' => trim((string)($input['location_note'] ?? '')) ?: null,
+            ':reason' => $reason,
+            ':estimated_amount' => $estimatedAmount,
             ':office' => $officeCode,
             ':referrer' => $employeeId,
             ':referrer_office' => trim((string)($user['kode_kantor'] ?? '')) ?: null,
@@ -275,10 +298,11 @@ class CreditWorkflowController
 
         $search = trim((string)($params['search'] ?? ''));
         if ($search !== '') {
-            $sql .= ' AND (r.customer_name LIKE :search OR r.phone_number LIKE :search_phone OR r.business_summary LIKE :search_business)';
+            $sql .= ' AND (r.customer_name LIKE :search OR r.phone_number LIKE :search_phone OR r.business_summary LIKE :search_business OR r.referral_reason LIKE :search_reason)';
             $bind[':search'] = '%' . $search . '%';
             $bind[':search_phone'] = '%' . $search . '%';
             $bind[':search_business'] = '%' . $search . '%';
+            $bind[':search_reason'] = '%' . $search . '%';
         }
         $sql .= ' ORDER BY r.updated_at DESC, r.created_at DESC LIMIT 200';
         $stmt = $this->db->prepare($sql);

@@ -4,6 +4,8 @@ CREATE TABLE IF NOT EXISTS `credit_referrals` (
     `phone_number` VARCHAR(30) NOT NULL,
     `business_summary` VARCHAR(255) DEFAULT NULL,
     `location_note` TEXT DEFAULT NULL,
+    `referral_reason` TEXT DEFAULT NULL,
+    `estimated_loan_amount` DECIMAL(20,2) DEFAULT NULL,
     `kode_kantor` VARCHAR(5) NOT NULL,
     `referrer_id` VARCHAR(20) NOT NULL,
     `referrer_office_code` VARCHAR(5) DEFAULT NULL,

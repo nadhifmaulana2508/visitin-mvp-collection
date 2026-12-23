@@ -162,7 +162,9 @@ function App() {
               <Route path="credit" element={<CreditWorkspaceGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditWorkspaceGuard>} />
               <Route path="credit/assignment" element={<CreditAssignmentGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditAssignmentGuard>} />
               <Route path="credit/referrals" element={<CreditReferralGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditReferralGuard>} />
+              <Route path="credit/referrals/:referralId" element={<CreditReferralGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditReferralGuard>} />
               <Route path="credit/pipeline" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditPipelineGuard>} />
+              <Route path="credit/pipeline/:referralId" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditPipelineGuard>} />
               <Route path="credit/agenda" element={appContext?.creditAccess?.isCreditAo && appContext?.creditAccess?.canViewPipeline ? <Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
               <Route path="home" element={<Navigate to="/" replace />} />
               <Route path="setting_rbac" element={appContext?.canManageRbac ? <Suspense fallback={<RouteLoading />}><RbacAdminPage /></Suspense> : <Navigate to="/" replace />} />

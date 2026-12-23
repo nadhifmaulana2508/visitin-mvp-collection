@@ -19,7 +19,7 @@
 
 - Petakan peran: penginput, pejabat penugasan, AO Kredit, analis/pelaksana RAC, pimpinan, dan admin. AO memeriksa SLIK di sistem lain dan memasukkan hasil/statusnya ke Visitin; Visitin tidak memeriksa SLIK langsung. RAC adalah tahap di dalam alur Visitin dan dilakukan jika analis ditetapkan; role pengguna yang menjalankan serta mencatat hasil RAC perlu dikonfirmasi. Komite adalah rapat/proses; AO mencatat hasilnya, bukan akun role Komite.
 - Tetapkan cakupan data per cabang/wilayah/pusat dan siapa yang dapat melihat atau mengubah setiap tahap.
-- Konfirmasi definisi prospek reguler/existing, pengajuan ulang, prospek duplikat, serta siapa AO asal.
+- Konfirmasi definisi prospek reguler/existing, pengajuan ulang, prospek duplikat, serta siapa AO asal. Form Tambah Prospek hanya untuk reguler; jalur existing dimulai terpisah oleh Kabid Pemasaran.
 - Konfirmasi kebijakan SLIK/RAC, otoritas pencatatan hasil, dan aturan penolakan/pengajuan ulang.
 - Putuskan apakah SLA satu hari kerja dan jendela atribusi 90 hari menjadi target awal uji coba atau diganti.
 - Pastikan sumber nilai/plafon pengajuan dan pencairan aktual.
@@ -91,7 +91,8 @@
 
 **Pekerjaan:**
 
-- Bangun list Prospek dan form input reguler/existing.
+- Bangun list Prospek dan form input prospek reguler untuk semua karyawan yang berizin.
+- Rancang jalur prospek existing terpisah yang dimulai Kabid Pemasaran; jangan gabungkan pilihan existing ke form reguler.
 - Dukung pencarian/duplikasi dan tautan pengajuan ulang sesuai keputusan fase 0.
 - Tampilkan status menunggu penugasan, Kesepakatan Pengajuan, Collect Data, SLIK/RAC, dan hasil akhir.
 - Bangun Detail Prospek dengan timeline, data utama, riwayat aktivitas, catatan, pengalihan, dan hasil keputusan.
@@ -108,7 +109,7 @@
 **Pekerjaan:**
 
 - Bangun antrean Penugasan AO dengan filter umur, cabang, asal, dan tenggat.
-- Terapkan penugasan reguler serta penetapan langsung AO input untuk existing yang memenuhi aturan.
+- Terapkan penugasan reguler. Alur existing dari Kabid Pemasaran mengikuti aturan penugasan terpisah yang disepakati.
 - Catat batas waktu, pengingat, keterlambatan, konfirmasi/tindakan pertama, dan pengalihan.
 - Pisahkan waktu menunggu penugasan dari waktu menunggu tindak lanjut AO.
 
@@ -213,5 +214,5 @@ Urutan rilis dapat berubah bila kontrak sumber SLIK/RAC atau pencairan memerluka
 3. **Komite:** field apa yang wajib dicatat AO setelah rapat, misalnya keputusan, tanggal rapat, syarat, plafon yang disetujui, dan alasan jika ditolak/ditunda?
 4. **Pencairan:** sistem/API mana yang menjadi sumber resmi NOA dan nominal aktual, siapa pemiliknya, dan apakah kontrak akses sudah tersedia?
 5. **SLA dan metrik:** apakah 1 hari kerja untuk assignment/tindak lanjut dan 90 hari atribusi boleh dipakai sebagai nilai awal uji coba? Bagaimana kalender libur dan hari efektif ditentukan?
-6. **Prospek:** field minimum apa yang wajib saat pencatatan, bagaimana mengidentifikasi duplikat, serta bagaimana membedakan customer yang sama dengan kesempatan kredit yang berbeda?
+6. **Prospek:** field minimum apa yang wajib saat pencatatan reguler, bagaimana mengidentifikasi duplikat, bagaimana membedakan customer yang sama dengan kesempatan kredit yang berbeda, dan apa langkah awal alur existing yang dimulai Kabid Pemasaran?
 7. **Dokumen:** dokumen apa yang dikumpulkan, apakah perlu unggah ke Visitin, di mana penyimpanannya, dan siapa yang boleh mengaksesnya?

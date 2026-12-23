@@ -26,4 +26,20 @@ foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
     $db->exec($statement);
 }
 
+$columns = [
+    'referral_reason' => 'TEXT DEFAULT NULL',
+    'estimated_loan_amount' => 'DECIMAL(20,2) DEFAULT NULL',
+];
+$columnExists = $db->prepare(
+    'SELECT COUNT(*) FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table_name AND COLUMN_NAME = :column_name'
+);
+foreach ($columns as $column => $definition) {
+    $columnExists->execute([':table_name' => 'credit_referrals', ':column_name' => $column]);
+    if ((int) $columnExists->fetchColumn() === 0) {
+        $db->exec("ALTER TABLE `credit_referrals` ADD COLUMN `{$column}` {$definition}");
+        fwrite(STDOUT, "Kolom ditambahkan: credit_referrals.{$column}\n");
+    }
+}
+
 fwrite(STDOUT, "Tabel workflow Kredit siap di database {$databaseName}.\n");

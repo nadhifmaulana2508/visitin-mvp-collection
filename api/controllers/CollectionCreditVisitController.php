@@ -742,28 +742,31 @@ class CollectionCreditVisitController
         $mimeType = trim((string) ($input['foto_mime_type'] ?? ''));
         $dataUrl = trim((string) ($input['foto_base64'] ?? ''));
         if ($mimeType === '' && $dataUrl === '') return null;
-        if ($mimeType !== 'image/webp' || !preg_match('#^data:image/webp;base64,([A-Za-z0-9+/=]+)$#', $dataUrl, $matches)) {
-            sendResponse(422, 'Foto kunjungan harus dikonversi ke WebP.', null);
+        if (!in_array($mimeType, ['image/webp', 'image/jpeg', 'image/png'], true)
+            || !preg_match('#^data:(image/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$#', $dataUrl, $matches)
+            || $matches[1] !== $mimeType) {
+            sendResponse(422, 'Format foto kunjungan tidak didukung.', null);
         }
-        $binary = base64_decode($matches[1], true);
+        $binary = base64_decode($matches[2], true);
         if ($binary === false || strlen($binary) === 0 || strlen($binary) > 900 * 1024) {
             sendResponse(422, 'Ukuran foto WebP harus di bawah 1 MB.', null);
         }
         $image = function_exists('getimagesizefromstring') ? @getimagesizefromstring($binary) : false;
-        if ($image === false || ($image['mime'] ?? '') !== 'image/webp') sendResponse(422, 'Isi foto WebP tidak valid.', null);
+        if ($image === false || ($image['mime'] ?? '') !== $mimeType) sendResponse(422, 'Isi foto tidak cocok dengan tipe yang dikirim.', null);
 
         $folder = __DIR__ . '/../../uploads/collection_credit_visits/';
         if (!is_dir($folder) && !mkdir($folder, 0755, true) && !is_dir($folder)) {
             sendResponse(500, 'Folder foto kunjungan tidak dapat dibuat.', null);
         }
-        $filename = 'credit_visit_' . date('Ymd_His') . '_' . bin2hex(random_bytes(6)) . '.webp';
+        $extension = match ($mimeType) { 'image/jpeg' => 'jpg', 'image/png' => 'png', default => 'webp' };
+        $filename = 'credit_visit_' . date('Ymd_His') . '_' . bin2hex(random_bytes(6)) . '.' . $extension;
         if (file_put_contents($folder . $filename, $binary, LOCK_EX) === false) sendResponse(500, 'Foto kunjungan gagal disimpan.', null);
         return 'uploads/collection_credit_visits/' . $filename;
     }
 
     private function deleteSavedPhoto(string $path): void
     {
-        if (!preg_match('#^uploads/collection_credit_visits/[A-Za-z0-9_.-]+\.webp$#', $path)) return;
+        if (!preg_match('#^uploads/collection_credit_visits/[A-Za-z0-9_.-]+\.(?:webp|jpg|png)$#', $path)) return;
         $fullPath = __DIR__ . '/../../' . $path;
         if (is_file($fullPath)) @unlink($fullPath);
     }

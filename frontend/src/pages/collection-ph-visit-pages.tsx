@@ -49,7 +49,7 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { appContext } from '@/lib/app-context'
 import { clearPhDebtorCache, formatPhCurrency, formatPhDate, isPhBalanceSettled, loadPhDebtor, phVisitBlockedReason, PhApiError, type PhDebtor } from '@/lib/collection-ph-api'
 import { createPhVisit, exportPhVisitRecapExcel, loadPhVisit, loadPhVisitActionCatalog, loadPhVisitHistory, loadPhVisits, loadPhVisitSummary, phVisitPhotoUrl, PhVisitApiError, type PhVisit, type PhVisitAction, type PhVisitHistoryResponse, type PhVisitListResponse, type PhVisitPersonOption, type PhVisitSummaryResponse } from '@/lib/collection-ph-visit-api'
-import { compressPhotoToWebp, isSupportedVisitPhoto, maxVisitSourcePhotoBytes } from '@/lib/visit-photo'
+import { compressPhoto, isSupportedVisitPhoto, maxVisitSourcePhotoBytes } from '@/lib/visit-photo'
 
 const actionCodes = [
   { value: 'ALM', label: 'ALM · Almarhum' },
@@ -815,12 +815,12 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
     setPhotoMimeType('')
     setPhotoProcessing(true)
     try {
-      const compressed = await compressPhotoToWebp(file)
+      const compressed = await compressPhoto(file)
       const outputName = file.name.replace(/\.[^.]+$/, '') || `kunjungan-${Date.now()}`
-      setPhotoName(`${outputName}.webp`)
+      setPhotoName(`${outputName}.${compressed.mimeType.split('/')[1]}`)
       setPhotoSize(compressed.blob.size)
       setPhotoData(compressed.dataUrl)
-      setPhotoMimeType('image/webp')
+      setPhotoMimeType(compressed.mimeType)
     } catch (error) {
       setPhotoName('')
       setPhotoSize(0)
@@ -948,7 +948,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
       toast.error('Lokasi wajib diambil', { description: 'Izinkan akses lokasi browser dan ambil lokasi sebelum menyimpan kunjungan.' })
       return
     }
-    if (!photoData || photoMimeType !== 'image/webp') {
+    if (!photoData || !photoMimeType) {
       toast.error('Foto kunjungan wajib dilampirkan', { description: 'Ambil foto atau pilih foto dari perangkat sebelum menyimpan kunjungan.' })
       return
     }
@@ -1014,7 +1014,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
               <section className="ph-visit-form-section"><div className="ph-visit-form-section-title"><span>{needsPromise ? '03' : '02'}</span><div><strong>Catatan</strong><small>Ringkasan hasil di lapangan.</small></div></div><div className="form-field"><Label htmlFor="ph-visit-note">Keterangan <span className="required-star">*</span></Label><Textarea id="ph-visit-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Tuliskan hasil kunjungan…" required minLength={3} rows={4} /></div></section>
               <section className="ph-visit-form-section"><div className="ph-visit-form-section-title"><span>{needsPromise ? '04' : '03'}</span><div><strong>Lokasi dan foto <span className="required-star">*</span></strong><small>Lokasi perangkat dan foto wajib sebelum kunjungan disimpan.</small></div></div>
                 <div className="form-field"><Label htmlFor="ph-visit-device-location">Lokasi perangkat <span className="required-star">*</span></Label><div className="ph-visit-location-row"><div className="ph-visit-address-box"><MapPinned size={15} aria-hidden="true" /><span aria-live="polite" title={coordinates ? `Lintang ${coordinates.latitude.toFixed(6)}, bujur ${coordinates.longitude.toFixed(6)}` : undefined}>{coordinates ? `${coordinates.latitude.toFixed(6)}, ${coordinates.longitude.toFixed(6)}` : 'Lokasi belum diambil'}</span></div><Button id="ph-visit-device-location" type="button" size="sm" variant="outline" className="ph-visit-location-button" onClick={locateDevice} disabled={locating}><Navigation size={14} /> {locating ? 'Mengambil…' : locationPermissionDenied ? 'Minta izin lagi' : locationError ? 'Coba lagi' : coordinates ? 'Ulangi' : 'Ambil lokasi'}</Button></div><span className="field-hint">{locationError ? <span className="field-error" role="alert">{locationError}</span> : 'Browser akan meminta izin lokasi saat tombol ditekan.'}</span></div>
-                <div className="form-field"><Label htmlFor="ph-visit-photo-upload">Foto kunjungan <span className="required-star">*</span></Label><div className="ph-visit-photo-actions"><Button type="button" variant="outline" onClick={() => void openCamera()} disabled={photoProcessing}><Camera size={15} /> Ambil foto</Button><Button type="button" variant="outline" onClick={() => photoInputRef.current?.click()} disabled={photoProcessing}><Upload size={15} /> Pilih foto</Button><Input ref={photoInputRef} id="ph-visit-photo-upload" className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" aria-label="Pilih foto dari perangkat" onChange={(event) => void handlePhotoChange(event.target.files?.[0])} /></div><span className="field-hint">{photoProcessing ? 'Mengompres foto ke WebP…' : 'Wajib dilampirkan. Foto JPG/PNG/WebP/HEIC/HEIF maks. 10 MB; otomatis dikompres ke WebP di bawah 1 MB.'}</span>{photoError && <span className="field-error" role="alert">{photoError}</span>}{photoData && <div className="ph-visit-photo-preview-wrap"><img className="ph-visit-photo-preview" src={photoData} alt={`Pratinjau foto kunjungan ${debtor.nama_nasabah || debtor.nomor_rekening}`} /><div className="ph-visit-photo-selected"><FileImage size={15} /><span>{photoName} · {Math.ceil(photoSize / 1024)} KB</span><Button type="button" variant="ghost" size="sm" onClick={() => void handlePhotoChange()}>Hapus foto</Button></div></div>}</div>
+                <div className="form-field"><Label htmlFor="ph-visit-photo-upload">Foto kunjungan <span className="required-star">*</span></Label><div className="ph-visit-photo-actions"><Button type="button" variant="outline" onClick={() => void openCamera()} disabled={photoProcessing}><Camera size={15} /> Ambil foto</Button><Button type="button" variant="outline" onClick={() => photoInputRef.current?.click()} disabled={photoProcessing}><Upload size={15} /> Pilih foto</Button><Input ref={photoInputRef} id="ph-visit-photo-upload" className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" aria-label="Pilih foto dari perangkat" onChange={(event) => void handlePhotoChange(event.target.files?.[0])} /></div><span className="field-hint">{photoProcessing ? 'Mengompres foto…' : 'Wajib dilampirkan. Foto JPG/PNG/WebP/HEIC/HEIF maks. 10 MB; otomatis dikompres ke format yang didukung di bawah 1 MB.'}</span>{photoError && <span className="field-error" role="alert">{photoError}</span>}{photoData && <div className="ph-visit-photo-preview-wrap"><img className="ph-visit-photo-preview" src={photoData} alt={`Pratinjau foto kunjungan ${debtor.nama_nasabah || debtor.nomor_rekening}`} /><div className="ph-visit-photo-selected"><FileImage size={15} /><span>{photoName} · {Math.ceil(photoSize / 1024)} KB</span><Button type="button" variant="ghost" size="sm" onClick={() => void handlePhotoChange()}>Hapus foto</Button></div></div>}</div>
               </section>
               <div className="ph-visit-form-actions"><span><UserRound size={14} /> Petugas: {appContext?.user?.name || 'Pengguna aktif'}</span><div><Button asChild variant="outline"><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>Batal</Link></Button><Button type="submit" className="primary-action" disabled={!!visitBlockedReason || saving || photoProcessing || actionCatalogLoading || !!actionCatalogError || !actionCode || !location || !person || !note.trim() || !coordinates || !photoData || (needsPromise && (!promiseAmountDigits || !promiseDate || maxPromiseAmount === null || promiseAmountExceedsBalance))}>{saving ? 'Menyimpan…' : 'Simpan kunjungan'} <Check size={15} /></Button></div></div>
             </form></CardContent>

@@ -20,17 +20,21 @@ Menu utama Kredit terdiri dari lima halaman:
 
 **Detail Prospek** adalah halaman detail yang dibuka dari Prospek atau Pipeline, bukan menu utama. Detail memuat riwayat tahap, aktivitas, pemeriksaan, dokumen, keputusan, pengalihan AO, dan pencairan terkait.
 
+### Form Tambah Prospek Reguler
+
+Form ditujukan kepada semua karyawan yang berizin dan tidak meminta input Existing. Field wajib: nama calon debitur, nomor HP/WhatsApp, cabang tujuan, dan kebutuhan/alasan referal singkat. Field opsional: usaha/pekerjaan, lokasi singkat, dan perkiraan kebutuhan kredit. Penginput dan waktu input diambil otomatis dari sesi. Detail pemeriksaan kredit tidak diminta pada form awal.
+
 ## 3. Entitas dan siklus prospek
 
 Prospek dan Pipeline adalah **satu entitas dengan fase berbeda**, bukan dua catatan atau tabel bisnis yang terpisah. Satu prospek memiliki satu ID sepanjang siklusnya. Menu Prospek dan Pipeline menampilkan fase kerja berbeda dari kumpulan prospek yang sama.
 
-Setiap kebutuhan/pengajuan kredit menjadi satu prospek. Pengajuan ulang atau kebutuhan kredit baru dibuat sebagai prospek baru yang ditautkan ke prospek sebelumnya. Riwayat lama tetap tersimpan.
+Setiap kebutuhan/pengajuan kredit menjadi satu prospek. Pengajuan ulang atau kebutuhan kredit baru dibuat sebagai prospek baru yang ditautkan ke prospek sebelumnya. Riwayat lama tetap tersimpan. Jalur input prospek reguler dan jalur prospek existing dari Kabid Pemasaran dibedakan sejak awal.
 
 Setiap perubahan tahap perlu menyimpan waktu masuk/keluar, pemilik tahap, aktor perubahan, dan alasan bila tertahan, dikembalikan, atau dialihkan.
 
 ## 4. Alur dan kriteria tahap
 
-1. **Pencatatan Prospek** — prospek reguler masuk antrean penugasan. Prospek existing yang sesuai domain dan cabang AO penginput dapat langsung ditangani AO tersebut.
+1. **Pencatatan Prospek Reguler** — form Tambah Prospek hanya mencatat prospek reguler dari karyawan. Prospek reguler masuk antrean penugasan. Prospek existing menggunakan alur terpisah yang dimulai oleh Kabid Pemasaran; prospek existing tidak dipilih atau dibuat dari form Tambah Prospek reguler.
 2. **Penugasan AO** — prospek reguler ditetapkan kepada AO oleh pejabat berwenang.
 3. **Follow-up** — aktivitas tindak lanjut awal dicatat. Follow-up bukan Kunjungan New.
 4. **Kesepakatan Pengajuan** — nama ini menggantikan istilah “Closing Kesepakatan”. Tahap dimulai saat calon debitur setuju melanjutkan pengajuan dan berakhir saat proses pengumpulan persyaratan dimulai.
@@ -59,7 +63,7 @@ Pengajuan ulang dibuat sebagai prospek baru yang ditautkan ke prospek lama. Masa
 - Prospek reguler berstatus **Menunggu Penugasan** sampai pejabat penugasan menetapkan AO.
 - Usulan batas penugasan: maksimal **1 hari kerja** sejak prospek dicatat.
 - Usulan batas tindak lanjut pertama AO: maksimal **1 hari kerja** sejak penugasan.
-- Prospek existing yang memenuhi aturan masuk langsung ke AO penginput, tanpa antrean penugasan; batas tindak lanjut pertama tetap berlaku.
+- Prospek existing mengikuti alur terpisah yang dimulai Kabid Pemasaran; perlakuan penugasan dan SLA untuk alur existing perlu ditetapkan terpisah.
 - Jika batas terlewati, tandai terlambat dan tampilkan di antrean pejabat untuk tindak lanjut atau pengalihan. Simpan riwayat pengalihan dan alasannya.
 - Dashboard membedakan waktu menunggu penugasan dari waktu menunggu tindakan AO.
 

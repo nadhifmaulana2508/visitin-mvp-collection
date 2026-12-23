@@ -3523,17 +3523,17 @@ class CollectionPhController
                 sendResponse(422, 'Foto kunjungan wajib dilampirkan sebelum kunjungan disimpan.', null);
             }
             if ($photoBase64 !== '' || $photoMime !== '') {
-                if ($photoMime !== 'image/webp') {
-                    sendResponse(422, 'Foto kunjungan harus dikonversi ke WebP.', null);
+                if (!in_array($photoMime, ['image/webp', 'image/jpeg', 'image/png'], true)) {
+                    sendResponse(422, 'Format foto kunjungan tidak didukung.', null);
                 }
-                $encoded = preg_replace('#^data:image/webp;base64,#i', '', $photoBase64);
+                $encoded = preg_replace('#^data:' . preg_quote($photoMime, '#') . ';base64,#i', '', $photoBase64);
                 $decodedPhoto = is_string($encoded) ? base64_decode($encoded, true) : false;
                 if ($decodedPhoto === false || $decodedPhoto === '' || strlen($decodedPhoto) >= 1024 * 1024) {
                     sendResponse(422, 'Foto tidak valid atau harus berukuran di bawah 1 MB.', null);
                 }
                 $image = function_exists('getimagesizefromstring') ? @getimagesizefromstring($decodedPhoto) : false;
                 if (!is_array($image) || ($image['mime'] ?? '') !== $photoMime) {
-                    sendResponse(422, 'Isi file foto tidak cocok dengan tipe WebP.', null);
+                    sendResponse(422, 'Isi file foto tidak cocok dengan tipe yang dikirim.', null);
                 }
                 $photoData = $decodedPhoto;
             } else {

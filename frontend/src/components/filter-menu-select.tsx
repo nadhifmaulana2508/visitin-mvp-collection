@@ -1,7 +1,8 @@
-import { Fragment, type ReactNode } from 'react'
-import { Check, ChevronDown } from 'lucide-react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, Search } from 'lucide-react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,6 +31,8 @@ type FilterMenuSelectProps = {
   contentClassName?: string
   disabled?: boolean
   inline?: boolean
+  searchable?: boolean
+  searchPlaceholder?: string
 }
 
 export function FilterMenuSelect({
@@ -43,8 +46,16 @@ export function FilterMenuSelect({
   contentClassName,
   disabled = false,
   inline = false,
+  searchable = false,
+  searchPlaceholder = 'Cari pilihan…',
 }: FilterMenuSelectProps) {
+  const [search, setSearch] = useState('')
   const selectedOption = options.find((option) => option.value === value)
+  const visibleOptions = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase('id-ID')
+    if (!query) return options
+    return options.filter((option) => typeof option.label === 'string' && option.label.toLocaleLowerCase('id-ID').includes(query))
+  }, [options, search])
 
   if (inline) {
     return (
@@ -65,7 +76,7 @@ export function FilterMenuSelect({
   }
 
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} onOpenChange={(open) => { if (!open) setSearch('') }}>
       <DropdownMenuTrigger asChild>
         <Button
           id={id}
@@ -79,10 +90,11 @@ export function FilterMenuSelect({
           <ChevronDown aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" sideOffset={4} className={cn('filter-menu-select-content', contentClassName)}>
+      <DropdownMenuContent align="start" sideOffset={4} className={cn('filter-menu-select-content', searchable && 'filter-menu-select-searchable', contentClassName)}>
+        {searchable && <div className="filter-menu-select-search"><Search size={14} aria-hidden="true" /><Input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => event.stopPropagation()} placeholder={searchPlaceholder} aria-label={searchPlaceholder} /></div>}
         <DropdownMenuRadioGroup value={value} onValueChange={onValueChange}>
-          {options.map((option, index) => {
-            const startsGroup = Boolean(option.group && option.group !== options[index - 1]?.group)
+          {visibleOptions.map((option, index) => {
+            const startsGroup = Boolean(option.group && option.group !== visibleOptions[index - 1]?.group)
 
             return (
               <Fragment key={option.value}>
@@ -97,6 +109,7 @@ export function FilterMenuSelect({
               </Fragment>
             )
           })}
+          {visibleOptions.length === 0 && <div className="filter-menu-select-empty">Pilihan tidak ditemukan.</div>}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
