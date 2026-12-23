@@ -2062,6 +2062,8 @@
 .ph-mapping-table th:nth-child(2), .ph-mapping-table td:nth-child(2), .ph-mapping-table th:nth-child(3), .ph-mapping-table td:nth-child(3), .ph-mapping-table th:nth-child(4), .ph-mapping-table td:nth-child(4), .ph-mapping-table th:nth-child(5), .ph-mapping-table td:nth-child(5) { text-align: center; }
 .ph-mapping-table th:nth-child(6), .ph-mapping-table td:nth-child(6), .ph-mapping-table th:nth-child(7), .ph-mapping-table td:nth-child(7), .ph-mapping-table th:nth-child(8), .ph-mapping-table td:nth-child(8) { text-align: right; white-space: nowrap; }
 .ph-mapping-table th:last-child, .ph-mapping-table td:last-child { text-align: center; white-space: nowrap; }
+.ph-mapping-metric-link { display: inline-flex; min-width: 2.5rem; min-height: 2rem; align-items: center; justify-content: center; border-radius: 6px; color: inherit; font-variant-numeric: tabular-nums; text-decoration: none; }
+.ph-mapping-metric-link:hover, .ph-mapping-metric-link:focus-visible { background: var(--accent); color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 .ph-mapping-employee-link { display: inline-flex; flex-direction: column; color: var(--foreground); text-decoration: none; }
 .ph-mapping-employee-link:hover strong { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 .ph-mapping-employee-link small, .ph-mapping-account-table td small { display: block; margin-top: 3px; color: var(--muted-foreground); font-size: 11px; }
@@ -2226,6 +2228,12 @@
   .ph-mapping-employee-mobile-link > div:first-child strong { color: var(--foreground); font-size: 13px; font-weight: 600; }
   .ph-mapping-employee-mobile-link > div:first-child span, .ph-mapping-employee-mobile-link > small { color: var(--muted-foreground); font-size: 11px; }
   .ph-mapping-employee-mobile-link > small { line-height: 1.4; }
+  .ph-mapping-employee-mobile-name { display: grid; gap: 3px; color: inherit; text-decoration: none; }
+  .ph-mapping-mobile-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .ph-mapping-mobile-metrics a { display: grid; min-width: 0; gap: 3px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; color: inherit; text-decoration: none; }
+  .ph-mapping-mobile-metrics a:hover, .ph-mapping-mobile-metrics a:focus-visible { border-color: var(--primary); background: var(--accent); }
+  .ph-mapping-mobile-metrics span { color: var(--muted-foreground); font-size: 10px; line-height: 1.25; }
+  .ph-mapping-mobile-metrics strong { color: var(--foreground); font-size: 13px; }
   .ph-mapping-employee-mobile-actions { display: flex; flex: 0 0 auto; align-items: center; padding: 7px 5px 0 0; }
   .ph-mapping-office-mobile-card { gap: 8px; border: 0; padding: 12px; }
   .ph-mapping-office-mobile-card > div:first-child { display: grid; gap: 3px; }

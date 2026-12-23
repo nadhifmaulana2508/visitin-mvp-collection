@@ -2060,7 +2060,7 @@ class CollectionPhController
         }
         $visitFrequency = $this->queryString($query, 'visit_frequency', 10);
         if ($visitFrequency === '') $visitFrequency = 'all';
-        if (!in_array($visitFrequency, ['all', '0', '1', '2_3', '4_plus'], true)) {
+        if (!in_array($visitFrequency, ['all', '0', '1', '2_3', '4_plus', 'visited'], true)) {
             sendResponse(422, 'Filter frekuensi kunjungan tidak valid.', null);
         }
         $promiseActionInput = $this->queryString($query, 'promise_action', 8);
@@ -2166,6 +2166,7 @@ class CollectionPhController
                 '1' => $visitCountFilter . ' = 1',
                 '2_3' => $visitCountFilter . ' BETWEEN 2 AND 3',
                 '4_plus' => $visitCountFilter . ' >= 4',
+                'visited' => $visitCountFilter . ' > 0',
             };
             $summaryConditions[] = $frequencyCondition;
         }
