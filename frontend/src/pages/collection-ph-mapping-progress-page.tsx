@@ -216,6 +216,17 @@ export function CollectionPhMappingProgressPage() {
     if (korwil !== 'all') params.set('korwil', korwil)
     return params
   }
+  const employeeMetricHref = (item: PhMappingProgressItem, metric: 'accounts' | 'visited' | 'visits') => {
+    const params = employeeDetailParams(item)
+    params.set('visit_from', visitDateRange?.from || dayAfter(created))
+    params.set('mapping_metric', metric)
+    return `/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`
+  }
+  const metricCountLink = (item: PhMappingProgressItem, metric: 'accounts' | 'visited' | 'visits', value: number, label: string) => (
+    <Link className="ph-mapping-metric-link" to={employeeMetricHref(item, metric)} aria-label={`${label} ${countFormatter.format(value)} untuk ${item.employee_name}`}>
+      {countFormatter.format(value)}
+    </Link>
+  )
   const employeeColumns: ColumnDef<PhMappingProgressItem>[] = [
     { accessorKey: 'employee_name', id: 'employee', header: 'Pegawai', cell: ({ row }) => {
       const item = row.original
@@ -224,9 +235,9 @@ export function CollectionPhMappingProgressPage() {
       return <Link className="ph-mapping-employee-link" to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><strong>{item.employee_name}</strong><small>{item.employee_id}{item.employee_job_position ? ` · ${item.employee_job_position}` : ''}</small></Link>
     } },
     { accessorKey: 'office_names', id: 'office', header: 'Kantor', cell: ({ row }) => row.original.office_count === 1 ? row.original.office_names : `${countFormatter.format(row.original.office_count)} kantor` },
-    { accessorKey: 'assigned_accounts', id: 'accounts', header: 'Rekening dipetakan', cell: ({ row }) => countFormatter.format(row.original.assigned_accounts) },
-    { accessorKey: 'visited_accounts', id: 'visitedAccounts', header: 'Debitur dikunjungi', cell: ({ row }) => countFormatter.format(row.original.visited_accounts) },
-    { accessorKey: 'visit_count', id: 'visits', header: 'Kunjungan', cell: ({ row }) => countFormatter.format(row.original.visit_count) },
+    { accessorKey: 'assigned_accounts', id: 'accounts', header: 'Rekening dipetakan', cell: ({ row }) => metricCountLink(row.original, 'accounts', row.original.assigned_accounts, 'Rekening dipetakan') },
+    { accessorKey: 'visited_accounts', id: 'visitedAccounts', header: 'Debitur dikunjungi', cell: ({ row }) => metricCountLink(row.original, 'visited', row.original.visited_accounts, 'Debitur dikunjungi') },
+    { accessorKey: 'visit_count', id: 'visits', header: 'Kunjungan', cell: ({ row }) => metricCountLink(row.original, 'visits', row.original.visit_count, 'Kunjungan') },
     { accessorKey: 'total_amount_call', id: 'amountCall', header: 'Amount Call', cell: ({ row }) => <strong>{formatPhCurrency(row.original.total_amount_call)}</strong> },
     { accessorKey: 'total_promise_amount', id: 'promiseAmount', header: 'Nominal janji bayar', cell: ({ row }) => <strong>{formatPhCurrency(row.original.total_promise_amount)}</strong> },
     { accessorKey: 'total_saldo_ph', id: 'phBalance', header: 'Sisa saldo PH', cell: ({ row }) => formatPhCurrency(row.original.total_saldo_ph) },
@@ -439,7 +450,7 @@ export function CollectionPhMappingProgressPage() {
             renderMobileRow={({ original: item }) => {
               if (item.team_type === 'dpk') return <div className="ph-mapping-employee-mobile"><div className="ph-mapping-employee-mobile-link"><div><strong>Tim DPK</strong><span>Rekening DPK yang sudah dipetakan</span></div><Badge variant="secondary">{countFormatter.format(item.assigned_accounts)} rekening</Badge><small>{item.office_count === 1 ? item.office_names : `${countFormatter.format(item.office_count)} kantor`} · {countFormatter.format(item.visited_accounts)} debitur dikunjungi</small><div className="ph-visit-mobile-values"><span>Amount Call<strong>{formatPhCurrency(item.total_amount_call)}</strong></span><span>Nominal janji bayar<strong>{formatPhCurrency(item.total_promise_amount)}</strong></span><span>Kunjungan<strong>{countFormatter.format(item.visit_count)}</strong></span><span>Sisa saldo PH<strong>{formatPhCurrency(item.total_saldo_ph)}</strong></span></div></div></div>
               const params = employeeDetailParams(item)
-              return <div className="ph-mapping-employee-mobile"><Link to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`} className="ph-mapping-employee-mobile-link"><div><strong>{item.employee_name}</strong><span>{item.employee_id} · {item.employee_job_position || 'Pegawai'}</span></div><Badge variant="secondary">{countFormatter.format(item.assigned_accounts)} rekening</Badge><small>{item.office_count === 1 ? item.office_names : `${countFormatter.format(item.office_count)} kantor`} · {countFormatter.format(item.visited_accounts)} debitur dikunjungi</small><div className="ph-visit-mobile-values"><span>Amount Call<strong>{formatPhCurrency(item.total_amount_call)}</strong></span><span>Nominal janji bayar<strong>{formatPhCurrency(item.total_promise_amount)}</strong></span><span>Kunjungan<strong>{countFormatter.format(item.visit_count)}</strong></span><span>Sisa saldo PH<strong>{formatPhCurrency(item.total_saldo_ph)}</strong></span></div></Link><div className="ph-mapping-employee-mobile-actions"><Button asChild variant="ghost" size="icon-sm" aria-label={`Lihat rekening mapping ${item.employee_name}`}><Link to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><ArrowRight size={15} /></Link></Button>{canDeleteMapping && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Hapus mapping ${item.employee_name}`} onClick={() => setDeleteTarget(item)}><Trash2 size={15} /></Button>}</div></div>
+              return <div className="ph-mapping-employee-mobile"><div className="ph-mapping-employee-mobile-link"><Link className="ph-mapping-employee-mobile-name" to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><strong>{item.employee_name}</strong><span>{item.employee_id} · {item.employee_job_position || 'Pegawai'}</span></Link><small>{item.office_count === 1 ? item.office_names : `${countFormatter.format(item.office_count)} kantor`}</small><div className="ph-mapping-mobile-metrics"><Link to={employeeMetricHref(item, 'accounts')}><span>Rekening dipetakan</span><strong>{countFormatter.format(item.assigned_accounts)}</strong></Link><Link to={employeeMetricHref(item, 'visited')}><span>Debitur dikunjungi</span><strong>{countFormatter.format(item.visited_accounts)}</strong></Link><Link to={employeeMetricHref(item, 'visits')}><span>Kunjungan</span><strong>{countFormatter.format(item.visit_count)}</strong></Link></div><div className="ph-visit-mobile-values"><span>Amount Call<strong>{formatPhCurrency(item.total_amount_call)}</strong></span><span>Nominal janji bayar<strong>{formatPhCurrency(item.total_promise_amount)}</strong></span><span>Sisa saldo PH<strong>{formatPhCurrency(item.total_saldo_ph)}</strong></span></div></div><div className="ph-mapping-employee-mobile-actions"><Button asChild variant="ghost" size="icon-sm" aria-label={`Lihat rekening mapping ${item.employee_name}`}><Link to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><ArrowRight size={15} /></Link></Button>{canDeleteMapping && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Hapus mapping ${item.employee_name}`} onClick={() => setDeleteTarget(item)}><Trash2 size={15} /></Button>}</div></div>
             }}
           />
         </> : !error && <PageStatus state="empty" message={recapMode === 'office' ? 'Belum ada data kantor untuk filter ini.' : 'Coba ubah filter kantor, pegawai, atau tanggal snapshot.'} />}
@@ -504,11 +515,19 @@ export function CollectionPhMappingAccountsPage() {
   const [pageSize, setPageSize] = useState('25')
   const [office, setOffice] = useState(snapshot.office)
   const [korwil, setKorwil] = useState(snapshot.korwil)
+  const metric = searchParams.get('mapping_metric') || 'accounts'
+  const visitFrom = searchParams.get('visit_from') || dayAfter(snapshot.created)
 
   const accountsQuery = useQuery({
-    queryKey: ['collection', 'ph-mapping-accounts', basePath, employeeId, snapshot.created, snapshot.actualDate, page, pageSize, search, office, korwil],
+    queryKey: ['collection', 'ph-mapping-accounts', basePath, employeeId, snapshot.created, snapshot.actualDate, visitFrom, metric, page, pageSize, search, office, korwil],
     queryFn: ({ signal }) => {
     const params = new URLSearchParams({ employee_id: employeeId, created: snapshot.created, actual_date: snapshot.actualDate, page: String(page), per_page: pageSize })
+    params.set('range_start', visitFrom)
+    if (metric === 'visited' || metric === 'visits') params.set('visit_frequency', 'visited')
+    if (metric === 'visits') {
+      params.set('sort_by', 'visit_frequency')
+      params.set('sort_dir', 'desc')
+    }
     if (search.trim()) params.set('q', search.trim())
     if (office !== 'all') params.set('kode_kantor', office)
     if (korwil !== 'all') params.set('korwil', korwil)
@@ -521,8 +540,10 @@ export function CollectionPhMappingAccountsPage() {
   const error = accountsQuery.error instanceof Error ? accountsQuery.error.message : ''
 
   const employeeName = searchParams.get('employee_name') || data?.items[0]?.pic_employee_name || employeeId
+  const metricLabel = metric === 'visited' ? 'Debitur yang dikunjungi' : metric === 'visits' ? 'Rekening dengan kunjungan (urut jumlah kunjungan)' : 'Semua rekening yang dipetakan'
   const canOpenAccountDetail = appContext?.menuAccess?.collection?.['hapus-buku'] !== false
   const backParams = new URLSearchParams({ created: snapshot.created, actual_date: snapshot.actualDate })
+  backParams.set('visit_from', visitFrom)
   if (office !== 'all') backParams.set('kode_kantor', office)
   if (korwil !== 'all') backParams.set('korwil', korwil)
   const activeFilters = Number(pageSize !== '25') + Number(search !== '')
@@ -533,13 +554,13 @@ export function CollectionPhMappingAccountsPage() {
       className="ph-mapping-heading ph-mapping-detail-heading"
       eyebrow={<div className="overline"><MapPin size={13} /> Progres mapping PH</div>}
       title={employeeName}
-      description={`${employeeId} · Rekening PH yang dipetakan · Closing ${formatPhDate(snapshot.created)} · Actual ${formatPhDate(snapshot.actualDate)}`}
+      description={`${employeeId} · ${metricLabel} · Closing ${formatPhDate(snapshot.created)} · Actual ${formatPhDate(snapshot.actualDate)}`}
       actions={<Button asChild variant="outline"><Link to={`/collection/hapus-buku/progres-mapping?${backParams}`}><ArrowLeft size={15} /> Kembali ke progres</Link></Button>}
     />
     <Card className="panel-card ph-visit-recap-card">
       <CardContent className="ph-visit-recap-content" aria-busy={loading}>
         <div className="ph-visit-recap-toolbar">
-          <div className="ph-mapping-filter-summary"><Badge variant="outline">{office !== 'all' ? data?.offices.find((item) => item.kode_kantor === office)?.nama_kantor || `Kantor ${office}` : korwil !== 'all' ? data?.korwils.find((item) => item.key === korwil)?.label || data?.scope.label : data?.scope.label || 'Cakupan akses akun'}</Badge><span>{data ? `${countFormatter.format(data.summary.total_accounts)} rekening` : 'Rekening terpetakan'}</span></div>
+          <div className="ph-mapping-filter-summary"><Badge variant="outline">{office !== 'all' ? data?.offices.find((item) => item.kode_kantor === office)?.nama_kantor || `Kantor ${office}` : korwil !== 'all' ? data?.korwils.find((item) => item.key === korwil)?.label || data?.scope.label : data?.scope.label || 'Cakupan akses akun'}</Badge><Badge variant="secondary">{metricLabel}</Badge><span>{data ? `${countFormatter.format(data.summary.total_accounts)} rekening` : 'Rekening terpetakan'}</span></div>
           <div className="ph-mapping-detail-actions"><Input className="ph-mapping-search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Cari nama atau nomor rekening" aria-label="Cari rekening mapping" /><CollectionFiltersPopover offices={data?.offices || []} korwils={data?.korwils || []} korwilValue={korwil} officeValue={office} additionalActiveCount={activeFilters} onKorwilChange={(value) => { setKorwil(value); setPage(1) }} onOfficeChange={(value) => { setOffice(value); setPage(1) }} onResetAdditional={resetDetailFilters}><div className="collection-office-filter-field"><Label htmlFor="ph-mapping-detail-page-size">Jumlah baris</Label><FilterMenuSelect id="ph-mapping-detail-page-size" ariaLabel="Jumlah baris" value={pageSize} onValueChange={(value) => { setPageSize(value); setPage(1) }} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /></div></CollectionFiltersPopover></div>
         </div>
         {!loading && error && <PageStatus state="error" message={error} />}

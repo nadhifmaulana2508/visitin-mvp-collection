@@ -188,7 +188,12 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
           <span className="nav-group-count">{visibleCollectionLinks.length}</span>
         </div>
         {visibleCollectionLinks.map(({ line, icon: Icon }) => (
-          <NavLink key={line} to={`/collection/${line}`} onClick={onNavigate} data-grid-active={line === 'hapus-buku' ? String(pathname === '/collection/hapus-buku' || (pathname.startsWith('/collection/hapus-buku/') && !pathname.includes('/kunjungan') && !pathname.includes('/progres-mapping') && !pathname.includes('/laporan'))) : undefined} className={({ isActive }) => `nav-link collection-nav-link${isActive ? ' active' : ''}`} title={lineInfo[line].label}>
+          <NavLink key={line} to={`/collection/${line}`} onClick={onNavigate} data-grid-active={line === 'hapus-buku' ? String(pathname === '/collection/hapus-buku' || (pathname.startsWith('/collection/hapus-buku/') && !pathname.includes('/kunjungan') && !pathname.includes('/progres-mapping') && !pathname.includes('/laporan'))) : undefined} className={({ isActive }) => {
+            const lineActive = line === 'hapus-buku'
+              ? pathname === '/collection/hapus-buku' || (pathname.startsWith('/collection/hapus-buku/') && !pathname.includes('/kunjungan') && !pathname.includes('/progres-mapping') && !pathname.includes('/laporan'))
+              : isActive
+            return `nav-link collection-nav-link${lineActive ? ' active' : ''}`
+          }} title={lineInfo[line].label}>
             <Icon size={18} />
             <span className="nav-label">{lineInfo[line].label}</span>
           </NavLink>
