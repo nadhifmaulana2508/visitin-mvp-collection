@@ -2474,7 +2474,10 @@ class CollectionPhController
                             ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_code,
                         (SELECT lv.created_at FROM collection_ph_visits lv
                             WHERE lv.ph_account_id = p.id
-                            ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_at
+                            ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_at,
+                        (SELECT lv.keterangan FROM collection_ph_visits lv
+                            WHERE lv.ph_account_id = p.id
+                            ORDER BY lv.created_at DESC, lv.id DESC LIMIT 1) AS last_visit_note
                  ' . $joinedFrom . $where . '
                  ORDER BY ' . $phOrderBy . '
                  ' . ($exportXlsx ? '' : 'LIMIT :limit OFFSET :offset')
