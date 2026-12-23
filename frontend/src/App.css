@@ -2193,6 +2193,16 @@
   .ph-visit-recap-kpis .visitin-kpi-value-row.is-compact strong { font-size: clamp(11px, 7cqi, 16px); white-space: nowrap; overflow-wrap: normal; }
   .ph-visit-recap-kpis .visitin-kpi-trend-row { flex-wrap: wrap; gap: 3px 5px; }
   .ph-visit-recap-kpis .visitin-kpi-trend-context { white-space: nowrap; }
+  .ph-mapping-progress-page .ph-visit-recap-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; overflow: visible; border: 0; border-radius: 0; background: transparent; }
+  .ph-mapping-progress-page .ph-visit-recap-kpis .visitin-kpi { min-height: 72px; aspect-ratio: auto; align-items: flex-start; gap: 5px; border: 1px solid var(--border); border-radius: 7px; padding: 9px; background: var(--card); }
+  .ph-mapping-progress-page .ph-visit-recap-kpis .visitin-kpi:nth-child(odd):last-child:not(:first-child) { grid-column: 1 / -1; width: calc((100% - 6px) / 2); justify-self: center; min-height: 72px; aspect-ratio: auto; }
+  .ph-mapping-progress-page .ph-visit-recap-kpis .visitin-kpi-copy { height: auto; gap: 5px; }
+  .ph-mapping-progress-page .ph-visit-recap-kpis .visitin-kpi-heading { align-items: flex-start; gap: 5px; }
+  .ph-mapping-progress-page .ph-visit-recap-kpis .visitin-kpi-heading > small { overflow: visible; font-size: 9px; line-height: 1.25; text-overflow: clip; white-space: normal; }
+  .ph-mapping-progress-page .ph-visit-recap-kpis .visitin-kpi strong { font-size: clamp(13px, 4.5cqi, 17px); line-height: 1.15; letter-spacing: -.15px; }
+  .ph-mapping-progress-page .ph-visit-recap-kpis .visitin-kpi-value-row.is-compact strong { font-size: clamp(11px, 4cqi, 14px); white-space: normal; overflow-wrap: anywhere; }
+  .ph-mapping-progress-page .ph-visit-recap-kpis .visitin-kpi-description { margin-top: 0; font-size: 9px !important; line-height: 1.25; }
+  .ph-mapping-progress-page .ph-visit-recap-kpis .ph-mapping-balance-description > span { white-space: normal; overflow-wrap: anywhere; }
   .ph-mapping-heading { align-items: flex-start; flex-direction: column; }
   .ph-mapping-heading > [data-slot="button"] { width: 100%; }
   .ph-mapping-view-controls { align-items: stretch; flex-direction: column; }
