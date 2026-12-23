@@ -893,16 +893,17 @@
   .ph-list-page .ph-list-ptp-scope { min-height: 40px; }
   .ph-list-page > .visitin-kpis-wrapper { gap: 2px; margin-bottom: 8px; }
   .ph-list-page .visitin-kpis-toolbar { min-height: 18px; }
-  .ph-list-page .visitin-kpi { min-height: 78px; align-items: flex-start; aspect-ratio: auto; gap: 6px; padding: 10px; }
-  .ph-list-page .visitin-kpi-copy { height: auto; gap: 5px; }
-  .ph-list-page .visitin-kpi-heading { gap: 6px; }
+  .ph-list-page .ph-list-kpis { align-items: start; grid-auto-rows: min-content; }
+  .ph-list-page .visitin-kpi { min-height: 54px; align-items: flex-start; aspect-ratio: auto; gap: 4px; padding: 7px 8px; }
+  .ph-list-page .visitin-kpi-copy { height: auto; min-height: 0; flex: 0 1 auto; align-self: flex-start; gap: 3px; }
+  .ph-list-page .visitin-kpi-heading { gap: 5px; }
   .ph-list-page .visitin-kpi-heading > small { font-size: 10px; }
-  .ph-list-page .visitin-kpi-icon { width: 15px; height: 15px; flex-basis: 15px; }
-  .ph-list-page .visitin-kpi-icon > svg { width: 14px; height: 14px; }
-  .ph-list-page .visitin-kpi strong { font-size: 23px; }
-  .ph-list-page .visitin-kpi-value-row.is-compact strong { font-size: clamp(12px, 6cqi, 17px); white-space: nowrap; overflow-wrap: normal; }
+  .ph-list-page .visitin-kpi-icon { width: 14px; height: 14px; flex-basis: 14px; }
+  .ph-list-page .visitin-kpi-icon > svg { width: 13px; height: 13px; }
+  .ph-list-page .visitin-kpi strong { font-size: 18px; }
+  .ph-list-page .visitin-kpi-value-row.is-compact strong { font-size: clamp(12px, 4.3cqi, 14px); white-space: nowrap; overflow-wrap: normal; }
   .ph-list-page .visitin-kpi-description { font-size: 9px !important; line-height: 1.25; }
-  .ph-list-page .visitin-kpi:nth-child(odd):last-child:not(:first-child) { grid-column: 1 / -1; min-height: 70px; aspect-ratio: auto; border-left: 0; }
+  .ph-list-page .visitin-kpi:nth-child(odd):last-child:not(:first-child) { grid-column: 1 / -1; min-height: 54px; aspect-ratio: auto; border-left: 0; }
   .ph-list-page .data-table-standard-toolbar { align-items: center; gap: 6px; padding: 7px; }
   .ph-list-page .data-table-standard-toolbar-content { width: 100%; align-items: center; gap: 5px; }
   .ph-list-page .data-table-standard-toolbar-content > .credit-search { width: 100%; min-width: 0; flex: 0 0 100%; }
