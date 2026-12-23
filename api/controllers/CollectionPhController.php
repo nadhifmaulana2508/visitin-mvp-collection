@@ -2007,7 +2007,7 @@ class CollectionPhController
         }
         $picStatus = strtolower($this->queryString($query, 'pic_status', 12));
         if ($picStatus === '') $picStatus = 'all';
-        if (!in_array($picStatus, ['all', 'mapped', 'unmapped'], true)) {
+        if (!in_array($picStatus, ['all', 'mapped', 'unmapped', 'task_force', 'dpk'], true)) {
             sendResponse(422, 'Filter mapping PIC tidak valid.', null);
         }
         $visitStatus = strtolower($this->queryString($query, 'visit_status', 20));
@@ -2182,6 +2182,26 @@ class CollectionPhController
                 SELECT 1 FROM collection_ph_debtor_pic mapped_pic
                 WHERE mapped_pic.kode_kantor = p.kode_kantor
                   AND mapped_pic.nomor_rekening = p.nomor_rekening
+            )';
+        } elseif ($picStatus === 'task_force') {
+            $summaryConditions[] = 'EXISTS (
+                SELECT 1 FROM collection_ph_debtor_pic task_force_pic
+                WHERE task_force_pic.kode_kantor = p.kode_kantor
+                  AND task_force_pic.nomor_rekening = p.nomor_rekening
+            ) AND NOT EXISTS (
+                SELECT 1 FROM collection_ph_dpk_accounts task_force_dpk
+                WHERE task_force_dpk.kode_kantor = p.kode_kantor
+                  AND task_force_dpk.nomor_rekening = p.nomor_rekening
+            )';
+        } elseif ($picStatus === 'dpk') {
+            $summaryConditions[] = 'EXISTS (
+                SELECT 1 FROM collection_ph_debtor_pic dpk_pic
+                WHERE dpk_pic.kode_kantor = p.kode_kantor
+                  AND dpk_pic.nomor_rekening = p.nomor_rekening
+            ) AND EXISTS (
+                SELECT 1 FROM collection_ph_dpk_accounts dpk_account
+                WHERE dpk_account.kode_kantor = p.kode_kantor
+                  AND dpk_account.nomor_rekening = p.nomor_rekening
             )';
         } elseif ($picStatus === 'unmapped') {
             $summaryConditions[] = 'NOT EXISTS (
