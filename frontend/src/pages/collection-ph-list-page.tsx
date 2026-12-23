@@ -265,7 +265,8 @@ export function CollectionPhListPage() {
   const [writeoffYear, setWriteoffYear] = useState('all')
   const [paymentStatus, setPaymentStatus] = useState('all')
   const [visitStatus, setVisitStatus] = useState('all')
-  const [picStatus, setPicStatus] = useState<'all' | 'mapped' | 'unmapped' | 'task_force' | 'dpk'>('all')
+  const [picStatus, setPicStatus] = useState<'all' | 'mapped' | 'unmapped'>('all')
+  const [teamType, setTeamType] = useState<'all' | 'task_force' | 'dpk'>('all')
   const [promiseAction, setPromiseAction] = useState('all')
   const [allPtpPromises, setAllPtpPromises] = useState(false)
   const [visitFrequency, setVisitFrequency] = useState('all')
@@ -313,6 +314,7 @@ export function CollectionPhListPage() {
     value.set('actual_date', actualDate)
     value.set('payment_status', paymentStatus)
     value.set('pic_status', picStatus)
+    value.set('team_type', teamType)
     value.set('writeoff_year', writeoffYear)
     value.set('visit_status', visitStatus)
     value.set('promise_action', promiseAction)
@@ -331,7 +333,7 @@ export function CollectionPhListPage() {
     if (debouncedSearch) value.set('q', debouncedSearch)
     if (officeFilter !== 'all') value.set('kode_kantor', officeFilter)
     return value
-  }, [actualDate, allPtpPromises, createdFilter, debouncedSearch, desaFilter, kabupatenFilter, kecamatanFilter, korwilFilter, officeFilter, page, paymentStatus, perPage, picStatus, promiseAction, serverSorting, visitFrequency, visitStatus, writeoffYear])
+  }, [actualDate, allPtpPromises, createdFilter, debouncedSearch, desaFilter, kabupatenFilter, kecamatanFilter, korwilFilter, officeFilter, page, paymentStatus, perPage, picStatus, promiseAction, serverSorting, teamType, visitFrequency, visitStatus, writeoffYear])
   const summaryParams = useMemo(() => {
     const value = new URLSearchParams(params)
     value.delete('page')
@@ -408,6 +410,7 @@ export function CollectionPhListPage() {
     if (includeSummary && data.summary) queryClient.setQueryData(summaryKey, data.summary)
     setPaymentStatus((current) => current === data.filters.payment_status ? current : data.filters.payment_status)
     setPicStatus((current) => current === data.filters.pic_status ? current : data.filters.pic_status)
+    setTeamType((current) => current === data.filters.team_type ? current : data.filters.team_type)
     setWriteoffYear((current) => current === data.filters.writeoff_year ? current : data.filters.writeoff_year)
     setVisitStatus((current) => current === data.filters.visit_status ? current : data.filters.visit_status)
   }, [canLoadQuickly, completeQuery.isPlaceholderData, data, includeSummary, queryClient, quickQuery.isPlaceholderData, summaryKey])
@@ -432,7 +435,7 @@ export function CollectionPhListPage() {
     setSelectedAccounts([])
     setMappingMode(false)
     setAssignmentOpen(false)
-  }, [actualDate, allPtpPromises, createdFilter, debouncedSearch, desaFilter, kabupatenFilter, kecamatanFilter, korwilFilter, officeFilter, paymentStatus, picStatus, promiseAction, visitFrequency, visitStatus, writeoffYear])
+  }, [actualDate, allPtpPromises, createdFilter, debouncedSearch, desaFilter, kabupatenFilter, kecamatanFilter, korwilFilter, officeFilter, paymentStatus, picStatus, promiseAction, teamType, visitFrequency, visitStatus, writeoffYear])
 
   const mappingOfficeCode = selectedAccounts[0]?.kode_kantor || ''
   const mappingOfficeName = data?.offices.find((office) => office.kode_kantor === mappingOfficeCode)?.nama_kantor || `Kantor ${mappingOfficeCode || '-'}`
@@ -507,6 +510,7 @@ export function CollectionPhListPage() {
     setWriteoffYear('all')
     setPaymentStatus('all')
     setPicStatus('all')
+    setTeamType('all')
     setVisitStatus('all')
     setPromiseAction('all')
     setAllPtpPromises(false)
@@ -756,14 +760,15 @@ export function CollectionPhListPage() {
     offices={officeOptions}
     korwilValue={korwilFilter}
     officeValue={officeFilter}
-    additionalActiveCount={Number(createdFilter !== '2026-11-30') + Number(actualDate !== defaultActualDate('2026-11-30')) + Number(writeoffYear !== 'all') + Number(paymentStatus !== 'all') + Number(picStatus !== 'all') + Number(visitStatus !== 'all') + Number(promiseAction !== 'all') + Number(allPtpPromises) + Number(visitFrequency !== 'all') + Number(kabupatenFilter !== 'all') + Number(kecamatanFilter !== 'all') + Number(desaFilter !== 'all')}
+    additionalActiveCount={Number(createdFilter !== '2026-11-30') + Number(actualDate !== defaultActualDate('2026-11-30')) + Number(writeoffYear !== 'all') + Number(paymentStatus !== 'all') + Number(picStatus !== 'all') + Number(teamType !== 'all') + Number(visitStatus !== 'all') + Number(promiseAction !== 'all') + Number(allPtpPromises) + Number(visitFrequency !== 'all') + Number(kabupatenFilter !== 'all') + Number(kecamatanFilter !== 'all') + Number(desaFilter !== 'all')}
     onKorwilChange={updateKorwil}
     onOfficeChange={updateOffice}
     onResetAdditional={resetAdditionalFilters}
     filterItems={[
       { id: 'writeoff-year', label: 'Tahun hapus buku', active: writeoffYear !== 'all', content: <FilterMenuSelect inline id="ph-writeoff-year-shortcut" ariaLabel="Filter tahun hapus buku" value={writeoffYear} onValueChange={(value) => { setWriteoffYear(value); setPage(1) }} options={writeoffYearOptions()} /> },
       { id: 'payment-status', label: 'Status bayar', active: paymentStatus !== 'all', content: <FilterMenuSelect inline id="ph-payment-status-shortcut" ariaLabel="Filter status pembayaran" value={paymentStatus} onValueChange={(value) => { setPaymentStatus(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'paid', label: 'Sudah bayar' }, { value: 'unpaid', label: 'Belum bayar' }]} /> },
-      { id: 'pic-status', label: 'Status mapping PIC', active: picStatus !== 'all', content: <FilterMenuSelect inline id="ph-pic-status-shortcut" ariaLabel="Filter status mapping PIC" value={picStatus} onValueChange={(value) => { setPicStatus(value as 'all' | 'mapped' | 'unmapped' | 'task_force' | 'dpk'); setPage(1) }} options={[{ value: 'all', label: 'Semua data' }, { value: 'task_force', label: 'Tim Task Force' }, { value: 'dpk', label: 'Tim DPK' }, { value: 'unmapped', label: 'Belum mapping' }, { value: 'mapped', label: 'Semua sudah mapping' }]} /> },
+      { id: 'pic-status', label: 'Status mapping PIC', active: picStatus !== 'all', content: <FilterMenuSelect inline id="ph-pic-status-shortcut" ariaLabel="Filter status mapping PIC" value={picStatus} onValueChange={(value) => { setPicStatus(value as 'all' | 'mapped' | 'unmapped'); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'mapped', label: 'Sudah mapping' }, { value: 'unmapped', label: 'Belum mapping' }]} /> },
+      { id: 'team-type', label: 'Tim pengelolaan', active: teamType !== 'all', content: <FilterMenuSelect inline id="ph-team-type-shortcut" ariaLabel="Filter tim pengelolaan" value={teamType} onValueChange={(value) => { setTeamType(value as 'all' | 'task_force' | 'dpk'); setPage(1) }} options={[{ value: 'all', label: 'Semua tim' }, { value: 'dpk', label: 'Tim DPK' }, { value: 'task_force', label: 'Tim Task Force' }]} /> },
       { id: 'visit-status', label: 'Status kunjungan terakhir', active: visitStatus !== 'all', content: <FilterMenuSelect inline id="ph-visit-status-shortcut" ariaLabel="Filter status kunjungan terakhir" value={visitStatus} onValueChange={(value) => { setVisitStatus(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'contacted', label: 'Contacted' }, { value: 'non_contacted', label: 'Non-contacted' }, { value: 'visited', label: 'Sudah dikunjungi' }, { value: 'none', label: 'Belum ada kunjungan' }]} /> },
       { id: 'promise-action', label: 'Janji bayar terakhir', active: promiseAction !== 'all', content: <FilterMenuSelect inline id="ph-promise-action-shortcut" ariaLabel="Filter janji bayar terakhir" value={promiseAction} onValueChange={(value) => { setPromiseAction(value); setPage(1) }} options={[{ value: 'all', label: 'Semua status' }, { value: 'none', label: 'Belum ada janji' }, { value: 'PTP', label: 'PTP · Promise to Pay' }, { value: 'PET', label: 'PET · Pick up Promise Taken' }, { value: 'PPK', label: 'PPK · Pick up Payment Collected' }, { value: 'LNS', label: 'LNS · Pelunasan' }, { value: 'RES', label: 'RES · Restruktur' }]} /> },
       { id: 'visit-frequency', label: 'Frekuensi kunjungan', active: visitFrequency !== 'all', content: <FilterMenuSelect inline id="ph-visit-frequency-shortcut" ariaLabel="Filter frekuensi kunjungan" value={visitFrequency} onValueChange={(value) => { setVisitFrequency(value); setPage(1) }} options={[{ value: 'all', label: 'Semua frekuensi' }, { value: '0', label: 'Belum dikunjungi' }, { value: '1', label: '1 kali' }, { value: '2_3', label: '2–3 kali' }, { value: '4_plus', label: '4 kali atau lebih' }]} /> },
@@ -865,7 +870,7 @@ export function CollectionPhListPage() {
               onServerSortingChange={(sorting) => { setServerSorting(sorting); setPage(1) }}
               serverColumnFilters={serverColumnFilters}
               emptyContent={<div className="credit-table-empty-content"><strong>{debouncedSearch ? 'Rekening tidak ditemukan' : 'Belum ada rekening yang cocok'}</strong><span>{debouncedSearch ? 'Ubah pencarian atau pilihan filter.' : 'Coba ubah filter Hapus Buku.'}</span></div>}
-              externalFilterActive={Boolean(debouncedSearch || korwilFilter !== 'all' || officeFilter !== 'all' || createdFilter !== '2026-11-30' || actualDate !== defaultActualDate('2026-11-30') || writeoffYear !== 'all' || paymentStatus !== 'all' || picStatus !== 'all' || visitStatus !== 'all' || promiseAction !== 'all' || allPtpPromises || visitFrequency !== 'all' || kabupatenFilter !== 'all' || kecamatanFilter !== 'all' || desaFilter !== 'all')}
+              externalFilterActive={Boolean(debouncedSearch || korwilFilter !== 'all' || officeFilter !== 'all' || createdFilter !== '2026-11-30' || actualDate !== defaultActualDate('2026-11-30') || writeoffYear !== 'all' || paymentStatus !== 'all' || picStatus !== 'all' || teamType !== 'all' || visitStatus !== 'all' || promiseAction !== 'all' || allPtpPromises || visitFrequency !== 'all' || kabupatenFilter !== 'all' || kecamatanFilter !== 'all' || desaFilter !== 'all')}
               onResetExternalFilters={() => { updateSearch(''); updateKorwil('all'); resetAdditionalFilters(); setServerSorting(null) }}
               toolbar={<div className="credit-search"><Search size={16} /><Input value={search} onChange={(event) => updateSearch(event.target.value)} placeholder="Cari nama, rekening, alamat, atau kantor…" aria-label="Cari data Hapus Buku" /></div>}
               toolbarAfterDate={toolbarActions}

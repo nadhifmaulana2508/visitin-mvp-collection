@@ -2049,9 +2049,20 @@ class CollectionPhController
             sendResponse(422, 'Filter status pembayaran tidak valid.', null);
         }
         $picStatus = strtolower($this->queryString($query, 'pic_status', 12));
+        $teamType = strtolower($this->queryString($query, 'team_type', 12));
+        if ($teamType === '' && in_array($picStatus, ['task_force', 'dpk'], true)) {
+            // Keep older shared/bookmarked URLs working after team type became
+            // an independent filter from PIC mapping status.
+            $teamType = $picStatus;
+            $picStatus = 'all';
+        }
         if ($picStatus === '') $picStatus = 'all';
-        if (!in_array($picStatus, ['all', 'mapped', 'unmapped', 'task_force', 'dpk'], true)) {
+        if ($teamType === '') $teamType = 'all';
+        if (!in_array($picStatus, ['all', 'mapped', 'unmapped'], true)) {
             sendResponse(422, 'Filter mapping PIC tidak valid.', null);
+        }
+        if (!in_array($teamType, ['all', 'task_force', 'dpk'], true)) {
+            sendResponse(422, 'Filter tim pengelolaan tidak valid.', null);
         }
         $visitStatus = strtolower($this->queryString($query, 'visit_status', 20));
         if ($visitStatus === '') $visitStatus = 'all';
@@ -2227,31 +2238,24 @@ class CollectionPhController
                 WHERE mapped_pic.kode_kantor = p.kode_kantor
                   AND mapped_pic.nomor_rekening = p.nomor_rekening
             )';
-        } elseif ($picStatus === 'task_force') {
-            $summaryConditions[] = 'EXISTS (
-                SELECT 1 FROM collection_ph_debtor_pic task_force_pic
-                WHERE task_force_pic.kode_kantor = p.kode_kantor
-                  AND task_force_pic.nomor_rekening = p.nomor_rekening
-            ) AND NOT EXISTS (
-                SELECT 1 FROM collection_ph_dpk_accounts task_force_dpk
-                WHERE task_force_dpk.kode_kantor = p.kode_kantor
-                  AND task_force_dpk.nomor_rekening = p.nomor_rekening
-            )';
-        } elseif ($picStatus === 'dpk') {
-            $summaryConditions[] = 'EXISTS (
-                SELECT 1 FROM collection_ph_dpk_accounts dpk_account
-                WHERE dpk_account.kode_kantor = p.kode_kantor
-                  AND dpk_account.nomor_rekening = p.nomor_rekening
-            )';
         } elseif ($picStatus === 'unmapped') {
             $summaryConditions[] = 'NOT EXISTS (
                 SELECT 1 FROM collection_ph_debtor_pic mapped_pic
                 WHERE mapped_pic.kode_kantor = p.kode_kantor
                   AND mapped_pic.nomor_rekening = p.nomor_rekening
-            ) AND NOT EXISTS (
-                SELECT 1 FROM collection_ph_dpk_accounts unmapped_dpk
-                WHERE unmapped_dpk.kode_kantor = p.kode_kantor
-                  AND unmapped_dpk.nomor_rekening = p.nomor_rekening
+            )';
+        }
+        if ($teamType === 'dpk') {
+            $summaryConditions[] = 'EXISTS (
+                SELECT 1 FROM collection_ph_dpk_accounts dpk_account
+                WHERE dpk_account.kode_kantor = p.kode_kantor
+                  AND dpk_account.nomor_rekening = p.nomor_rekening
+            )';
+        } elseif ($teamType === 'task_force') {
+            $summaryConditions[] = 'NOT EXISTS (
+                SELECT 1 FROM collection_ph_dpk_accounts task_force_dpk
+                WHERE task_force_dpk.kode_kantor = p.kode_kantor
+                  AND task_force_dpk.nomor_rekening = p.nomor_rekening
             )';
         }
 
@@ -2602,6 +2606,7 @@ class CollectionPhController
                     'visit_frequency' => $visitFrequency,
                     'payment_status' => $paymentStatus,
                     'pic_status' => $picStatus,
+                    'team_type' => $teamType,
                     'visit_status' => $visitStatus,
                     'kabupaten_kota' => $selectedKabupaten,
                     'kecamatan' => $selectedKecamatan,

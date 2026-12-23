@@ -87,7 +87,8 @@ export type PhListResponse = {
     pic_employee_id?: string
     visit_frequency: string
     payment_status: string
-    pic_status: 'all' | 'mapped' | 'unmapped' | 'task_force' | 'dpk'
+    pic_status: 'all' | 'mapped' | 'unmapped'
+    team_type: 'all' | 'task_force' | 'dpk'
     visit_status: string
     kabupaten_kota: string
     kecamatan: string
