@@ -137,17 +137,12 @@ if (!$isAccountHandleAction && !$isPtpNotificationAction && empty($access[$requi
     };
     sendResponse(403, $message, null);
 }
-if ($action === 'collection_ph_visit_list' && ($_GET['include_dashboard_detail'] ?? '') === '1') {
-    $summaryDetailUserOverride = visitinRbacReadUserAccess(
-        Database::getVisitin(),
-        (string) ($actor['employee_id'] ?? $actor['id_peg'] ?? '')
-    );
-    $hasExplicitAdminDeny = $isAdmin
-        && array_key_exists('can_access_collection_summary_detail', $summaryDetailUserOverride ?? [])
-        && empty($summaryDetailUserOverride['can_access_collection_summary_detail']);
-    if (empty($access['can_access_collection_summary_detail']) && (!$isAdmin || $hasExplicitAdminDeny)) {
-        sendResponse(403, 'Akun ini belum memiliki akses Detail Ringkasan Collection.', null);
-    }
+
+// The dashboard's expanded recap requests complete per-Korwil detail data.
+// Keep it behind its dedicated permission even when the base PH pages are allowed.
+$isCollectionSummaryDetailRequest = ($_GET['dashboard_detail'] ?? '') === '1';
+if ($isCollectionSummaryDetailRequest && empty($access['can_access_collection_summary_detail'])) {
+    sendResponse(403, 'Akun ini belum memiliki akses Detail Ringkasan Collection.', null);
 }
 
 $isPhPicMappingAction = in_array($action, ['collection_ph_pic_employees', 'collection_ph_pic_assign', 'collection_ph_pic_import', 'collection_ph_dpk_import'], true);

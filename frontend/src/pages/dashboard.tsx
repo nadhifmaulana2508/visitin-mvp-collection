@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, BadgeDollarSign, CalendarCheck2, CircleDot, HandCoins, ShieldAlert, UsersRound } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -8,7 +8,7 @@ import { appContext } from '@/lib/app-context'
 import { lineInfo, lineOrder, type CollectionLine } from '@/lib/demo-data'
 import { loadCollectionSegment, type CollectionSegment, type CollectionSegmentListResponse } from '@/lib/collection-segment-api'
 import { loadPhList, type PhListResponse } from '@/lib/collection-ph-api'
-import { loadPhVisits, type PhVisitListResponse } from '@/lib/collection-ph-visit-api'
+import { loadPhVisitActionCatalog, loadPhVisits, type PhVisit, type PhVisitAction, type PhVisitListResponse } from '@/lib/collection-ph-visit-api'
 import { loadCreditVisits, type CreditVisitListResponse } from '@/lib/collection-credit-visit-api'
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
@@ -16,7 +16,8 @@ import { closingDateForRange, defaultDashboardDateRange, type DashboardDateRange
 import { VisitinDateRangeFilter } from '@/components/visitin-date-range-filter'
 import { VisitinKpis, type VisitinKpiItem } from '@/components/visitin-kpis'
 import { collectionNavigationLabels } from '@/components/collection-navigation'
-import { Bar, BarChart, CartesianGrid, ChartContainer, ChartTooltip, ChartTooltipContent, XAxis, YAxis, type ChartConfig } from '@/components/ui/chart'
+import { Bar, BarChart, CartesianGrid, Cell, ChartContainer, ChartTooltip, ChartTooltipContent, Pie, PieChart, XAxis, YAxis, type ChartConfig } from '@/components/ui/chart'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 type SourceResult<T> = { data: T | null; error: string | null }
 type DashboardSnapshot = {
@@ -24,6 +25,11 @@ type DashboardSnapshot = {
   segments: Partial<Record<CollectionSegment, SourceResult<CollectionSegmentListResponse>>>
   phVisits: SourceResult<PhVisitListResponse>
   creditVisits: SourceResult<CreditVisitListResponse>
+}
+
+type KorwilDetail = {
+  key: string; label: string; totalAccounts: number; visitedAccounts: number; visits: number
+  success: number; obstacle: number; risk: number; actions: Record<string, number>
 }
 
 type DashboardDebtor = {
@@ -52,11 +58,22 @@ type DashboardActivity = {
 const countFormatter = new Intl.NumberFormat('id-ID')
 const moneyFormatter = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
 const emptySource = <T,>(): SourceResult<T> => ({ data: null, error: null })
-const outcomeChartConfig = {
-  success: { label: 'Berhasil', color: '#0a8175' },
-  obstacle: { label: 'Kendala', color: '#8e9aa8' },
-  risk: { label: 'Indikasi topengan/fiktif/fraud', color: '#b86708' },
+const emptyKorwils: Array<{ key: string; label: string; start: string; end: string }> = []
+const detailChartConfig = {
+  success: { label: 'Berhasil', color: 'var(--primary)' },
+  obstacle: { label: 'Kendala', color: '#1d4ed8' },
+  risk: { label: 'Indikasi fraud', color: '#b86708' },
 } satisfies ChartConfig
+const actionLabels: Record<string, string> = {
+  ALM: 'Almarhum', PBD: 'Pasang badan', KSS: 'Kasus', BCN: 'Bencana', SKT: 'Sakit',
+  JJA: 'Janji jual aset', JJJ: 'Janji jual jaminan', RES: 'Restruktur', HPR: 'Proses hukum',
+  PTP: 'Janji bayar', PET: 'Pick up promise taken', PPK: 'Pembayaran diterima', LNS: 'Pelunasan',
+  FRD: 'Fraud', ARA: 'Alamat salah sejak awal', CRA: 'Cerai', PHD: 'Pindah', RKS: 'Rumah kosong', SKP: 'Skip',
+}
+function formatRate(value: number) {
+  const precision = value > 0 && value < 1 ? 2 : 1
+  return `${value.toLocaleString('id-ID', { maximumFractionDigits: precision })}%`
+}
 
 function formatDate(value: string) {
   const date = new Date(`${value}T00:00:00+07:00`)
@@ -231,6 +248,14 @@ function statusClass(status: string) {
 }
 
 export function DashboardPage() {
+  const canShowSummaryDetail = appContext?.menuAccess?.collectionSummaryDetail === true
+  const [summaryDetail, setSummaryDetail] = useState<KorwilDetail[]>([])
+  const [summaryDetailLoading, setSummaryDetailLoading] = useState(false)
+  const [summaryDetailError, setSummaryDetailError] = useState<string | null>(null)
+  const [actionNames, setActionNames] = useState<Record<string, string>>({})
+  const [actionCatalog, setActionCatalog] = useState<PhVisitAction[]>([])
+  const [showAllActionCodes, setShowAllActionCodes] = useState(false)
+  const [activeDetailTab, setActiveDetailTab] = useState('all')
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
@@ -254,6 +279,89 @@ export function DashboardPage() {
   const canLoadPh = accessibleLines.includes('hapus-buku')
   const canLoadPhVisits = appContext?.menuAccess?.phVisits !== false
   const canLoadCreditVisits = accessibleSegments.length > 0
+  const dashboardKorwils = snapshot?.ph.data?.korwils ?? emptyKorwils
+
+  useEffect(() => {
+    if (!canShowSummaryDetail || !canLoadPh || !canLoadPhVisits) {
+      setSummaryDetail([])
+      setSummaryDetailLoading(false)
+      setSummaryDetailError(null)
+      return
+    }
+    const controller = new AbortController()
+    setSummaryDetailLoading(true)
+    setSummaryDetailError(null)
+    setSummaryDetail([])
+    setActionNames({})
+    setActionCatalog([])
+    setShowAllActionCodes(false)
+    const baseParams = new URLSearchParams({ created: closingDate, actual_date: actualDate, range_start: rangeStart, writeoff_year: 'all', lightweight: '1' })
+    if (officeFilters.office !== 'all') baseParams.set('kode_kantor', officeFilters.office)
+    if (officeFilters.picEmployee !== 'all') baseParams.set('pic_employee_id', officeFilters.picEmployee)
+    const korwilOptions = dashboardKorwils.filter((item) => officeFilters.korwil === 'all' || item.key === officeFilters.korwil)
+    const riskCodes = new Set(['FRD'])
+    const successCodes = new Set(['PTP', 'PET', 'PPK', 'LNS'])
+
+    async function loadKorwil(item: { key: string; label: string }): Promise<KorwilDetail> {
+      const phParams = new URLSearchParams(baseParams)
+      phParams.set('korwil', item.key)
+      phParams.set('page', '1')
+      phParams.set('per_page', '25')
+      phParams.set('fast', '1')
+      phParams.set('dashboard_detail', '1')
+      const visitParams = new URLSearchParams(baseParams)
+      visitParams.set('korwil', item.key)
+      visitParams.set('page', '1')
+      visitParams.set('per_page', '100')
+      visitParams.set('dashboard_detail', '1')
+      const [phResult, firstVisitPage] = await Promise.all([
+        loadPhList(basePath, phParams, controller.signal),
+        loadPhVisits(basePath, visitParams, controller.signal),
+      ])
+      const visits: PhVisit[] = [...firstVisitPage.items]
+      for (let page = 2; page <= firstVisitPage.pagination.total_pages; page += 1) {
+        const pageParams = new URLSearchParams(visitParams)
+        pageParams.set('page', String(page))
+        const result = await loadPhVisits(basePath, pageParams, controller.signal)
+        visits.push(...result.items)
+      }
+      const row: KorwilDetail = {
+        key: item.key, label: item.label,
+        totalAccounts: Number(phResult.summary.total_accounts || 0),
+        visitedAccounts: Number(firstVisitPage.summary.debtor_count || 0),
+        visits: Number(firstVisitPage.summary.visit_count || 0),
+        success: 0, obstacle: 0, risk: 0, actions: {},
+      }
+      for (const visit of visits) {
+        const actionCode = visit.actionCode.toUpperCase()
+        row.actions[actionCode] = (row.actions[actionCode] || 0) + 1
+        if (riskCodes.has(actionCode)) row.risk += 1
+        else if (successCodes.has(actionCode)) row.success += 1
+        else row.obstacle += 1
+      }
+      return row
+    }
+
+    void loadPhVisitActionCatalog(basePath, controller.signal, false, undefined, true).then((catalog) => {
+      const names: Record<string, string> = {}
+      for (const action of catalog.items) {
+        const code = action.kode_tindakan.toUpperCase()
+        names[code] = action.nama_tindakan
+        if (/topengan|fiktif|fraud/i.test(action.nama_tindakan)) riskCodes.add(code)
+      }
+      if (!controller.signal.aborted) {
+        setActionNames(names)
+        setActionCatalog(catalog.items)
+      }
+    }).catch(() => undefined).then(() => Promise.all(korwilOptions.map(loadKorwil))).then((rows) => {
+      if (!controller.signal.aborted) setSummaryDetail(rows.sort((a, b) => a.label.localeCompare(b.label, 'id')))
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setSummaryDetailError(error instanceof Error ? error.message : 'Detail ringkasan gagal dimuat.')
+    }).finally(() => {
+      if (!controller.signal.aborted) setSummaryDetailLoading(false)
+    })
+    return () => controller.abort()
+  }, [actualDate, basePath, canLoadPh, canLoadPhVisits, canShowSummaryDetail, closingDate, dashboardKorwils, officeFilters, rangeStart])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -269,7 +377,7 @@ export function DashboardPage() {
     setAmountRefreshPending(false)
 
     const phParams = new URLSearchParams({
-      page: '1', per_page: '25', created: closingDate, actual_date: actualDate, range_start: rangeStart, writeoff_year: 'all', lightweight: '1', include_office_summary: '1',
+      page: '1', per_page: '25', created: closingDate, actual_date: actualDate, range_start: rangeStart, writeoff_year: 'all', lightweight: '1',
     })
     if (officeFilters.korwil !== 'all') phParams.set('korwil', officeFilters.korwil)
     if (officeFilters.office !== 'all') phParams.set('kode_kantor', officeFilters.office)
@@ -282,7 +390,6 @@ export function DashboardPage() {
     const phVisitParams = new URLSearchParams({
       created: closingDate, actual_date: actualDate, range_start: rangeStart, page: '1', per_page: '25', lightweight: '1',
     })
-    if (appContext?.menuAccess?.collectionSummaryDetail === true) phVisitParams.set('include_dashboard_detail', '1')
     if (officeFilters.korwil !== 'all') phVisitParams.set('korwil', officeFilters.korwil)
     if (officeFilters.office !== 'all') phVisitParams.set('kode_kantor', officeFilters.office)
     if (officeFilters.picEmployee !== 'all') phVisitParams.set('pic_employee_id', officeFilters.picEmployee)
@@ -388,30 +495,12 @@ export function DashboardPage() {
   ].filter((label): label is string => typeof label === 'string' && label.trim() !== '')
   const firstScopeLabel = scopeLabels[0] || 'Sesuai hak akses akun'
   const dashboardOffices = snapshot?.ph.data?.offices || []
-  const dashboardKorwils = snapshot?.ph.data?.korwils || []
   const dashboardEmployees = snapshot?.ph.data?.pic_employees || []
-  const showSummaryDetail = appContext?.menuAccess?.collectionSummaryDetail === true
-  const officeSummary = snapshot?.ph.data?.office_items || []
-  const officeVisitRows = snapshot?.phVisits.data?.visit_detail_by_office || []
-  const visitDetailByOffice = officeSummary.map((office) => {
-    const actions = officeVisitRows.filter((row) => row.kode_kantor === office.kode_kantor)
-    const success = actions.filter((row) => row.status_kunjungan === 'contacted').reduce((sum, row) => sum + row.jumlah, 0)
-    const risk = actions.filter((row) => /topeng|fiktif|fraud/i.test(`${row.kode_tindakan} ${row.nama_tindakan}`)).reduce((sum, row) => sum + row.jumlah, 0)
-    const obstacle = actions.filter((row) => row.status_kunjungan === 'non_contacted' && !/topeng|fiktif|fraud/i.test(`${row.kode_tindakan} ${row.nama_tindakan}`)).reduce((sum, row) => sum + row.jumlah, 0)
-    const visits = actions.reduce((sum, row) => sum + row.jumlah, 0)
-    return { ...office, actions, success, obstacle, risk, visits, visitRate: office.nominative_count ? (office.visit_count / office.nominative_count) * 100 : 0, successRate: visits ? (success / visits) * 100 : 0 }
-  }).sort((a, b) => b.visitRate - a.visitRate)
-  const allActions = [...new Map(officeVisitRows.map((row) => [row.kode_tindakan, row])).values()]
-  const detailTotals = officeVisitRows.reduce((totals, row) => {
-    totals[row.kode_tindakan] = (totals[row.kode_tindakan] || 0) + row.jumlah
-    return totals
-  }, {} as Record<string, number>)
-  const outcomeChartData = visitDetailByOffice.map((office) => ({
-    branch: office.nama_kantor || `Kc. ${office.kode_kantor}`,
-    success: office.success,
-    obstacle: office.obstacle,
-    risk: office.risk,
-  }))
+  const catalogOrder = new Map(actionCatalog.map((action, index) => [action.kode_tindakan.toUpperCase(), index]))
+  const allActionCodes = [...new Set([...actionCatalog.map((action) => action.kode_tindakan.toUpperCase()), ...summaryDetail.flatMap((row) => Object.keys(row.actions).map((code) => code.toUpperCase()))])]
+    .sort((a, b) => (catalogOrder.get(a) ?? Number.MAX_SAFE_INTEGER) - (catalogOrder.get(b) ?? Number.MAX_SAFE_INTEGER) || a.localeCompare(b))
+  const visibleActionCodes = showAllActionCodes ? allActionCodes : allActionCodes.slice(0, 8)
+  const successRateKorwils = summaryDetail.filter((row) => row.visits > 0)
   return (
     <div className="page-stack dashboard-ph-page">
       <div className="dashboard-filter-toolbar">
@@ -464,36 +553,67 @@ export function DashboardPage() {
         columns={4}
       />
 
-      {showSummaryDetail && <section className="dashboard-detail-section">
-        <div className="dashboard-detail-heading"><div><span className="dashboard-detail-eyebrow">ANALISIS KINERJA</span><h2>Ringkasan kunjungan</h2><p>Performa per cabang untuk {periodDescription}</p></div></div>
-        <div className="dashboard-detail-kpis">
-          <Card className="panel-card"><CardContent><span>Rekening hapus buku</span><strong>{countText(snapshot?.ph.data?.summary.total_accounts)}</strong><small>Dalam cakupan filter</small></CardContent></Card>
-          <Card className="panel-card"><CardContent><span>Rekening dikunjungi</span><strong>{countText(snapshot?.ph.data?.summary.visited_accounts)}</strong><small>Unik pada periode ini</small></CardContent></Card>
-          <Card className="panel-card"><CardContent><span>Tingkat kunjungan</span><strong>{snapshot?.ph.data?.summary.total_accounts ? `${((Number(snapshot.ph.data.summary.visited_accounts || 0) / snapshot.ph.data.summary.total_accounts) * 100).toLocaleString('id-ID', { maximumFractionDigits: 1 })}%` : '—'}</strong><small>Rekening dikunjungi ÷ rekening PH</small></CardContent></Card>
-          <Card className="panel-card"><CardContent><span>Sukses rate</span><strong>{snapshot?.phVisits.data?.summary.visit_count ? `${((officeVisitRows.filter((row) => row.status_kunjungan === 'contacted').reduce((sum, row) => sum + row.jumlah, 0) / snapshot.phVisits.data.summary.visit_count) * 100).toLocaleString('id-ID', { maximumFractionDigits: 1 })}%` : '—'}</strong><small>Kunjungan berhasil ÷ total kunjungan</small></CardContent></Card>
+      {canShowSummaryDetail && <section className="dashboard-detail-section" aria-labelledby="dashboard-detail-title">
+        <div className="dashboard-detail-heading">
+          <div><h2 id="dashboard-detail-title">Detail Ringkasan Collection</h2><p>Ringkasan kunjungan menurut wilayah · {periodDescription}</p></div>
+          {summaryDetailLoading && <span className="dashboard-detail-state">Memuat seluruh hasil kunjungan…</span>}
         </div>
-        <div className="dashboard-detail-grid">
-          <Card className="panel-card dashboard-detail-card"><CardHeader className="panel-heading"><div><CardTitle>Tingkat kunjungan per cabang</CardTitle><CardDescription>Rekening yang dikunjungi dibanding seluruh rekening PH.</CardDescription></div></CardHeader><CardContent className="dashboard-branch-list">
-            {visitDetailByOffice.map((office) => <div className="dashboard-branch-rate" key={office.kode_kantor}><div className="dashboard-branch-rate-copy"><strong>{office.nama_kantor || `Kc. ${office.kode_kantor}`}</strong><span>{countText(office.visit_count)} / {countText(office.nominative_count)}</span></div><div className="dashboard-branch-meter"><span style={{ width: `${Math.min(office.visitRate, 100)}%` }} /></div><b>{office.visitRate.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%</b></div>)}
-            {!visitDetailByOffice.length && <p className="empty-note">Data cabang belum tersedia untuk filter ini.</p>}
+        {summaryDetailError && <Card className="panel-card dashboard-detail-message"><CardContent>Detail tidak dapat dimuat: {summaryDetailError}</CardContent></Card>}
+        {!summaryDetailLoading && !summaryDetailError && summaryDetail.length === 0 && <Card className="panel-card dashboard-detail-message"><CardContent>Tidak ada data Korwil pada filter ini.</CardContent></Card>}
+        {summaryDetail.length > 0 && <>
+          <section className="visitin-kpis dashboard-detail-kpis" aria-label="KPI detail kunjungan" style={{ '--visitin-kpi-columns': 4 } as CSSProperties}>
+            {(() => {
+              const totals = summaryDetail.reduce((sum, row) => ({ accounts: sum.accounts + row.totalAccounts, visited: sum.visited + row.visitedAccounts, visits: sum.visits + row.visits, success: sum.success + row.success }), { accounts: 0, visited: 0, visits: 0, success: 0 })
+              const cards = [
+                ['Rekening PH', totals.accounts, 'Dalam cakupan filter'],
+                ['Rekening dikunjungi', totals.visited, 'Rekening unik'],
+                ['Tingkat kunjungan', totals.accounts ? formatRate(totals.visited / totals.accounts * 100) : '—', 'Rekening dikunjungi ÷ rekening PH'],
+                ['Sukses rate', totals.visits ? formatRate(totals.success / totals.visits * 100) : '—', 'Janji bayar, pembayaran, pelunasan ÷ kunjungan'],
+              ] as const
+              return cards.map(([label, value, caption]) => <div className="visitin-kpi" key={label}><span className="visitin-kpi-copy"><span className="visitin-kpi-heading"><small>{label}</small></span><span className="visitin-kpi-value-row"><strong>{typeof value === 'number' ? countText(value) : value}</strong></span><small className="visitin-kpi-description">{caption}</small></span></div>)
+            })()}
+          </section>
+          <Tabs value={officeFilters.korwil !== 'all' && summaryDetail.length === 1 ? `korwil-${summaryDetail[0].key}` : summaryDetail.some((row) => `korwil-${row.key}` === activeDetailTab) ? activeDetailTab : 'all'} onValueChange={setActiveDetailTab} className="dashboard-korwil-tabs">
+            <TabsList variant="line" className="dashboard-korwil-tabs-list" aria-label="Pilih ringkasan seluruh Korwil atau satu Korwil">
+              {officeFilters.korwil === 'all' && <TabsTrigger value="all">Semua Korwil</TabsTrigger>}
+              {summaryDetail.map((row) => <TabsTrigger key={row.key} value={`korwil-${row.key}`}>{row.label}</TabsTrigger>)}
+            </TabsList>
+            <TabsContent value="all" className="dashboard-korwil-tabs-content">
+          <div className="dashboard-detail-grid">
+            <Card className="panel-card dashboard-detail-card"><CardHeader className="panel-heading"><div><CardTitle>Tingkat kunjungan per Korwil</CardTitle><CardDescription>Rekening dikunjungi dibanding total rekening PH.</CardDescription></div></CardHeader><CardContent className="dashboard-visit-radials">
+              {summaryDetail.map((row) => {
+                const rate = row.totalAccounts ? Math.min(100, row.visitedAccounts / row.totalAccounts * 100) : 0
+                const visibleRate = rate > 0 ? Math.max(rate, 1) : 0
+                return <div className="dashboard-visit-radial" key={row.key}><ChartContainer config={{ rate: { label: 'Tingkat kunjungan', color: 'var(--primary)' }, rest: { label: 'Belum dikunjungi', color: '#dbeafe' } }} className="dashboard-radial-chart"><PieChart><Pie data={[{ name: 'rate', value: visibleRate }, { name: 'rest', value: 100 - visibleRate }]} dataKey="value" nameKey="name" innerRadius={27} outerRadius={35} startAngle={90} endAngle={-270} stroke="none">{[0, 1].map((index) => <Cell key={index} fill={index === 0 ? 'var(--primary)' : '#dbeafe'} />)}</Pie></PieChart></ChartContainer><div><strong>{row.label}</strong><b>{formatRate(rate)}</b><small>{countText(row.visitedAccounts)} dari {countText(row.totalAccounts)} rekening</small></div></div>
+              })}
+            </CardContent></Card>
+            <Card className="panel-card dashboard-detail-card"><CardHeader className="panel-heading"><div><CardTitle>Sukses rate per Korwil</CardTitle><CardDescription>Kode janji bayar, pembayaran, dan pelunasan dibanding total kunjungan.</CardDescription></div></CardHeader><CardContent>{successRateKorwils.length > 0 ? <div className="dashboard-success-chart"><ChartContainer config={{ successRate: { label: 'Sukses rate', color: 'var(--primary)' } }} className="dashboard-visit-chart"><BarChart data={successRateKorwils.map((row) => ({ korwil: row.label, successRate: row.success / row.visits * 100 }))} layout="vertical" margin={{ left: 4, right: 12, top: 2, bottom: 2 }}><CartesianGrid horizontal={false} strokeDasharray="3 3" /><XAxis type="number" domain={[0, 100]} tickFormatter={(v) => `${v}%`} axisLine={false} tickLine={false} /><YAxis dataKey="korwil" type="category" width={112} axisLine={false} tickLine={false} /><ChartTooltip content={(props) => <ChartTooltipContent {...props} formatter={(value) => `${Number(value).toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`} />} /><Bar dataKey="successRate" radius={[0, 6, 6, 0]} fill="var(--color-successRate)" barSize={34} /></BarChart></ChartContainer></div> : <p className="dashboard-detail-state">Belum ada kunjungan pada filter ini.</p>}</CardContent></Card>
+          </div>
+          <Card className="panel-card dashboard-detail-card dashboard-outcome-card"><CardHeader className="panel-heading"><div><CardTitle>Hasil kunjungan per Korwil</CardTitle><CardDescription>Berhasil: PTP/PET/PPK/LNS · indikasi fraud: FRD · kode lain masuk kendala.</CardDescription></div></CardHeader><CardContent>
+            <div className="dashboard-success-chart"><ChartContainer config={detailChartConfig} className="dashboard-visit-chart"><BarChart data={summaryDetail.map((row) => ({ korwil: row.label, success: row.success, obstacle: row.obstacle, risk: row.risk }))} layout="vertical" stackOffset="none" margin={{ left: 4, right: 12, top: 2, bottom: 2 }}><CartesianGrid horizontal={false} strokeDasharray="3 3" /><XAxis type="number" axisLine={false} tickLine={false} /><YAxis dataKey="korwil" type="category" width={112} axisLine={false} tickLine={false} /><ChartTooltip content={(props) => <ChartTooltipContent {...props} />} /><Bar dataKey="success" stackId="outcome" fill="var(--color-success)" /><Bar dataKey="obstacle" stackId="outcome" fill="var(--color-obstacle)" /><Bar dataKey="risk" stackId="outcome" fill="var(--color-risk)" radius={[0, 5, 5, 0]} /></BarChart></ChartContainer></div>
+            <div className="dashboard-detail-table-wrap"><table className="dashboard-detail-table"><thead><tr><th>Hasil tindakan</th>{summaryDetail.map((row) => <th key={row.key}>{row.label}</th>)}<th>Total</th></tr></thead><tbody>{visibleActionCodes.map((code) => { const total = summaryDetail.reduce((sum, row) => sum + (row.actions[code] || 0), 0); return <tr key={code}><th>{actionNames[code] || actionLabels[code] || code} <small>({code})</small></th>{summaryDetail.map((row) => <td key={row.key}>{countText(row.actions[code] || 0)}</td>)}<td>{countText(total)}</td></tr> })}<tr className="dashboard-detail-total"><th>Total kunjungan</th>{summaryDetail.map((row) => <td key={row.key}>{countText(row.visits)}</td>)}<td>{countText(summaryDetail.reduce((sum, row) => sum + row.visits, 0))}</td></tr></tbody></table></div>
+            {allActionCodes.length > 8 && <div className="dashboard-action-code-toggle"><Button type="button" variant="ghost" size="sm" onClick={() => setShowAllActionCodes((current) => !current)}>{showAllActionCodes ? 'Sembunyikan kode lainnya' : `Tampilkan ${allActionCodes.length - 8} kode lainnya`}</Button></div>}
+            <p className="dashboard-detail-footnote">Kode topengan, fiktif, dan fraud yang tercantum di katalog tindakan dihitung sebagai indikasi risiko. Hasil lain tetap tampil per kode tindakan.</p>
           </CardContent></Card>
-          <Card className="panel-card dashboard-detail-card"><CardHeader className="panel-heading"><div><CardTitle>Sukses rate per cabang</CardTitle><CardDescription>Kunjungan berhasil dibanding seluruh kunjungan.</CardDescription></div></CardHeader><CardContent className="dashboard-success-list">
-            {[...visitDetailByOffice].sort((a, b) => b.successRate - a.successRate).map((office) => <div className="dashboard-success-row" key={office.kode_kantor}><div><strong>{office.nama_kantor || `Kc. ${office.kode_kantor}`}</strong><small>{countText(office.success)} dari {countText(office.visits)} kunjungan</small></div><b>{office.successRate.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%</b></div>)}
-          </CardContent></Card>
-        </div>
-        <Card className="panel-card dashboard-detail-card dashboard-outcome-card"><CardHeader className="panel-heading"><div><CardTitle>Hasil kunjungan</CardTitle><CardDescription>Komposisi hasil kunjungan pada setiap cabang.</CardDescription></div></CardHeader><CardContent>
-          <div className="dashboard-outcome-chart" style={{ height: `${Math.max(220, outcomeChartData.length * 38)}px` }}><ChartContainer config={outcomeChartConfig} className="dashboard-visit-chart"><BarChart data={outcomeChartData} layout="vertical" margin={{ left: 4, right: 14, top: 4, bottom: 4 }}>
-            <CartesianGrid horizontal={false} strokeDasharray="3 3" />
-            <XAxis type="number" axisLine={false} tickLine={false} tick={{ fontSize: 11 }} />
-            <YAxis dataKey="branch" type="category" width={130} axisLine={false} tickLine={false} tick={{ fontSize: 11 }} />
-            <ChartTooltip cursor={{ fill: 'var(--muted)', opacity: 0.55 }} content={(props) => <ChartTooltipContent {...props} />} />
-            <Bar dataKey="success" stackId="a" fill="var(--color-success)" radius={[4, 0, 0, 4]} />
-            <Bar dataKey="obstacle" stackId="a" fill="var(--color-obstacle)" />
-            <Bar dataKey="risk" stackId="a" fill="var(--color-risk)" radius={[0, 4, 4, 0]} />
-          </BarChart></ChartContainer></div>
-          <div className="dashboard-outcome-legend"><span><i className="outcome-success" /> Berhasil</span><span><i className="outcome-obstacle" /> Kendala</span><span><i className="outcome-risk" /> Indikasi topengan, fiktif, fraud</span></div>
-          <div className="dashboard-outcome-table-wrap"><table className="dashboard-outcome-table"><thead><tr><th>Hasil kunjungan</th>{visitDetailByOffice.map((office) => <th key={office.kode_kantor}>{office.nama_kantor}</th>)}<th>Total</th></tr></thead><tbody>{allActions.map((action) => <tr key={action.kode_tindakan}><th>{action.nama_tindakan || action.kode_tindakan}</th>{visitDetailByOffice.map((office) => <td key={office.kode_kantor}>{countText(office.actions.find((row) => row.kode_tindakan === action.kode_tindakan)?.jumlah || 0)}</td>)}<td><strong>{countText(detailTotals[action.kode_tindakan])}</strong></td></tr>)}</tbody></table></div>
-        </CardContent></Card>
+            </TabsContent>
+            {summaryDetail.map((row) => {
+              const visitRate = row.totalAccounts ? row.visitedAccounts / row.totalAccounts * 100 : 0
+              const visibleVisitRate = visitRate > 0 ? Math.max(visitRate, 1) : 0
+              const successRate = row.visits ? row.success / row.visits * 100 : 0
+              return <TabsContent key={row.key} value={`korwil-${row.key}`} className="dashboard-korwil-tabs-content">
+                <div className="dashboard-detail-grid dashboard-korwil-focus-grid">
+                  <Card className="panel-card dashboard-detail-card"><CardHeader className="panel-heading"><div><CardTitle>{row.label}</CardTitle><CardDescription>Rekening PH dan hasil kunjungan pada periode terpilih.</CardDescription></div></CardHeader><CardContent>
+                    <div className="dashboard-korwil-focus-summary"><div className="dashboard-visit-radial"><ChartContainer config={{ rate: { label: 'Tingkat kunjungan', color: 'var(--primary)' }, rest: { label: 'Belum dikunjungi', color: '#dbeafe' } }} className="dashboard-radial-chart"><PieChart><Pie data={[{ name: 'rate', value: visibleVisitRate }, { name: 'rest', value: 100 - visibleVisitRate }]} dataKey="value" nameKey="name" innerRadius={27} outerRadius={35} startAngle={90} endAngle={-270} stroke="none">{[0, 1].map((index) => <Cell key={index} fill={index === 0 ? 'var(--primary)' : '#dbeafe'} />)}</Pie></PieChart></ChartContainer><div><strong>Tingkat kunjungan</strong><b>{formatRate(visitRate)}</b><small>{countText(row.visitedAccounts)} dari {countText(row.totalAccounts)} rekening</small></div></div>
+                      <div className="dashboard-korwil-focus-metrics"><div><span>Rekening PH</span><strong>{countText(row.totalAccounts)}</strong></div><div><span>Rekening dikunjungi</span><strong>{countText(row.visitedAccounts)}</strong></div><div><span>Total kunjungan</span><strong>{countText(row.visits)}</strong></div><div><span>Sukses rate</span><strong>{formatRate(successRate)}</strong></div></div>
+                    </div>
+                  </CardContent></Card>
+                  <Card className="panel-card dashboard-detail-card"><CardHeader className="panel-heading"><div><CardTitle>Komposisi hasil kunjungan</CardTitle><CardDescription>Berhasil PTP/PET/PPK/LNS · risiko dari kode katalog · kode lain kendala.</CardDescription></div></CardHeader><CardContent><div className="dashboard-success-chart"><ChartContainer config={detailChartConfig} className="dashboard-visit-chart"><BarChart data={[{ korwil: row.label, success: row.success, obstacle: row.obstacle, risk: row.risk }]} layout="vertical" stackOffset="none" margin={{ left: 4, right: 12, top: 12, bottom: 12 }}><CartesianGrid horizontal={false} strokeDasharray="3 3" /><XAxis type="number" axisLine={false} tickLine={false} /><YAxis dataKey="korwil" type="category" width={112} axisLine={false} tickLine={false} /><ChartTooltip content={(props) => <ChartTooltipContent {...props} />} /><Bar dataKey="success" stackId="outcome" fill="var(--color-success)" /><Bar dataKey="obstacle" stackId="outcome" fill="var(--color-obstacle)" /><Bar dataKey="risk" stackId="outcome" fill="var(--color-risk)" radius={[0, 5, 5, 0]} /></BarChart></ChartContainer></div></CardContent></Card>
+                </div>
+                <Card className="panel-card dashboard-detail-card"><CardHeader className="panel-heading"><div><CardTitle>Rincian tindakan · {row.label}</CardTitle><CardDescription>Jumlah per kode tindakan pada filter aktif.</CardDescription></div></CardHeader><CardContent><div className="dashboard-detail-table-wrap"><table className="dashboard-detail-table dashboard-korwil-focus-table"><thead><tr><th>Hasil tindakan</th><th>{row.label}</th></tr></thead><tbody>{visibleActionCodes.map((code) => <tr key={code}><th>{actionNames[code] || actionLabels[code] || code} <small>({code})</small></th><td>{countText(row.actions[code] || 0)}</td></tr>)}<tr className="dashboard-detail-total"><th>Total kunjungan</th><td>{countText(row.visits)}</td></tr></tbody></table></div>{allActionCodes.length > 8 && <div className="dashboard-action-code-toggle"><Button type="button" variant="ghost" size="sm" onClick={() => setShowAllActionCodes((current) => !current)}>{showAllActionCodes ? 'Sembunyikan kode lainnya' : `Tampilkan ${allActionCodes.length - 8} kode lainnya`}</Button></div>}</CardContent></Card>
+              </TabsContent>
+            })}
+          </Tabs>
+        </>}
       </section>}
 
       <div className="dashboard-panels">

@@ -3013,28 +3013,6 @@ class CollectionPhController
             $count->execute($countBindings);
             $summary = $count->fetch(PDO::FETCH_ASSOC) ?: [];
 
-            // Dashboard detail uses grouped results so its charts do not depend on the
-            // current visit-list page size. The same scoped filters apply to both.
-            $visitDetailRows = [];
-            if ($this->queryString($query, 'include_dashboard_detail', 1) === '1') {
-                $detailSql = $this->db->prepare(
-                    "SELECT p.kode_kantor, MAX(p.nama_kantor) AS nama_kantor,
-                            v.kode_tindakan, MAX(COALESCE(action.nama_tindakan, v.jenis_tindakan, v.kode_tindakan)) AS nama_tindakan,
-                            MAX(action.status_kunjungan) AS status_kunjungan, COUNT(*) AS jumlah
-                     " . $joinedFrom . " LEFT JOIN collection_visit_action_catalog action ON action.kode_tindakan = v.kode_tindakan " . $where . "
-                     GROUP BY p.kode_kantor, v.kode_tindakan ORDER BY p.kode_kantor, v.kode_tindakan"
-                );
-                $detailSql->execute($countBindings);
-                $visitDetailRows = array_map(static fn(array $row): array => [
-                    'kode_kantor' => (string) ($row['kode_kantor'] ?? ''),
-                    'nama_kantor' => (string) ($row['nama_kantor'] ?? ''),
-                    'kode_tindakan' => (string) ($row['kode_tindakan'] ?? ''),
-                    'nama_tindakan' => (string) ($row['nama_tindakan'] ?? ''),
-                    'status_kunjungan' => $row['status_kunjungan'] === null ? null : (string) $row['status_kunjungan'],
-                    'jumlah' => (int) ($row['jumlah'] ?? 0),
-                ], $detailSql->fetchAll(PDO::FETCH_ASSOC));
-            }
-
             $nominativePromiseConditions = [
                 ...$officeFilters['conditions'],
                 'p.is_current = 1',
@@ -3256,7 +3234,6 @@ class CollectionPhController
                     'mapped_visit_count' => (int) ($mappingSummary['mapped_visit_count'] ?? 0),
                     'unmapped_visit_count' => (int) ($mappingSummary['unmapped_visit_count'] ?? 0),
                 ],
-                'visit_detail_by_office' => $visitDetailRows,
                 'employees' => $employees,
                 'offices' => $officeFilters['offices'],
                 'korwils' => $officeFilters['korwils'],

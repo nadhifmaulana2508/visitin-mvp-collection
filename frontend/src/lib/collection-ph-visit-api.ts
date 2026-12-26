@@ -45,14 +45,6 @@ export type PhVisitListResponse = {
     mapped_visit_count: number
     unmapped_visit_count: number
   }
-  visit_detail_by_office?: Array<{
-    kode_kantor: string
-    nama_kantor: string
-    kode_tindakan: string
-    nama_tindakan: string
-    status_kunjungan: 'contacted' | 'non_contacted' | null
-    jumlah: number
-  }>
   employees: Array<{ id: string; name: string }>
   offices: PhOfficeOption[]
   korwils: PhKorwilOption[]
@@ -122,9 +114,10 @@ export class PhVisitApiError extends Error {
   }
 }
 
-export async function loadPhVisitActionCatalog(basePath: string, signal?: AbortSignal, assignedOnly = false, phAccountId?: number): Promise<PhVisitCatalogResponse> {
+export async function loadPhVisitActionCatalog(basePath: string, signal?: AbortSignal, assignedOnly = false, phAccountId?: number, dashboardDetail = false): Promise<PhVisitCatalogResponse> {
   const params = new URLSearchParams({ action: assignedOnly ? 'collection_ph_my_visit_action_catalog' : 'collection_visit_action_catalog' })
   if (phAccountId) params.set('ph_account_id', String(phAccountId))
+  if (dashboardDetail) params.set('dashboard_detail', '1')
   try {
     const response = await fetch(`${basePath}/index.php?url=api/index&${params.toString()}`, {
       method: 'GET',

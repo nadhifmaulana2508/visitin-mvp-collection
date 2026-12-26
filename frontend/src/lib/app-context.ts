@@ -24,8 +24,8 @@ export type VisitinAppContext = {
     collectionWorkspace?: boolean
     creditWorkspace?: boolean
     dashboard?: boolean
-    collectionSummaryDetail?: boolean
     phVisits?: boolean
+    collectionSummaryDetail?: boolean
     phReport?: boolean
     phMappingProgress?: boolean
     collection?: Partial<Record<'hapus-buku' | 'be' | 'fe' | 'sc', boolean>>

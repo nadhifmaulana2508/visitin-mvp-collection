@@ -136,7 +136,6 @@ function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): arr
 
     return [
         'can_access_home' => true,
-        // Dashboard analytics are opt-in through the explicit RBAC matrix.
         'can_access_collection_summary_detail' => false,
         'can_access_collection_workspace' => true,
         'can_access_credit_workspace' => true,

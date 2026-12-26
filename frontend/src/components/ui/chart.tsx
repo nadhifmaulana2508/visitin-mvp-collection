@@ -5,7 +5,10 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   Legend,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -28,19 +31,6 @@ function useChart() {
   return context
 }
 
-function chartCss(config: ChartConfig, id: string) {
-  const declarations = Object.entries(config).flatMap(([key, item]) => {
-    const light = item.theme?.light || item.color
-    const dark = item.theme?.dark || item.color
-    if (!light && !dark) return []
-    return [
-      `[data-chart="${id}"] {${light ? `--color-${key}: ${light};` : ''}}`,
-      `.dark [data-chart="${id}"] {${dark ? `--color-${key}: ${dark};` : ''}}`,
-    ]
-  })
-  return declarations.join('\n')
-}
-
 export function ChartContainer({
   id,
   config,
@@ -55,9 +45,12 @@ export function ChartContainer({
   children: ReactNode
 }) {
   const chartId = id || `chart-${Math.random().toString(36).slice(2, 9)}`
+  const chartVariables = Object.fromEntries(Object.entries(config).flatMap(([key, item]) => {
+    const color = item.theme?.light || item.color
+    return color ? [[`--color-${key}`, color]] : []
+  })) as CSSProperties
   return <ChartContext.Provider value={{ config }}>
-    <div className={`chart-container ${className}`} data-chart={chartId} style={style}>
-      <style>{chartCss(config, chartId)}</style>
+    <div className={`chart-container ${className}`} data-chart={chartId} style={{ ...chartVariables, ...style }}>
       <ResponsiveContainer>{children as never}</ResponsiveContainer>
     </div>
   </ChartContext.Provider>
@@ -110,4 +103,4 @@ export function ChartLegendContent({ payload }: { payload?: Array<{ value?: stri
   </div>
 }
 
-export { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis }
+export { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis }
