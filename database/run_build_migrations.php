@@ -79,6 +79,9 @@ buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_visitin_audit_log.sql'
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_credit_workflow.sql');
 buildMigrationEnsureColumn($db, 'credit_referrals', 'referral_reason', 'TEXT DEFAULT NULL');
 buildMigrationEnsureColumn($db, 'credit_referrals', 'estimated_loan_amount', 'DECIMAL(20,2) DEFAULT NULL');
+buildMigrationEnsureColumn($db, 'credit_referral_followups', 'interest_status', 'VARCHAR(24) DEFAULT NULL AFTER `result`');
+buildMigrationEnsureColumn($db, 'credit_referral_followups', 'product_name', 'VARCHAR(150) DEFAULT NULL AFTER `interest_status`');
+buildMigrationEnsureColumn($db, 'credit_referral_followups', 'agreement_status', 'VARCHAR(24) DEFAULT NULL AFTER `product_name`');
 
 $phColumns = [
     'kode_kantor' => 'VARCHAR(10) DEFAULT NULL',

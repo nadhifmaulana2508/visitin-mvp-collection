@@ -9,6 +9,7 @@ import { VisitinKpis } from '@/components/visitin-kpis'
 import { PageHeader } from '@/components/page-header'
 import { creditMenuItems } from '@/components/credit-navigation'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
+import { CreditFollowUpSheet } from '@/components/credit-follow-up-sheet'
 import { PillBadge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -32,6 +33,9 @@ import {
   loadCreditWorkflowOffices,
   saveCreditReferralRac,
   type CreditReferral,
+  type CreditFollowUpDraft,
+  type CreditFollowUpInterestStatus,
+  type CreditFollowUpAgreementStatus,
   type CreditWorkflowAo,
   type CreditWorkflowBootstrap,
 } from '@/lib/credit-workflow-api'
@@ -197,6 +201,25 @@ function formatEstimatedAmount(value: string) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(value))
 }
 
+function interestStatusText(value?: CreditFollowUpInterestStatus | null) {
+  switch (value) {
+    case 'BERMINAT': return 'Berminat'
+    case 'MEMPERTIMBANGKAN': return 'Masih mempertimbangkan'
+    case 'TIDAK_BERMINAT': return 'Tidak berminat'
+    case 'BELUM_DIKETAHUI': return 'Belum diketahui'
+    default: return 'Belum dicatat'
+  }
+}
+
+function agreementStatusText(value?: CreditFollowUpAgreementStatus | null) {
+  switch (value) {
+    case 'SEPAKAT': return 'Sepakat lanjut'
+    case 'TIDAK_SEPAKAT': return 'Tidak sepakat lanjut'
+    case 'BELUM_DIPUTUSKAN': return 'Belum ada keputusan'
+    default: return 'Belum dicatat'
+  }
+}
+
 function statusText(item: CreditReferral) {
   switch (item.workflow_status) {
     case 'MENUNGGU_PENUGASAN': return 'Menunggu penugasan AO'
@@ -328,7 +351,6 @@ export function CreditWorkflowPage() {
   const [followUpOpen, setFollowUpOpen] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
   const [newProspect, setNewProspect] = useState({ customer_name: '', phone_number: '', kode_kantor: '', referral_reason: '', business_summary: '', location_note: '', estimated_loan_amount: '' })
-  const [followUp, setFollowUp] = useState({ method: 'TELEPON', result: '', next_step: '', next_follow_up_date: '' })
   const [racNote, setRacNote] = useState('')
   const [finalNote, setFinalNote] = useState('')
   const [assignmentId, setAssignmentId] = useState<number | null>(null)
@@ -571,14 +593,12 @@ export function CreditWorkflowPage() {
     }
   }
 
-  async function submitFollowUp(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function submitFollowUp(followUp: CreditFollowUpDraft) {
     if (!selected) return
     setSaving(true)
     try {
-      await addCreditReferralFollowUp(basePath, { referral_id: selected.id, ...followUp, follow_up_date: dateToday, next_follow_up_date: followUp.next_follow_up_date || undefined })
+      await addCreditReferralFollowUp(basePath, { referral_id: selected.id, ...followUp, follow_up_date: dateToday })
       toast.success('Follow-up disimpan')
-      setFollowUp({ method: 'TELEPON', result: '', next_step: '', next_follow_up_date: '' })
       setFollowUpOpen(false)
       await reloadDetail()
     } catch (error) {
@@ -778,12 +798,28 @@ export function CreditWorkflowPage() {
       if (selected.assigned_at) activityEvents.push({ key: 'assigned', title: 'AO ditetapkan', at: selected.assigned_at, actor: selected.assigned_by_name === selected.assigned_name ? 'Penugasan otomatis' : selected.assigned_by_name ? `Oleh ${selected.assigned_by_name}` : undefined, detail: selected.assigned_name ? `AO penerima: ${selected.assigned_name}` : undefined })
       for (const entry of selected.follow_ups ?? []) {
         const method = entry.method === 'TELEPON' ? 'Telepon' : entry.method === 'WHATSAPP' ? 'WhatsApp' : entry.method === 'KUNJUNGAN' ? 'Kunjungan' : 'Lainnya'
-        followUpEvents.push({ key: `follow-up-${entry.id}`, title: `Follow-up ${entry.phase === 'PIPELINE' ? 'pipeline' : 'awal'} · ${method}`, at: entry.created_at || entry.follow_up_date, actor: entry.created_by_name ? `Oleh ${entry.created_by_name}` : undefined, detail: entry.result, next: entry.next_step ? `${entry.next_step}${entry.next_follow_up_date ? ` · ${formatDate(entry.next_follow_up_date)}` : ''}` : undefined })
+        const summary = [
+          entry.interest_status ? `Minat: ${interestStatusText(entry.interest_status)}` : null,
+          entry.product_name ? `Produk: ${entry.product_name}` : null,
+          entry.agreement_status ? `Keputusan: ${agreementStatusText(entry.agreement_status)}` : null,
+          entry.next_step ? `Berikutnya: ${entry.next_step}${entry.next_follow_up_date ? ` · ${formatDate(entry.next_follow_up_date)}` : ''}` : null,
+        ].filter(Boolean).join(' · ')
+        followUpEvents.push({ key: `follow-up-${entry.id}`, title: `Follow-up ${entry.phase === 'PIPELINE' ? 'pipeline' : 'awal'} · ${method}`, at: entry.created_at || entry.follow_up_date, actor: entry.created_by_name ? `Oleh ${entry.created_by_name}` : undefined, detail: entry.result, next: summary || undefined })
       }
       if (selected.rac_at) activityEvents.push({ key: 'rac', title: selected.rac_result === 'LOLOS' ? 'RAC lolos' : 'RAC tidak lolos', at: selected.rac_at, detail: selected.rac_note || undefined })
       if (selected.finalized_at) activityEvents.push({ key: 'closing', title: `Closing · ${statusText(selected)}`, at: selected.finalized_at, detail: selected.final_note || undefined })
       activityEvents.sort((a, b) => b.at.localeCompare(a.at))
       followUpEvents.sort((a, b) => b.at.localeCompare(a.at))
+    }
+    const latestFollowUp = selected?.follow_ups?.[0]
+    const followUpInitialValue: CreditFollowUpDraft = {
+      method: 'TELEPON',
+      interest_status: latestFollowUp?.interest_status || 'BELUM_DIKETAHUI',
+      product_name: latestFollowUp?.product_name || '',
+      agreement_status: latestFollowUp?.agreement_status || 'BELUM_DIPUTUSKAN',
+      result: '',
+      next_step: '',
+      next_follow_up_date: '',
     }
     return <div className="page-stack credit-workflow-page credit-detail-page">
       <PageHeader className="credit-workflow-header" title="Detail prospek" />
@@ -829,6 +865,9 @@ export function CreditWorkflowPage() {
                 <div><dt>AO pengelola</dt><dd>{selected.assigned_name && selected.assigned_name !== selected.assigned_to ? selected.assigned_name : selected.assigned_to ? 'Nama AO belum tersedia' : 'Menunggu penugasan'}</dd></div>
                 <div><dt>Nomor HP / WhatsApp</dt><dd>{selected.phone_number}</dd></div>
                 <div><dt>Perkiraan kebutuhan</dt><dd>{selected.estimated_loan_amount ? formatEstimatedAmount(selected.estimated_loan_amount) : 'Belum dicatat'}</dd></div>
+                <div><dt>Minat terakhir</dt><dd>{interestStatusText(latestFollowUp?.interest_status)}</dd></div>
+                <div><dt>Produk yang dibahas</dt><dd>{latestFollowUp?.product_name || 'Belum dicatat'}</dd></div>
+                <div><dt>Keputusan calon debitur</dt><dd>{agreementStatusText(latestFollowUp?.agreement_status)}</dd></div>
                 <div><dt>Kebutuhan atau alasan referal</dt><dd>{selected.referral_reason || 'Belum dicatat'}</dd></div>
                 <div><dt>Usaha atau pekerjaan</dt><dd>{selected.business_summary || 'Belum dicatat'}</dd></div>
                 <div><dt>Lokasi singkat</dt><dd>{selected.location_note || 'Belum dicatat'}</dd></div>
@@ -866,17 +905,7 @@ export function CreditWorkflowPage() {
         </SheetContent>
       </Sheet>
       {assignmentDialog}
-      <Dialog open={followUpOpen} onOpenChange={setFollowUpOpen}>
-        <DialogContent className="credit-workflow-dialog credit-followup-dialog">
-          <DialogHeader><DialogTitle>Catat follow-up</DialogTitle><DialogDescription>{selected?.customer_name} · {selected?.rac_result === 'LOLOS' ? 'Pipeline kredit' : 'Follow-up awal'}</DialogDescription></DialogHeader>
-          <form onSubmit={(event) => void submitFollowUp(event)} className="credit-form credit-followup-form">
-            <div className="credit-form-two"><div className="credit-field"><Label htmlFor="credit-follow-up-method">Metode</Label><FilterMenuSelect id="credit-follow-up-method" value={followUp.method} onValueChange={(method) => setFollowUp({ ...followUp, method })} ariaLabel="Pilih metode follow-up" searchable searchPlaceholder="Cari metode…" className="credit-select-trigger" options={[{ value: 'TELEPON', label: 'Telepon' }, { value: 'WHATSAPP', label: 'WhatsApp' }, { value: 'KUNJUNGAN', label: 'Kunjungan' }, { value: 'LAINNYA', label: 'Lainnya' }]} /></div><div className="credit-field"><Label>Tanggal follow-up</Label><Input type="date" value={dateToday} readOnly /></div></div>
-            <div className="credit-field"><Label>Hasil follow-up</Label><Textarea rows={3} value={followUp.result} onChange={(event) => setFollowUp({ ...followUp, result: event.target.value })} placeholder="Contoh: calon debitur tertarik dan bersedia dijadwalkan kunjungan." required /></div>
-            <div className="credit-form-two"><div className="credit-field"><Label>Langkah selanjutnya <span>(opsional)</span></Label><Input value={followUp.next_step} onChange={(event) => setFollowUp({ ...followUp, next_step: event.target.value })} /></div><div className="credit-field"><Label>Jadwal berikutnya <span>(opsional)</span></Label><Input type="date" value={followUp.next_follow_up_date} onChange={(event) => setFollowUp({ ...followUp, next_follow_up_date: event.target.value })} /></div></div>
-            <DialogFooter><Button type="button" variant="outline" onClick={() => setFollowUpOpen(false)}>Batal</Button><Button type="submit" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan follow-up'}</Button></DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <CreditFollowUpSheet open={followUpOpen} onOpenChange={setFollowUpOpen} customerName={selected?.customer_name || 'Prospek'} phaseLabel={selected?.rac_result === 'LOLOS' ? 'Pipeline kredit' : 'Follow-up awal'} followUpNumber={(selected?.follow_ups?.length ?? 0) + 1} initialValue={followUpInitialValue} saving={saving} onSubmit={submitFollowUp} />
     </div>
   }
 

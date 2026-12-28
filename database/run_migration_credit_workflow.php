@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../api/config/env.php';
+require_once __DIR__ . '/../api/helpers/response.php';
 require_once __DIR__ . '/../api/config/database.php';
 
 $db = Database::getVisitin();
@@ -39,6 +40,19 @@ foreach ($columns as $column => $definition) {
     if ((int) $columnExists->fetchColumn() === 0) {
         $db->exec("ALTER TABLE `credit_referrals` ADD COLUMN `{$column}` {$definition}");
         fwrite(STDOUT, "Kolom ditambahkan: credit_referrals.{$column}\n");
+    }
+}
+
+$followUpColumns = [
+    'interest_status' => 'VARCHAR(24) DEFAULT NULL AFTER `result`',
+    'product_name' => 'VARCHAR(150) DEFAULT NULL AFTER `interest_status`',
+    'agreement_status' => 'VARCHAR(24) DEFAULT NULL AFTER `product_name`',
+];
+foreach ($followUpColumns as $column => $definition) {
+    $columnExists->execute([':table_name' => 'credit_referral_followups', ':column_name' => $column]);
+    if ((int) $columnExists->fetchColumn() === 0) {
+        $db->exec("ALTER TABLE `credit_referral_followups` ADD COLUMN `{$column}` {$definition}");
+        fwrite(STDOUT, "Kolom ditambahkan: credit_referral_followups.{$column}\n");
     }
 }
 

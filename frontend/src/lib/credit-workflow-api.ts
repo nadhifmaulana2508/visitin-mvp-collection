@@ -40,8 +40,22 @@ export type CreditReferralFollowUp = {
   result: string
   next_step: string | null
   next_follow_up_date: string | null
+  interest_status?: CreditFollowUpInterestStatus | null
+  product_name?: string | null
+  agreement_status?: CreditFollowUpAgreementStatus | null
   created_by: string
   created_by_name?: string | null
+}
+export type CreditFollowUpInterestStatus = 'BERMINAT' | 'MEMPERTIMBANGKAN' | 'TIDAK_BERMINAT' | 'BELUM_DIKETAHUI'
+export type CreditFollowUpAgreementStatus = 'BELUM_DIPUTUSKAN' | 'SEPAKAT' | 'TIDAK_SEPAKAT'
+export type CreditFollowUpDraft = {
+  method: 'TELEPON' | 'WHATSAPP' | 'KUNJUNGAN' | 'LAINNYA'
+  result: string
+  interest_status: CreditFollowUpInterestStatus
+  product_name: string
+  agreement_status: CreditFollowUpAgreementStatus
+  next_step: string
+  next_follow_up_date: string
 }
 export type CreditWorkflowBootstrap = {
   offices: CreditWorkflowOffice[]
@@ -138,7 +152,7 @@ export const createCreditReferral = (basePath: string, body: { customer_name: st
   request<{ id: number; assigned_to: string | null }>(basePath, 'create', { body })
 export const assignCreditReferral = (basePath: string, body: { referral_id: number; assigned_to: string }) =>
   request<null>(basePath, 'assign', { body })
-export const addCreditReferralFollowUp = (basePath: string, body: { referral_id: number; method: string; result: string; follow_up_date?: string; next_step?: string; next_follow_up_date?: string }) =>
+export const addCreditReferralFollowUp = (basePath: string, body: CreditFollowUpDraft & { referral_id: number; follow_up_date?: string }) =>
   request<{ id: number }>(basePath, 'follow_up', { body })
 export const saveCreditReferralRac = (basePath: string, body: { referral_id: number; rac_result: 'LOLOS' | 'TIDAK_LOLOS'; rac_note?: string }) =>
   request<null>(basePath, 'rac', { body })

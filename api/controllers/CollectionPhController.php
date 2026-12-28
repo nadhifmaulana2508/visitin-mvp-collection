@@ -1070,7 +1070,7 @@ class CollectionPhController
 
         try {
             $statement = $this->db->prepare(
-                'SELECT v.id AS visit_id, p.id AS ph_account_id, p.nomor_rekening, p.created AS closing_date,
+                'SELECT v.id AS visit_id, p.id AS ph_account_id, p.nomor_rekening,
                         p.nama_nasabah, p.kode_kantor, p.nama_kantor, p.created AS closing_date,
                         v.tanggal_janji, v.nominal_janji, v.created_by_employee_id, v.created_by_name
                  FROM collection_ph_unhandled p
@@ -1157,7 +1157,7 @@ class CollectionPhController
                  ) latest_promise ON latest_promise.latest_promise_id = v.id' : '';
             $orderBy = $account === '' ? 'v.tanggal_janji ASC, p.nama_nasabah ASC' : 'v.created_at DESC, v.id DESC';
             $statement = $this->db->prepare(
-                'SELECT v.id AS visit_id, p.id AS ph_account_id, p.nomor_rekening,
+                'SELECT v.id AS visit_id, p.id AS ph_account_id, p.nomor_rekening, p.created AS closing_date,
                         p.nama_nasabah, p.kode_kantor, p.nama_kantor,
                         v.kode_tindakan, v.tanggal_janji, v.nominal_janji,
                         v.created_at AS recorded_at, v.created_by_employee_id, v.created_by_name,

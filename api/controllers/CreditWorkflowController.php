@@ -417,16 +417,29 @@ class CreditWorkflowController
         $method = strtoupper(trim((string)($input['method'] ?? '')));
         $allowedMethods = ['TELEPON', 'WHATSAPP', 'KUNJUNGAN', 'LAINNYA'];
         $result = trim((string)($input['result'] ?? ''));
+        $interestStatus = strtoupper(trim((string)($input['interest_status'] ?? '')));
+        $agreementStatus = strtoupper(trim((string)($input['agreement_status'] ?? '')));
+        $allowedInterestStatuses = ['BERMINAT', 'MEMPERTIMBANGKAN', 'TIDAK_BERMINAT', 'BELUM_DIKETAHUI'];
+        $allowedAgreementStatuses = ['BELUM_DIPUTUSKAN', 'SEPAKAT', 'TIDAK_SEPAKAT'];
         if (!in_array($method, $allowedMethods, true) || $result === '') sendResponse(400, 'Metode dan hasil follow-up wajib diisi.', null);
+        if (!in_array($interestStatus, $allowedInterestStatuses, true) || !in_array($agreementStatus, $allowedAgreementStatuses, true)) {
+            sendResponse(400, 'Pilih status minat dan keputusan calon debitur.', null);
+        }
+        $productName = trim((string)($input['product_name'] ?? ''));
+        $productNameLength = function_exists('mb_strlen') ? mb_strlen($productName, 'UTF-8') : strlen($productName);
+        if ($productNameLength > 150) sendResponse(400, 'Nama produk maksimal 150 karakter.', null);
         $stmt = $this->db->prepare('INSERT INTO credit_referral_followups
-            (referral_id, follow_up_date, method, phase, result, next_step, next_follow_up_date, created_by)
-            VALUES (:id, :date, :method, :phase, :result, :step, :next_date, :by)');
+            (referral_id, follow_up_date, method, phase, result, interest_status, product_name, agreement_status, next_step, next_follow_up_date, created_by)
+            VALUES (:id, :date, :method, :phase, :result, :interest_status, :product_name, :agreement_status, :step, :next_date, :by)');
         $stmt->execute([
             ':id' => $id,
             ':date' => $input['follow_up_date'] ?? date('Y-m-d'),
             ':method' => $method,
             ':phase' => $phase,
             ':result' => $result,
+            ':interest_status' => $interestStatus,
+            ':product_name' => $productName !== '' ? $productName : null,
+            ':agreement_status' => $agreementStatus,
             ':step' => trim((string)($input['next_step'] ?? '')) ?: null,
             ':next_date' => trim((string)($input['next_follow_up_date'] ?? '')) ?: null,
             ':by' => $user['employee_id'],

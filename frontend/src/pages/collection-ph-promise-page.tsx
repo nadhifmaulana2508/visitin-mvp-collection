@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -57,9 +57,13 @@ export function CollectionPhPromisePage() {
   const filterOptions = useMemo(() => {
     const list = query.data?.items || []
     const byCode = [...new Set(list.map((item) => item.kode_tindakan))].sort()
-    const byEmployee = [...new Map(list.map((item) => [item.employee_id, item.employee_name || item.employee_id])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'id'))
+    const locationItems = list.filter((item) => {
+      const officeKorwil = query.data?.offices.find((option) => option.kode_kantor === item.kode_kantor)?.korwil
+      return (office === 'all' || item.kode_kantor === office) && (korwil === 'all' || officeKorwil === korwil)
+    })
+    const byEmployee = [...new Map(locationItems.map((item) => [item.employee_id, item.employee_name || item.employee_id])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'id'))
     return { byCode, byEmployee }
-  }, [query.data])
+  }, [query.data, office, korwil])
   const counts = useMemo(() => {
     const list = query.data?.items || []
     return {
@@ -71,6 +75,9 @@ export function CollectionPhPromisePage() {
     }
   }, [query.data, today])
   const resetFilters = () => { setSearch(''); setScope('all'); setActionCode('all'); setOffice('all'); setKorwil('all'); setEmployee('all'); setDateRange(null) }
+  useEffect(() => {
+    if (employee !== 'all' && !filterOptions.byEmployee.some(([employeeId]) => employeeId === employee)) setEmployee('all')
+  }, [employee, filterOptions.byEmployee])
   const additionalFilters = [
     { id: 'promise-status', label: 'Status jatuh tempo', active: scope !== 'all', content: <FilterMenuSelect inline id="ph-promise-status-filter" ariaLabel="Filter status jatuh tempo" value={scope} onValueChange={(value) => setScope(value as Scope)} options={[{ value: 'all', label: 'Semua status' }, { value: 'upcoming', label: 'Akan datang' }, { value: 'due', label: 'Jatuh tempo hari ini' }, { value: 'overdue', label: 'Terlewat' }]} /> },
     { id: 'promise-type', label: 'Jenis janji', active: actionCode !== 'all', content: <FilterMenuSelect inline id="ph-promise-type-filter" ariaLabel="Filter jenis janji" value={actionCode} onValueChange={setActionCode} options={[{ value: 'all', label: 'Semua jenis' }, ...filterOptions.byCode.map((code) => ({ value: code, label: `${code} · ${codeLabels[code] || 'Janji bayar'}` }))]} /> },
