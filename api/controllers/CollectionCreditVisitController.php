@@ -175,7 +175,8 @@ class CollectionCreditVisitController
         $sortExpressions = [
             'visitDate' => 'a.created_at', 'debtor' => 'a.nama_nasabah', 'account' => 'a.no_rekening',
             'segment' => 'a.segment', 'actionCode' => 'a.kode_tindakan', 'location' => 'a.lokasi_tindakan',
-            'promiseAmount' => 'a.nominal_janji', 'amountCollect' => 'a.total_transaksi_kredit',
+            'promiseAmount' => 'a.nominal_janji', 'amountCall' => 'a.total_transaksi_kredit',
+            'phBalance' => 'a.nominal_actual', 'amountCollect' => 'a.total_transaksi_kredit',
             'bakiDebet' => 'a.nominal_actual', 'branch' => 'a.nama_kantor', 'ao' => 'a.kode_ao', 'author' => 'a.created_by_name',
         ];
         if ($sortBy !== '' && !isset($sortExpressions[$sortBy])) sendResponse(400, 'Kolom urutan tidak valid.', null);

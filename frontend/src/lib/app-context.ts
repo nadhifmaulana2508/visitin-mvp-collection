@@ -13,6 +13,7 @@ export type VisitinAppContext = {
     canViewReferrals?: boolean
     canInput?: boolean
     canViewPipeline?: boolean
+    canViewAgenda?: boolean
     canAssign?: boolean
     canInitialFollowUp?: boolean
     canDecideRac?: boolean
@@ -25,6 +26,7 @@ export type VisitinAppContext = {
     creditWorkspace?: boolean
     dashboard?: boolean
     phVisits?: boolean
+    phPromises?: boolean
     collectionSummaryDetail?: boolean
     phReport?: boolean
     phMappingProgress?: boolean

@@ -30,6 +30,7 @@ function visitinRbacCatalog(): array
         ['feature_key' => 'visitin:action:credit_initial_follow_up', 'feature_label' => 'Mencatat follow-up awal', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 13, 'access_key' => 'can_follow_up_credit_initial'],
         ['feature_key' => 'visitin:action:credit_rac_decision', 'feature_label' => 'Memutuskan RAC singkat', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 14, 'access_key' => 'can_decide_credit_rac'],
         ['feature_key' => 'visitin:page:credit_pipeline', 'feature_label' => 'Pipeline Kredit', 'page_slug' => 'credit/pipeline', 'module_name' => 'Kredit', 'sort_order' => 15, 'access_key' => 'can_view_credit_pipeline'],
+        ['feature_key' => 'visitin:page:credit_agenda', 'feature_label' => 'Agenda AO', 'page_slug' => 'credit/agenda', 'module_name' => 'Kredit', 'sort_order' => 16, 'access_key' => 'can_view_credit_agenda'],
         ['feature_key' => 'visitin:action:credit_pipeline_follow_up', 'feature_label' => 'Mencatat follow-up pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 16, 'access_key' => 'can_follow_up_credit_pipeline'],
         ['feature_key' => 'visitin:action:credit_pipeline_finalize', 'feature_label' => 'Mencatat hasil akhir pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 17, 'access_key' => 'can_finalize_credit_pipeline'],
     ];
@@ -172,6 +173,7 @@ function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): arr
         'can_follow_up_credit_initial' => $isDeveloper || $isCreditAo,
         'can_decide_credit_rac' => $isDeveloper || $isCreditAo,
         'can_view_credit_pipeline' => $isDeveloper || $isCreditAo || $isCreditMarketingHead,
+        'can_view_credit_agenda' => $isDeveloper || $isCreditAo,
         'can_follow_up_credit_pipeline' => $isDeveloper || $isCreditAo,
         'can_finalize_credit_pipeline' => $isDeveloper || $isCreditAo,
     ];

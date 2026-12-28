@@ -17,7 +17,6 @@ import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
-import { TableCell, TableRow } from '@/components/ui/table'
 import { appContext } from '@/lib/app-context'
 import { lineMdIcons } from '@/lib/line-md-icons'
 import {
@@ -559,7 +558,12 @@ export function CreditWorkflowPage() {
       await assignCreditReferral(basePath, { referral_id: item.id, assigned_to: assignmentAo })
       toast.success('Prospek diteruskan ke AO Kredit')
       setAssignmentId(null)
-      await refresh()
+      if (isDetailPage) {
+        const detail = await loadCreditReferral(basePath, item.id)
+        setSelected(detail)
+      } else {
+        await refresh()
+      }
     } catch (error) {
       toast.error('Penugasan gagal', { description: workflowError(error) })
     } finally {
@@ -613,6 +617,9 @@ export function CreditWorkflowPage() {
   }
 
   const canAssign = bootstrap?.permissions.can_assign === true
+  const assignmentTarget = assignmentId === selected?.id
+    ? selected
+    : items.find((item) => item.id === assignmentId) || pipelineItems.find((item) => item.id === assignmentId) || null
   const canViewPipeline = bootstrap?.permissions.can_view_pipeline === true
   const isAssignedAo = bootstrap?.permissions.is_credit_ao === true && selected?.assigned_to === appContext?.user?.employeeId
   const canWorkSelected = isAssignedAo || appContext?.user?.role === 'developer'
@@ -700,7 +707,6 @@ export function CreditWorkflowPage() {
       renderMobileRow={!isAgenda ? (row) => {
         const item = row.original
         const canAssignItem = isAssignment && canAssign && item.workflow_status === 'MENUNGGU_PENUGASAN'
-        const isChoosingAo = canAssignItem && assignmentId === item.id
         return <article className="credit-mobile-prospect-card">
           <div className="credit-mobile-prospect-heading">
             <div className="credit-mobile-prospect-copy"><FolderKanban size={17} aria-hidden="true" /><span><strong>{item.customer_name}</strong><small>{item.business_summary || item.referral_reason || 'Kebutuhan belum dicatat'}</small></span></div>
@@ -712,14 +718,7 @@ export function CreditWorkflowPage() {
             <div><span>Penginput</span><strong>{item.referrer_name || '—'}</strong></div>
             <div className="credit-mobile-prospect-assigned"><span>AO pengelola</span><strong>{item.assigned_name || 'Belum ditugaskan'}</strong></div>
           </div>
-          {canAssignItem && (isChoosingAo ? <div className="credit-mobile-assignment">
-            {aoLoading ? <span className="credit-inline-loading"><LoaderCircle size={14} className="credit-spinner" /> Memuat AO cabang…</span> : <>
-              <label htmlFor={`mobile-assignment-ao-${item.id}`}>Teruskan ke AO Kredit di {item.nama_kantor || item.kode_kantor}</label>
-              <select id={`mobile-assignment-ao-${item.id}`} value={assignmentAo} onChange={(event) => setAssignmentAo(event.target.value)} aria-label={`Pilih AO untuk ${item.customer_name}`}><option value="">Pilih AO Kredit</option>{aoList.map((ao) => <option key={ao.employee_id} value={ao.employee_id}>{ao.full_name}</option>)}</select>
-              {aoList.length === 0 && <small>Belum ada AO Kredit aktif di cabang ini.</small>}
-              <div><Button size="sm" onClick={() => void submitAssignment(item)} disabled={saving || aoLoading || !assignmentAo}>Teruskan</Button><Button size="sm" variant="outline" onClick={() => setAssignmentId(null)} disabled={saving}>Batal</Button></div>
-            </>}
-          </div> : canAssignItem && <Button type="button" className="credit-mobile-assignment-trigger" variant="outline" size="sm" onClick={() => void openAssignment(item)}>Pilih AO</Button>)}
+          {canAssignItem && <Button type="button" className="credit-mobile-assignment-trigger" variant="outline" size="sm" onClick={() => void openAssignment(item)}>Pilih AO</Button>}
         </article>
       } : undefined}
       className="credit-table-wrap"
@@ -731,18 +730,6 @@ export function CreditWorkflowPage() {
       emptyContent={loading
         ? <span className="credit-table-empty-loading"><LoaderCircle size={16} className="credit-spinner" />{isAgenda ? 'Memuat agenda…' : 'Memuat prospek…'}</span>
         : <div className="credit-table-empty-content"><strong>{loadError ? 'Data belum tersedia' : isAgenda ? 'Belum ada jadwal tindak lanjut' : search ? 'Prospek tidak ditemukan' : isPipeline ? 'Belum ada prospek yang lolos RAC' : isAssignment ? 'Tidak ada referal yang menunggu penugasan' : 'Belum ada referal'}</strong><span>{loadError ? 'Coba muat ulang daftar.' : isAgenda ? 'Catat follow-up pada detail prospek dan isi tanggal jadwal berikutnya agar muncul di sini.' : search ? 'Coba kata kunci lain.' : isPipeline ? 'Prospek muncul setelah RAC dinyatakan lolos.' : isAssignment ? 'Referal yang belum memiliki AO akan muncul di sini.' : 'Referal dari pegawai akan muncul di sini.'}</span></div>}
-      renderExpandedRow={(row) => {
-        const item = row.original
-        if (!isAssignment || assignmentId !== item.id) return null
-        return <TableRow><TableCell colSpan={row.getVisibleCells().length}><div className="credit-table-assignment">
-          {aoLoading ? <span className="credit-inline-loading"><LoaderCircle size={14} className="credit-spinner" /> Memuat AO cabang…</span> : <>
-            <span>Teruskan ke AO Kredit di {item.nama_kantor || item.kode_kantor}</span>
-            <select value={assignmentAo} onChange={(event) => setAssignmentAo(event.target.value)} aria-label={`Pilih AO untuk ${item.customer_name}`}><option value="">Pilih AO Kredit</option>{aoList.map((ao) => <option key={ao.employee_id} value={ao.employee_id}>{ao.full_name}</option>)}</select>
-            <Button size="sm" onClick={() => void submitAssignment(item)} disabled={saving || !assignmentAo}>Teruskan</Button>
-            <Button size="sm" variant="ghost" onClick={() => setAssignmentId(null)}>Batal</Button>
-          </>}
-        </div></TableCell></TableRow>
-      }}
     />
   </>
   const referralList = isAgenda ? (
@@ -752,6 +739,26 @@ export function CreditWorkflowPage() {
       <div className="credit-table-content">{tableContent}</div>
     </section>
   )
+  const assignmentDialog = <Dialog open={assignmentId !== null} onOpenChange={(open) => { if (!open && !saving) setAssignmentId(null) }}>
+    <DialogContent className="credit-workflow-dialog credit-assignment-dialog">
+      <DialogHeader>
+        <DialogTitle>Tetapkan AO Kredit</DialogTitle>
+        <DialogDescription>{assignmentTarget ? `${assignmentTarget.customer_name} · ${assignmentTarget.nama_kantor || assignmentTarget.kode_kantor}` : 'Pilih AO yang bertanggung jawab menindaklanjuti prospek.'}</DialogDescription>
+      </DialogHeader>
+      <div className="credit-field">
+        <Label htmlFor="credit-assignment-ao">AO pengelola</Label>
+        {aoLoading
+          ? <span className="credit-inline-loading"><LoaderCircle size={14} className="credit-spinner" /> Memuat AO cabang…</span>
+          : aoList.length
+            ? <FilterMenuSelect id="credit-assignment-ao" value={assignmentAo} onValueChange={setAssignmentAo} ariaLabel="Pilih AO Kredit" placeholder="Pilih AO Kredit" searchable searchPlaceholder="Cari nama AO…" className="credit-select-trigger" options={aoList.map((ao) => ({ value: ao.employee_id, label: ao.full_name }))} />
+            : <p className="credit-inline-help">Belum ada AO Kredit aktif di cabang prospek ini.</p>}
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={() => setAssignmentId(null)} disabled={saving}>Batal</Button>
+        <Button type="button" onClick={() => assignmentTarget && void submitAssignment(assignmentTarget)} disabled={saving || aoLoading || !assignmentAo || !assignmentTarget}>{saving ? 'Meneruskan…' : 'Teruskan ke AO'}</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 
   if (isDetailPage) {
     const preRacFollowUps = selected?.follow_ups?.filter((entry) => entry.phase === 'SEBELUM_RAC') ?? []
@@ -799,6 +806,7 @@ export function CreditWorkflowPage() {
             </div>
           </div>
           <div className="credit-record-heading-actions">
+            {canAssign && selected.workflow_status === 'MENUNGGU_PENUGASAN' && <Button type="button" onClick={() => void openAssignment(selected)}><UsersRound size={15} />Tetapkan AO</Button>}
             <Button type="button" variant="outline" onClick={() => setActivityOpen(true)}><History size={15} />Aktivitas</Button>
             {canAddFollowUp && <Button type="button" onClick={() => setFollowUpOpen(true)}><Phone size={15} />Catat follow-up</Button>}
           </div>
@@ -828,7 +836,7 @@ export function CreditWorkflowPage() {
                 <div><dt>Waktu pencatatan</dt><dd>{formatDateTime(selected.created_at)}</dd></div>
               </dl>
             </section>
-            {!selected.rac_result && canWorkSelected && bootstrap?.permissions.can_decide_rac && <section className="credit-record-section credit-record-decision">
+            {!selected.rac_result && canWorkSelected && !bootstrap?.permissions.is_credit_ao && bootstrap?.permissions.can_decide_rac && <section className="credit-record-section credit-record-decision">
               <div className="credit-record-section-title"><h2>RAC</h2><p>Catat hasil setelah ada follow-up awal.</p></div>
               <div className="credit-field"><Label>Catatan penilaian <span>(wajib jika tidak lolos)</span></Label><Textarea rows={2} value={racNote} onChange={(event) => setRacNote(event.target.value)} /></div>
               {preRacFollowUps.length ? <div className="credit-choice-row"><Button type="button" variant="outline" onClick={() => void chooseRac('TIDAK_LOLOS')} disabled={saving || !racNote.trim()}><X size={15} />Tidak lolos</Button><Button type="button" onClick={() => void chooseRac('LOLOS')} disabled={saving}><Check size={15} />Lolos RAC</Button></div> : <p className="credit-inline-help">Catat minimal satu follow-up awal untuk mengisi RAC.</p>}
@@ -857,6 +865,7 @@ export function CreditWorkflowPage() {
           </Tabs>
         </SheetContent>
       </Sheet>
+      {assignmentDialog}
       <Dialog open={followUpOpen} onOpenChange={setFollowUpOpen}>
         <DialogContent className="credit-workflow-dialog credit-followup-dialog">
           <DialogHeader><DialogTitle>Catat follow-up</DialogTitle><DialogDescription>{selected?.customer_name} · {selected?.rac_result === 'LOLOS' ? 'Pipeline kredit' : 'Follow-up awal'}</DialogDescription></DialogHeader>
@@ -917,6 +926,7 @@ export function CreditWorkflowPage() {
         </form>
       </DialogContent>
     </Dialog>
+    {assignmentDialog}
 
   </div>
 }

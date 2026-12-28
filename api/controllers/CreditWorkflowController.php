@@ -30,7 +30,10 @@ class CreditWorkflowController
 
     private function isCreditAo(array $user): bool
     {
-        return ($user['role'] ?? '') === 'ao_kredit' || in_array('AO_KREDIT', $user['permissions'] ?? [], true);
+        // Developer accounts may carry broad AO permissions for diagnostics.
+        // They must not be treated as the assigned AO when creating referrals.
+        return !$this->isDeveloper($user)
+            && (($user['role'] ?? '') === 'ao_kredit' || in_array('AO_KREDIT', $user['permissions'] ?? [], true));
     }
 
     private function canAssign(array $user): bool
@@ -192,6 +195,7 @@ class CreditWorkflowController
                 'can_view_referrals' => !empty($access['can_view_credit_referrals']),
                 'can_input' => !empty($access['can_input_credit_referral']),
                 'can_view_pipeline' => !empty($access['can_view_credit_pipeline']),
+                'can_view_agenda' => !empty($access['can_view_credit_agenda']),
                 'can_assign' => !empty($access['can_assign_credit_referral']),
                 'can_initial_follow_up' => !empty($access['can_follow_up_credit_initial']),
                 'can_decide_rac' => !empty($access['can_decide_credit_rac']),
@@ -328,8 +332,8 @@ class CreditWorkflowController
     public function agenda(): void
     {
         $user = $this->actor();
-        if (!$this->isCreditAo($user) || !$this->hasAccess($user, 'can_view_credit_pipeline')) {
-            sendResponse(403, 'Agenda tindak lanjut hanya tersedia untuk AO Kredit.', null);
+        if (!$this->hasAccess($user, 'can_view_credit_agenda')) {
+            sendResponse(403, 'Akun ini tidak memiliki akses ke Agenda AO.', null);
         }
         $stmt = $this->db->prepare(
             'SELECT r.*, k.nama_kantor, rk.nama_kantor AS referrer_branch_name,
@@ -433,6 +437,7 @@ class CreditWorkflowController
     public function saveRac(array $input): void
     {
         $user = $this->actor();
+        if ($this->isCreditAo($user)) sendResponse(403, 'Keputusan RAC belum dapat dilakukan oleh AO Kredit. Menunggu arahan berikutnya.', null);
         $id = (int)($input['referral_id'] ?? 0);
         $referral = $this->requireReferralAccess($id, $user);
         $this->requireAssignedAo($referral, $user, 'can_decide_credit_rac');

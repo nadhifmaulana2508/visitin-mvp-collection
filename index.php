@@ -215,6 +215,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
                 'can_follow_up_credit_initial' => false,
                 'can_decide_credit_rac' => false,
                 'can_view_credit_pipeline' => false,
+                'can_view_credit_agenda' => false,
                 'can_follow_up_credit_pipeline' => false,
                 'can_finalize_credit_pipeline' => false,
             ]);
@@ -263,14 +264,16 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
             'canViewReferrals' => !$isAuditLogRoute && !empty($menuAccess['can_view_credit_referrals']),
             'canInput' => !$isAuditLogRoute && !empty($menuAccess['can_input_credit_referral']),
             'canViewPipeline' => !$isAuditLogRoute && !empty($menuAccess['can_view_credit_pipeline']),
+            'canViewAgenda' => !$isAuditLogRoute && !empty($menuAccess['can_view_credit_agenda']),
             'canAssign' => !$isAuditLogRoute && !empty($menuAccess['can_assign_credit_referral']),
             'canInitialFollowUp' => !$isAuditLogRoute && !empty($menuAccess['can_follow_up_credit_initial']),
             'canDecideRac' => !$isAuditLogRoute && !empty($menuAccess['can_decide_credit_rac']),
             'canPipelineFollowUp' => !$isAuditLogRoute && !empty($menuAccess['can_follow_up_credit_pipeline']),
             'canFinalizePipeline' => !$isAuditLogRoute && !empty($menuAccess['can_finalize_credit_pipeline']),
             'isCreditAo' => !$isAuditLogRoute && (
-                ($sessionUser['role'] ?? '') === 'ao_kredit'
-                || in_array('AO_KREDIT', $sessionUser['permissions'] ?? [], true)
+                !visitinRbacIsAdmin($sessionUser)
+                && (($sessionUser['role'] ?? '') === 'ao_kredit'
+                    || in_array('AO_KREDIT', $sessionUser['permissions'] ?? [], true))
             ),
         ],
         'menuAccess' => [
@@ -278,6 +281,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
             'creditWorkspace' => !$isAuditLogRoute && !empty($menuAccess['can_access_credit_workspace']),
             'dashboard' => !$isAuditLogRoute && !empty($menuAccess['can_access_home']),
             'phVisits' => !$isAuditLogRoute && !empty($menuAccess['can_access_ph_visits']),
+            'phPromises' => !$isAuditLogRoute && !empty($menuAccess['can_access_janji_bayar']),
             'collectionSummaryDetail' => !$isAuditLogRoute && !empty($menuAccess['can_access_collection_summary_detail']),
             'phReport' => !$isAuditLogRoute && !empty($menuAccess['can_access_ph_report']),
             'phMappingProgress' => !$isAuditLogRoute && !empty($menuAccess['can_access_ph_mapping_progress']),

@@ -20,8 +20,8 @@ export type CreditMenuItem = {
   isVisible: (access: {
     canViewReferrals?: boolean
     canViewPipeline?: boolean
+    canViewAgenda?: boolean
     canAssign?: boolean
-    isCreditAo?: boolean
   }) => boolean
 }
 
@@ -29,6 +29,6 @@ export const creditMenuItems: CreditMenuItem[] = [
   { label: 'Ringkasan', icon: LayoutDashboard, path: '/credit', isVisible: () => true },
   { label: 'Referal prospek', icon: BriefcaseBusiness, path: '/credit/referrals', isVisible: (access) => Boolean(access.canViewReferrals) },
   { label: 'Pipeline Kredit', icon: Landmark, path: '/credit/pipeline', isVisible: (access) => Boolean(access.canViewPipeline) },
-  { label: 'Agenda AO', icon: CalendarDays, path: '/credit/agenda', isVisible: (access) => Boolean(access.isCreditAo && access.canViewPipeline) },
+  { label: 'Agenda AO', icon: CalendarDays, path: '/credit/agenda', isVisible: (access) => Boolean(access.canViewAgenda) },
   { label: 'Penugasan AO', icon: UsersRound, path: '/credit/assignment', isVisible: (access) => Boolean(access.canAssign) },
 ]

@@ -1661,6 +1661,7 @@
 .credit-detail-page { width: 100%; max-width: none; }
 .credit-detail-page-state { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 180px; color: var(--muted-foreground); font-size: 13px; }
 .credit-followup-dialog { width: min(560px, calc(100vw - 2rem)); max-height: min(88dvh, 720px); }
+.credit-assignment-dialog { width: min(460px, calc(100vw - 2rem)); }
 .credit-followup-form { padding-top: 8px; }
 .credit-followup-form [data-slot="dialog-footer"] { margin-top: 4px; }
 .credit-record { overflow: hidden; border: 1px solid var(--border); border-radius: 9px; background: var(--card); }

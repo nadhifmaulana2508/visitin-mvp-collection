@@ -49,6 +49,7 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { appContext } from '@/lib/app-context'
 import { clearPhDebtorCache, formatPhCurrency, formatPhDate, isPhBalanceSettled, loadPhDebtor, phVisitBlockedReason, PhApiError, type PhDebtor } from '@/lib/collection-ph-api'
 import { createPhVisit, exportPhVisitRecapExcel, loadPhVisit, loadPhVisitActionCatalog, loadPhVisitHistory, loadPhVisits, loadPhVisitSummary, phVisitPhotoUrl, PhVisitApiError, type PhVisit, type PhVisitAction, type PhVisitHistoryResponse, type PhVisitListResponse, type PhVisitPersonOption, type PhVisitSummaryResponse } from '@/lib/collection-ph-visit-api'
+import { loadPhPromises, type PhPromiseItem } from '@/lib/collection-ph-promise-api'
 import { compressPhoto, isSupportedVisitPhoto, maxVisitSourcePhotoBytes } from '@/lib/visit-photo'
 
 const actionCodes = [
@@ -255,6 +256,26 @@ function usePhVisitHistory(account: string, page = 1, perPage = 25, assignedOnly
   return { state, data, errorMessage, basePath }
 }
 
+function usePhPromiseHistory(account: string) {
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [items, setItems] = useState<PhPromiseItem[]>([])
+  const [errorMessage, setErrorMessage] = useState('')
+  useEffect(() => {
+    if (!account) { setItems([]); setState('ready'); return }
+    const controller = new AbortController()
+    setState('loading')
+    loadPhPromises(controller.signal, account)
+      .then((result) => { setItems(result.items); setState('ready') })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        setErrorMessage(error instanceof Error ? error.message : 'Riwayat janji bayar gagal dimuat.')
+        setState('error')
+      })
+    return () => controller.abort()
+  }, [account])
+  return { state, items, errorMessage }
+}
+
 function usePhVisitDetail(visitId: string, assignedOnly = false) {
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
   const [state, setState] = useState<VisitRequestState>('loading')
@@ -383,7 +404,7 @@ function PhVisitMobileAccount({ debtor }: { debtor: PhDebtor }) {
   </Card>
 }
 
-function PhDebtorSummary({ debtor, lastVisit }: { debtor: PhDebtor; lastVisit?: PhVisit }) {
+function PhDebtorSummary({ debtor, lastVisit, promiseHistory, account, rangeQuery, assignedOnly }: { debtor: PhDebtor; lastVisit?: PhVisit; promiseHistory: ReturnType<typeof usePhPromiseHistory>; account: string; rangeQuery: string; assignedOnly: boolean }) {
   const promiseLabels: Record<string, string> = {
     PTP: 'PTP · Promise to Pay',
     PET: 'PET · Pick up Promise Taken',
@@ -454,6 +475,7 @@ function PhDebtorSummary({ debtor, lastVisit }: { debtor: PhDebtor; lastVisit?: 
                 ? `${formatPhCurrency(debtor.last_payment.amount)} · ${formatPhDate(debtor.last_payment.transaction_date)}`
                 : debtor.balance_pending ? 'Memuat data pembayaran…' : 'Belum ada'}
             />
+            <PhField label="Amount Collect" value={debtor.balance_pending ? 'Memuat…' : `${formatPhCurrency(debtor.amount_call ?? null)} · Periode ${formatPhDate(debtor.created || null)}–${formatPhDate(debtor.actual_date || null)}`} wide />
             <PhField label="Rekening tabungan" value={debtor.rekening_tabungan?.join(' · ') || '—'} wide />
           </CardContent>
         </Card>
@@ -466,6 +488,19 @@ function PhDebtorSummary({ debtor, lastVisit }: { debtor: PhDebtor; lastVisit?: 
             {lastVisit && <PhField label="Orang ditemui terakhir" value={[lastVisit.personName, lastVisit.personMet, lastVisit.personPhone].filter(Boolean).join(' · ') || 'Tidak ada'} wide />}
             <PhField label="Janji bayar terakhir" value={debtor.balance_pending ? 'Memuat…' : debtor.last_promise_code ? `${promiseLabels[debtor.last_promise_code] || debtor.last_promise_code} · ${formatPhDate(debtor.last_promise_at?.slice(0, 10) || null)}` : 'Belum ada'} wide />
             <PhField label="Nominal janji bayar terakhir" value={lastPromiseAmount} wide />
+            <PhField label="Jumlah janji bayar" value={promiseHistory.state === 'loading' ? 'Memuat…' : `${countFormatter.format(promiseHistory.items[0]?.promise_count ?? 0)} kali`} wide />
+          </CardContent>
+          <CardContent className="ph-debtor-promise-history">
+            <div className="ph-debtor-promise-history-heading"><strong>Riwayat janji bayar</strong><span>{promiseHistory.state === 'loading' ? 'Memuat riwayat…' : promiseHistory.state === 'ready' ? `${countFormatter.format(promiseHistory.items.length)} catatan` : 'Riwayat sementara tidak tersedia'}</span></div>
+            {promiseHistory.state === 'loading' && <div className="ph-debtor-promise-empty" role="status">Memuat janji bayar…</div>}
+            {promiseHistory.state === 'error' && <div className="ph-debtor-promise-empty" role="alert">{promiseHistory.errorMessage}</div>}
+            {promiseHistory.state === 'ready' && promiseHistory.items.length === 0 && <div className="ph-debtor-promise-empty">Belum ada catatan janji bayar untuk rekening ini.</div>}
+            {promiseHistory.state === 'ready' && promiseHistory.items.length > 0 && <div className="ph-debtor-promise-list">{promiseHistory.items.map((item) => <Link key={item.visit_id} to={withRangeQuery(`${accountPath(account, assignedOnly)}/kunjungan/${item.visit_id}`, rangeQuery)} className="ph-debtor-promise-row">
+              <span className="ph-debtor-promise-date">{formatPhDate(item.recorded_at.slice(0, 10))}</span>
+              <span className="ph-debtor-promise-main"><strong>{actionLabel(item.kode_tindakan)}</strong><small>Jatuh tempo {formatPhDate(item.tanggal_janji)} · {item.employee_name || item.employee_id || 'Petugas'}</small>{item.note && <small>{item.note}</small>}</span>
+              <strong className="ph-debtor-promise-amount">{formatPhCurrency(item.nominal_janji)}</strong>
+              <ArrowRight size={16} className="ph-visit-history-arrow" />
+            </Link>)}</div>}
           </CardContent>
         </Card>
       </div>
@@ -521,6 +556,7 @@ export function CollectionPhDebtorDetailPage({ assignedOnly = false }: { assigne
   const { account = '' } = useParams()
   const { state, debtor, errorMessage, basePath, rangeQuery } = usePhDebtor(account, assignedOnly)
   const historyQuery = usePhVisitHistory(account, 1, 25, assignedOnly)
+  const promiseHistory = usePhPromiseHistory(account)
 
   if (state === 'loading') return <PhPageLoading />
   if (state === 'not-found') return <PhNotFound assignedOnly={assignedOnly} />
@@ -540,7 +576,7 @@ export function CollectionPhDebtorDetailPage({ assignedOnly = false }: { assigne
         : <Button asChild size="sm" className="primary-action"><Link to={withRangeQuery(`${accountPath(account, assignedOnly)}/kunjungan/new`, rangeQuery)}><Plus size={14} /> Catat kunjungan</Link></Button>}
     </div>
     {visitBlockedReason && <div className="ph-amount-call-notice" role="status">{visitBlockedReason}</div>}
-    <PhDebtorSummary debtor={debtor} lastVisit={history[0]} />
+    <PhDebtorSummary debtor={debtor} lastVisit={history[0]} promiseHistory={promiseHistory} account={account} rangeQuery={rangeQuery} assignedOnly={assignedOnly} />
     <Card className="panel-card ph-visit-history-card">
       <CardHeader className="panel-heading"><div><CardTitle>Riwayat kunjungan</CardTitle><CardDescription>{historyQuery.state === 'loading' ? 'Memuat riwayat kunjungan…' : historyQuery.state === 'ready' ? historyCount ? `${countFormatter.format(historyCount)} catatan tersimpan untuk rekening ini.` : 'Belum ada catatan kunjungan pada rekening ini.' : 'Riwayat kunjungan sementara tidak tersedia.'}</CardDescription></div></CardHeader>
       <CardContent>

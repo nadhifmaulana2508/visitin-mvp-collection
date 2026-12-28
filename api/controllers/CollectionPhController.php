@@ -1070,7 +1070,7 @@ class CollectionPhController
 
         try {
             $statement = $this->db->prepare(
-                'SELECT v.id AS visit_id, p.id AS ph_account_id, p.nomor_rekening,
+                'SELECT v.id AS visit_id, p.id AS ph_account_id, p.nomor_rekening, p.created AS closing_date,
                         p.nama_nasabah, p.kode_kantor, p.nama_kantor, p.created AS closing_date,
                         v.tanggal_janji, v.nominal_janji, v.created_by_employee_id, v.created_by_name
                  FROM collection_ph_unhandled p
@@ -1111,6 +1111,127 @@ class CollectionPhController
         } catch (Throwable $error) {
             error_log('Collection PH PTP notifications failed: ' . $error->getMessage());
             sendResponse(500, 'Pengingat janji PTP gagal dimuat.', null);
+        }
+    }
+
+    public function promiseList(array $query, array $scope, ?string $assignedEmployeeId = null): void
+    {
+        $officeFilters = $this->resolveOfficeFilters([], $scope, 'p');
+        $account = trim((string) ($query['account'] ?? ''));
+        if (strlen($account) > 50 || preg_match('/[\x00-\x1F\x7F]/', $account)) {
+            sendResponse(422, 'Nomor rekening tidak valid.', null);
+        }
+        $search = trim((string) ($query['q'] ?? ''));
+        if (strlen($search) > 120) $search = substr($search, 0, 120);
+        [$conditions, $bindings] = $this->scopeConditions($scope, 'p');
+        $conditions = [...$conditions, 'p.is_current = 1', 'v.tanggal_janji IS NOT NULL'];
+        if ($account !== '') {
+            $conditions[] = 'p.nomor_rekening = :promise_account';
+            $bindings[':promise_account'] = $account;
+        }
+        if ($assignedEmployeeId !== null) {
+            $conditions[] = 'EXISTS (
+                SELECT 1 FROM collection_ph_debtor_pic assigned_pic
+                WHERE assigned_pic.kode_kantor = p.kode_kantor
+                  AND assigned_pic.nomor_rekening = p.nomor_rekening
+                  AND assigned_pic.employee_id = :promise_assigned_employee_id
+            )';
+            $bindings[':promise_assigned_employee_id'] = $assignedEmployeeId;
+        }
+        if ($search !== '') {
+            $conditions[] = '(p.nama_nasabah LIKE :promise_search_name OR p.nomor_rekening LIKE :promise_search_account OR p.kode_kantor LIKE :promise_search_office OR v.created_by_name LIKE :promise_search_employee)';
+            $term = '%' . $search . '%';
+            $bindings[':promise_search_name'] = $term;
+            $bindings[':promise_search_account'] = $term;
+            $bindings[':promise_search_office'] = $term;
+            $bindings[':promise_search_employee'] = $term;
+        }
+
+        try {
+            $latestPromiseJoin = $account === '' ? 'INNER JOIN (
+                    SELECT ph_account_id, MAX(id) AS latest_promise_id
+                    FROM collection_ph_visits
+                    WHERE kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
+                      AND tanggal_janji IS NOT NULL
+                    GROUP BY ph_account_id
+                 ) latest_promise ON latest_promise.latest_promise_id = v.id' : '';
+            $orderBy = $account === '' ? 'v.tanggal_janji ASC, p.nama_nasabah ASC' : 'v.created_at DESC, v.id DESC';
+            $statement = $this->db->prepare(
+                'SELECT v.id AS visit_id, p.id AS ph_account_id, p.nomor_rekening,
+                        p.nama_nasabah, p.kode_kantor, p.nama_kantor,
+                        v.kode_tindakan, v.tanggal_janji, v.nominal_janji,
+                        v.created_at AS recorded_at, v.created_by_employee_id, v.created_by_name,
+                        v.keterangan,
+                        (SELECT COUNT(*) FROM collection_ph_visits promise_count
+                         WHERE promise_count.ph_account_id = p.id
+                           AND promise_count.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
+                           AND promise_count.tanggal_janji IS NOT NULL) AS promise_count
+                 FROM collection_ph_unhandled p
+                 INNER JOIN collection_ph_visits v ON v.ph_account_id = p.id
+                 ' . $latestPromiseJoin . '
+                 WHERE ' . implode(' AND ', $conditions) . '
+                 ORDER BY ' . $orderBy . '
+                 LIMIT 1000'
+            );
+            $statement->execute($bindings);
+            $items = array_map(static function (array $row): array {
+                return [
+                    'visit_id' => (int) $row['visit_id'],
+                    'ph_account_id' => (int) $row['ph_account_id'],
+                    'nomor_rekening' => (string) $row['nomor_rekening'],
+                    'nama_nasabah' => (string) ($row['nama_nasabah'] ?? ''),
+                    'kode_kantor' => (string) ($row['kode_kantor'] ?? ''),
+                    'nama_kantor' => (string) ($row['nama_kantor'] ?? ''),
+                    'kode_tindakan' => (string) $row['kode_tindakan'],
+                    'tanggal_janji' => (string) $row['tanggal_janji'],
+                    'nominal_janji' => $row['nominal_janji'] === null ? null : (string) $row['nominal_janji'],
+                    'recorded_at' => (string) $row['recorded_at'],
+                    'employee_id' => (string) $row['created_by_employee_id'],
+                    'employee_name' => (string) $row['created_by_name'],
+                    'note' => (string) ($row['keterangan'] ?? ''),
+                    'promise_count' => (int) ($row['promise_count'] ?? 0),
+                    'closing_date' => (string) ($row['closing_date'] ?? ''),
+                    'amount_call' => null,
+                    'last_payment_date' => null,
+                    'last_payment_amount' => null,
+                    'amount_call_available' => false,
+                ];
+            }, $statement->fetchAll(PDO::FETCH_ASSOC));
+            $actualDate = (new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
+            $officeCodes = array_column($officeFilters['offices'], 'kode_kantor');
+            $cacheByClosingDate = [];
+            foreach (array_unique(array_column($items, 'closing_date')) as $closingDate) {
+                if (!is_string($closingDate) || !$this->isValidDate($closingDate)) continue;
+                $amountCall = $this->ensureAmountCallCache($closingDate, $actualDate, $officeCodes, true, false);
+                if (empty($amountCall['ready'])) continue;
+                $cacheItems = $this->db->prepare(
+                    'SELECT kode_kantor, no_rekening, amount_call, last_payment_date, last_payment_amount
+                     FROM collection_ph_amount_call_cache_items WHERE cache_key = :cache_key'
+                );
+                $cacheItems->execute([':cache_key' => $amountCall['cache_key']]);
+                foreach ($cacheItems->fetchAll(PDO::FETCH_ASSOC) as $payment) {
+                    $key = (string) $payment['kode_kantor'] . '|' . (string) $payment['no_rekening'];
+                    $cacheByClosingDate[$closingDate][$key] = $payment;
+                }
+            }
+            foreach ($items as &$item) {
+                $payment = $cacheByClosingDate[$item['closing_date']][$item['kode_kantor'] . '|' . $item['nomor_rekening']] ?? null;
+                if ($payment === null) continue;
+                $item['amount_call'] = (string) $payment['amount_call'];
+                $item['last_payment_date'] = $payment['last_payment_date'] === null ? null : (string) $payment['last_payment_date'];
+                $item['last_payment_amount'] = $payment['last_payment_amount'] === null ? null : (string) $payment['last_payment_amount'];
+                $item['amount_call_available'] = true;
+            }
+            unset($item);
+            sendResponse(200, 'Janji bayar berhasil dimuat.', [
+                'items' => $items,
+                'offices' => $officeFilters['offices'],
+                'korwils' => $officeFilters['korwils'],
+                'amount_call_actual_date' => $actualDate,
+            ]);
+        } catch (Throwable $error) {
+            error_log('Collection PH promise list failed: ' . $error->getMessage());
+            sendResponse(500, 'Daftar janji bayar gagal dimuat.', null);
         }
     }
 

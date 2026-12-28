@@ -17,6 +17,7 @@ const AccountHandlePage = lazy(() => import('@/pages/account-handle-page').then(
 const CollectionPhListPage = lazy(() => import('@/pages/collection-ph-list-page').then((module) => ({ default: module.CollectionPhListPage })))
 const CollectionPhVisitRecapPage = lazy(() => import('@/pages/collection-ph-visit-pages').then((module) => ({ default: module.CollectionPhVisitRecapPage })))
 const CollectionPhReportPage = lazy(() => import('@/pages/collection-ph-report-page').then((module) => ({ default: module.CollectionPhReportPage })))
+const CollectionPhPromisePage = lazy(() => import('@/pages/collection-ph-promise-page').then((module) => ({ default: module.CollectionPhPromisePage })))
 const CollectionPhMappingProgressPage = lazy(() => import('@/pages/collection-ph-mapping-progress-page').then((module) => ({ default: module.CollectionPhMappingProgressPage })))
 const CollectionPhMappingAccountsPage = lazy(() => import('@/pages/collection-ph-mapping-progress-page').then((module) => ({ default: module.CollectionPhMappingAccountsPage })))
 const CollectionPhDebtorDetailPage = lazy(() => import('@/pages/collection-ph-visit-pages').then((module) => ({ default: module.CollectionPhDebtorDetailPage })))
@@ -79,7 +80,7 @@ function RouteLoading() {
   return <div className="route-loading" role="status">Memuat tampilan…</div>
 }
 
-type MenuKey = 'dashboard' | 'phVisits' | 'phReport' | 'phMappingProgress' | 'hapus-buku' | 'be' | 'fe' | 'sc'
+type MenuKey = 'dashboard' | 'phVisits' | 'phPromises' | 'phReport' | 'phMappingProgress' | 'hapus-buku' | 'be' | 'fe' | 'sc'
 
 function canAccessMenu(menu: MenuKey) {
   const access = appContext?.menuAccess
@@ -87,6 +88,7 @@ function canAccessMenu(menu: MenuKey) {
   if (access.collectionWorkspace === false) return false
   if (menu === 'dashboard') return access.dashboard !== false
   if (menu === 'phVisits') return access.phVisits !== false
+  if (menu === 'phPromises') return access.phPromises !== false
   if (menu === 'phReport') return access.phReport !== false
   if (menu === 'phMappingProgress') return access.phMappingProgress !== false
   return access.collection?.[menu] !== false
@@ -96,6 +98,7 @@ function firstAccessiblePath() {
   if (appContext?.menuAccess?.collectionWorkspace !== false && canAccessMenu('dashboard')) return '/'
   if (appContext?.menuAccess?.collectionWorkspace !== false && appContext?.accountHandle?.ph === true) return '/account-handle'
   if (canAccessMenu('phVisits')) return '/collection/hapus-buku/kunjungan'
+  if (canAccessMenu('phPromises')) return '/collection/janji-bayar'
   if (canAccessMenu('phReport')) return '/collection/hapus-buku/laporan'
   if (canAccessMenu('phMappingProgress')) return '/collection/hapus-buku/progres-mapping'
   for (const line of ['hapus-buku', 'be', 'fe', 'sc'] as const) {
@@ -103,6 +106,7 @@ function firstAccessiblePath() {
   }
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewReferrals) return '/credit/referrals'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewPipeline) return '/credit/pipeline'
+  if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewAgenda) return '/credit/agenda'
   if (appContext?.canViewAuditLog) return '/audit-log'
   return '/no-menu'
 }
@@ -133,7 +137,7 @@ function CreditReferralGuard({ children }: { children: ReactNode }) {
 }
 
 function CreditWorkspaceGuard({ children }: { children: ReactNode }) {
-  return appContext?.menuAccess?.creditWorkspace !== false && (appContext?.creditAccess?.canViewReferrals === true || appContext?.creditAccess?.canViewPipeline === true)
+  return appContext?.menuAccess?.creditWorkspace !== false && (appContext?.creditAccess?.canViewReferrals === true || appContext?.creditAccess?.canViewPipeline === true || appContext?.creditAccess?.canViewAgenda === true)
     ? children
     : <Navigate to={firstAccessiblePath()} replace />
 }
@@ -166,7 +170,7 @@ function App() {
               <Route path="credit/referrals/:referralId" element={<CreditReferralGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditReferralGuard>} />
               <Route path="credit/pipeline" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditPipelineGuard>} />
               <Route path="credit/pipeline/:referralId" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditPipelineGuard>} />
-              <Route path="credit/agenda" element={appContext?.creditAccess?.isCreditAo && appContext?.creditAccess?.canViewPipeline ? <Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
+              <Route path="credit/agenda" element={appContext?.creditAccess?.canViewAgenda ? <Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
               <Route path="home" element={<Navigate to="/" replace />} />
               <Route path="setting_rbac" element={appContext?.canManageRbac ? <Suspense fallback={<RouteLoading />}><RbacAdminPage /></Suspense> : <Navigate to="/" replace />} />
               <Route path="admin/data-hapus-buku" element={canAccessPhClosingData() ? <Suspense fallback={<RouteLoading />}><CollectionPhClosingDataPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
@@ -177,6 +181,7 @@ function App() {
               <Route path="account-handle" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><AccountHandlePage /></Suspense></AccountHandleGuard>} />
               <Route path="collection/hapus-buku/kunjungan" element={<GuardedMenu menu="phVisits"><Suspense fallback={<RouteLoading />}><CollectionPhVisitRecapPage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/laporan" element={<GuardedMenu menu="phReport"><Suspense fallback={<RouteLoading />}><CollectionPhReportPage /></Suspense></GuardedMenu>} />
+              <Route path="collection/janji-bayar" element={<GuardedMenu menu="phPromises"><Suspense fallback={<RouteLoading />}><CollectionPhPromisePage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/progres-mapping/:employeeId" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingAccountsPage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/progres-mapping" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingProgressPage /></Suspense></GuardedMenu>} />
               <Route path="collection/hapus-buku/:account/kunjungan/new" element={<VisitCreateErrorBoundary><GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage /></Suspense></GuardedMenu></VisitCreateErrorBoundary>} />

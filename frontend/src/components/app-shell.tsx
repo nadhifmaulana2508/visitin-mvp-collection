@@ -8,6 +8,7 @@ import {
   ClipboardList,
   ClipboardClock,
   ClipboardCheck,
+  CalendarClock,
   ChevronLeft,
   Database,
   Download,
@@ -167,10 +168,13 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
         </NavLink>}
       </div>}
 
-      {!auditLogOnly && workspace === 'collection' && (menuAccess?.phVisits !== false || canViewPhReport || canViewCreditVisits || canViewMappingProgress) && <div className="nav-group">
+      {!auditLogOnly && workspace === 'collection' && (menuAccess?.phVisits !== false || menuAccess?.phPromises === true || canViewPhReport || canViewCreditVisits || canViewMappingProgress) && <div className="nav-group">
         <span className="nav-group-label">Aktivitas</span>
         {menuAccess?.phVisits !== false && <NavLink to="/collection/hapus-buku/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phVisits}>
           <ClipboardClock size={18} /> <span className="nav-label">{collectionNavigationLabels.phVisits}</span>
+        </NavLink>}
+        {menuAccess?.phPromises === true && <NavLink to="/collection/janji-bayar" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Janji Bayar">
+          <CalendarClock size={18} /> <span className="nav-label">Janji Bayar</span>
         </NavLink>}
         {canViewPhReport && <NavLink to="/collection/hapus-buku/laporan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phReport}>
           <ClipboardCheck size={18} /> <span className="nav-label">{collectionNavigationLabels.phReport}</span>
@@ -269,6 +273,7 @@ function pageLabel(pathname: string) {
     if (segments.length > 2) return { section: 'Hapus Buku', title: 'Detail debitur' }
     return { section: 'Penagihan', title: 'Hapus Buku' }
   }
+  if (segments[0] === 'collection' && segments[1] === 'janji-bayar') return { section: 'Aktivitas', title: 'Janji Bayar' }
   if (segments[0] === 'collection' && segments[1] === 'kredit' && segments[2] === 'kunjungan') {
     return { section: 'Aktivitas', title: segments[3] ? 'Detail Kunjungan Kredit' : 'Rekap Kunjungan Kredit' }
   }
@@ -634,6 +639,7 @@ export function AppShell() {
           </> : <>
             {appContext?.menuAccess?.dashboard !== false && <NavLink to="/" end className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><LayoutDashboard size={19} /><span>Dashboard</span></NavLink>}
             {appContext?.menuAccess?.phVisits !== false && <NavLink to="/collection/hapus-buku/kunjungan" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><ClipboardClock size={19} /><span>Rekap kunjungan PH</span></NavLink>}
+            {appContext?.menuAccess?.phPromises === true && <NavLink to="/collection/janji-bayar" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><CalendarClock size={19} /><span>Janji Bayar</span></NavLink>}
             {appContext?.menuAccess?.phMappingProgress !== false && <NavLink to="/collection/hapus-buku/progres-mapping" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><UsersRound size={19} /><span>Progres Mapping PH</span></NavLink>}
             {appContext?.menuAccess?.collection?.['hapus-buku'] !== false && <NavLink to="/collection/hapus-buku" className={() => `mobile-bottom-link${pathname.startsWith('/collection/hapus-buku') && !pathname.includes('/kunjungan') && !pathname.includes('/progres-mapping') && !pathname.includes('/laporan') ? ' active' : ''}`}><HandCoins size={19} /><span>Hapus Buku</span></NavLink>}
           </>}
