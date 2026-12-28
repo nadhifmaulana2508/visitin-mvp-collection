@@ -16,21 +16,22 @@ import { formatPhCurrency, formatPhDate } from '@/lib/collection-ph-api'
 import { exportPhPromisesExcel, loadPhPromises, type PhPromiseItem } from '@/lib/collection-ph-promise-api'
 
 type PromiseState = 'partial' | 'paid' | 'upcoming' | 'due' | 'overdue'
-type Scope = 'all' | 'has_payment' | PromiseState
+type Scope = 'all' | PromiseState
 
 function jakartaToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
 }
 
 function stateFor(item: PhPromiseItem): PromiseState {
-  if (item.promise_count > 0 && item.fulfilled_count >= item.promise_count) return 'paid'
+  if (item.promise_count > 0 && item.outstanding_amount_cents <= 0) return 'paid'
+  if (item.paid_amount_cents > 0 && item.outstanding_amount_cents > 0) return 'partial'
   if (item.overdue_count > 0) return 'overdue'
   if (item.due_today_count > 0) return 'due'
-  if (item.fulfilled_count > 0) return 'partial'
   return 'upcoming'
 }
 
-const stateLabels: Record<PromiseState, string> = { partial: 'Sudah bayar', paid: 'Sudah bayar', upcoming: 'Belum bayar', due: 'Hari ini', overdue: 'Terlewat' }
+const stateLabels: Record<PromiseState, string> = { partial: 'Dibayar sebagian', paid: 'Sudah bayar', upcoming: 'Akan datang', due: 'Jatuh tempo hari ini', overdue: 'Terlewat' }
+const timingLabels: Record<Exclude<PhPromiseItem['settlement_timing'], null>, string> = { early: 'lebih awal', on_time: 'tepat waktu', late: 'terlambat' }
 const codeLabels: Record<string, string> = { PTP: 'Promise to Pay', PET: 'Pick up Promise Taken', PPK: 'Pick up Payment Collected', LNS: 'Pelunasan', RES: 'Restruktur' }
 
 export function CollectionPhPromisePage() {
@@ -59,11 +60,7 @@ export function CollectionPhPromisePage() {
   }, [query.data, actionCode, office, korwil, employee, search, dateRange])
   const items = useMemo(() => filteredItems.filter((item) => {
     const state = stateFor(item)
-    return scope === 'all'
-      || (scope === 'has_payment' ? item.fulfilled_count > 0
-        : scope === 'partial' ? item.fulfilled_count > 0 && item.fulfilled_count < item.promise_count
-          : scope === 'upcoming' ? item.upcoming_count > 0 && item.overdue_count === 0 && item.due_today_count === 0
-            : state === scope)
+    return scope === 'all' || state === scope
   }), [filteredItems, scope])
   const filterOptions = useMemo(() => {
     const list = filteredItems
@@ -72,16 +69,16 @@ export function CollectionPhPromisePage() {
     return { byCode, byEmployee }
   }, [filteredItems])
   const counts = useMemo(() => {
-    const list = items
+    const list = filteredItems
     return {
       all: list.length,
-      promises: list.reduce((total, item) => total + item.promise_record_count, 0),
-      paid: list.filter((item) => item.fulfilled_count > 0).length,
-      upcoming: list.filter((item) => item.upcoming_count > 0 && item.overdue_count === 0 && item.due_today_count === 0).length,
-      due: list.filter((item) => item.due_today_count > 0).length,
-      overdue: list.filter((item) => item.overdue_count > 0).length,
+      paid: list.filter((item) => stateFor(item) === 'paid').length,
+      partial: list.filter((item) => stateFor(item) === 'partial').length,
+      upcoming: list.filter((item) => stateFor(item) === 'upcoming').length,
+      due: list.filter((item) => stateFor(item) === 'due').length,
+      overdue: list.filter((item) => stateFor(item) === 'overdue').length,
     }
-  }, [items])
+  }, [filteredItems])
   const resetFilters = () => { setSearch(''); setScope('all'); setActionCode('all'); setOffice('all'); setKorwil('all'); setEmployee('all'); setDateRange(null) }
   async function exportPromisesExcel() {
     setExporting(true)
@@ -115,7 +112,7 @@ export function CollectionPhPromisePage() {
     if (employee !== 'all' && !filterOptions.byEmployee.some(([employeeId]) => employeeId === employee)) setEmployee('all')
   }, [employee, filterOptions.byEmployee])
   const additionalFilters = [
-    { id: 'promise-status', label: 'Status janji', active: scope !== 'all', content: <FilterMenuSelect inline id="ph-promise-status-filter" ariaLabel="Filter status janji bayar" value={scope} onValueChange={(value) => setScope(value as Scope)} options={[{ value: 'all', label: 'Semua status' }, { value: 'partial', label: 'Sudah bayar sebagian' }, { value: 'paid', label: 'Semua janji ditepati' }, { value: 'upcoming', label: 'Belum bayar' }, { value: 'due', label: 'Hari ini' }, { value: 'overdue', label: 'Terlewat' }]} /> },
+    { id: 'promise-status', label: 'Status janji', active: scope !== 'all', content: <FilterMenuSelect inline id="ph-promise-status-filter" ariaLabel="Filter status janji bayar" value={scope} onValueChange={(value) => setScope(value as Scope)} options={[{ value: 'all', label: 'Semua status' }, { value: 'partial', label: 'Dibayar sebagian' }, { value: 'paid', label: 'Sudah bayar penuh' }, { value: 'upcoming', label: 'Akan datang' }, { value: 'due', label: 'Jatuh tempo hari ini' }, { value: 'overdue', label: 'Terlewat' }]} /> },
     { id: 'promise-type', label: 'Jenis janji', active: actionCode !== 'all', content: <FilterMenuSelect inline id="ph-promise-type-filter" ariaLabel="Filter jenis janji" value={actionCode} onValueChange={setActionCode} options={[{ value: 'all', label: 'Semua jenis' }, ...filterOptions.byCode.map((code) => ({ value: code, label: `${code} · ${codeLabels[code] || 'Janji bayar'}` }))]} /> },
     { id: 'promise-employee', label: 'Petugas', active: employee !== 'all', content: <FilterMenuSelect inline id="ph-promise-employee-filter" ariaLabel="Filter petugas" value={employee} onValueChange={setEmployee} searchable options={[{ value: 'all', label: 'Semua petugas' }, ...filterOptions.byEmployee.map(([value, label]) => ({ value, label }))]} /> },
   ]
@@ -135,11 +132,17 @@ export function CollectionPhPromisePage() {
       cell: ({ row }) => {
         const item = row.original
         const state = stateFor(item)
-        const progress = item.fulfilled_count > 0 ? `Sudah bayar ${item.fulfilled_count}/${item.promise_count}` : ''
+        const progress = item.paid_amount_cents > 0
+          ? `Dibayar ${formatPhCurrency(item.paid_amount)}${item.outstanding_amount_cents > 0 ? ` · Sisa ${formatPhCurrency(item.outstanding_amount)}` : ''}`
+          : ''
         const outstandingState = item.overdue_count > 0 ? 'overdue' : item.due_today_count > 0 ? 'due' : 'upcoming'
+        const paidLabel = item.settlement_timing ? `Sudah bayar · ${timingLabels[item.settlement_timing]}` : stateLabels.paid
         return <div className="ph-promise-due"><strong>{formatPhDate(item.outstanding_due_date || item.tanggal_janji)}</strong>
           {progress && <Badge variant="outline" className="ph-promise-badge is-paid">{progress}</Badge>}
-          {state !== 'paid' && <Badge variant="outline" className={`ph-promise-badge is-${outstandingState}`}>{stateLabels[outstandingState]}{outstandingState === 'overdue' && item.overdue_count > 1 ? ` · ${item.overdue_count}` : ''}</Badge>}
+          {state === 'paid'
+            ? <Badge variant="outline" className="ph-promise-badge is-paid">{paidLabel}</Badge>
+            : <Badge variant="outline" className={`ph-promise-badge is-${state === 'partial' ? 'partial' : state}`}>{stateLabels[state]}</Badge>}
+          {state === 'partial' && <Badge variant="outline" className={`ph-promise-badge is-${outstandingState}`}>{stateLabels[outstandingState]}</Badge>}
         </div>
       },
     },
@@ -155,7 +158,7 @@ export function CollectionPhPromisePage() {
       accessorKey: 'promise_count',
       header: 'Jumlah janji',
       meta: { mobileRole: 'detail', mobileLabel: 'Jumlah janji bayar' },
-      cell: ({ row }) => <div className="ph-promise-count"><Badge variant="secondary">{row.original.promise_count} janji</Badge><span>{row.original.fulfilled_count}/{row.original.promise_count} ditepati</span></div>,
+      cell: ({ row }) => <div className="ph-promise-count"><Badge variant="secondary">{row.original.promise_count} janji</Badge><span>{row.original.fulfilled_count} lunas{row.original.partial_count > 0 ? ` · ${row.original.partial_count} sebagian` : ''}</span></div>,
     },
     {
       id: 'amountCollect',
@@ -181,11 +184,11 @@ export function CollectionPhPromisePage() {
   ], [query.data?.amount_call_actual_date, today])
 
   return <div className="page-stack ph-promise-page">
-    <PageHeader title="Janji Bayar" description="PPK menunaikan satu janji tertua dan LNS menunaikan semua janji terbuka jika Amount Collect menunjukkan pembayaran. Amount Collect Rp0 tetap belum dibayar, termasuk untuk janji yang sudah lewat tanggal." />
+    <PageHeader title="Janji Bayar" />
     <div className="ph-promise-summary" aria-label="Ringkasan janji bayar">
       <button type="button" className={`ph-promise-stat${scope === 'all' ? ' is-active' : ''}`} onClick={() => setScope('all')}><span><UsersRound size={17} />Debitur berjanji</span><strong>{query.isLoading ? '—' : counts.all}</strong></button>
-      <div className="ph-promise-stat"><span><CalendarClock size={17} />Catatan janji</span><strong>{query.isLoading ? '—' : counts.promises}</strong></div>
-      <button type="button" className={`ph-promise-stat is-paid${scope === 'has_payment' ? ' is-active' : ''}`} onClick={() => setScope('has_payment')}><span><CircleCheck size={17} />Sudah bayar</span><strong>{query.isLoading ? '—' : counts.paid}</strong></button>
+      <button type="button" className={`ph-promise-stat is-paid${scope === 'paid' ? ' is-active' : ''}`} onClick={() => setScope('paid')}><span><CircleCheck size={17} />Sudah bayar penuh</span><strong>{query.isLoading ? '—' : counts.paid}</strong></button>
+      <button type="button" className={`ph-promise-stat${scope === 'partial' ? ' is-active' : ''}`} onClick={() => setScope('partial')}><span><CircleAlert size={17} />Dibayar sebagian</span><strong>{query.isLoading ? '—' : counts.partial}</strong></button>
       <button type="button" className={`ph-promise-stat${scope === 'upcoming' ? ' is-active' : ''}`} onClick={() => setScope('upcoming')}><span><CircleCheck size={17} />Akan datang</span><strong>{query.isLoading ? '—' : counts.upcoming}</strong></button>
       <button type="button" className={`ph-promise-stat${scope === 'due' ? ' is-active' : ''}`} onClick={() => setScope('due')}><span><CalendarClock size={17} />Jatuh tempo hari ini</span><strong>{query.isLoading ? '—' : counts.due}</strong></button>
       <button type="button" className={`ph-promise-stat is-risk${scope === 'overdue' ? ' is-active' : ''}`} onClick={() => setScope('overdue')}><span><CircleAlert size={17} />Terlewat</span><strong>{query.isLoading ? '—' : counts.overdue}</strong></button>
@@ -220,7 +223,7 @@ export function CollectionPhPromisePage() {
         externalFilterActive={Boolean(search.trim()) || scope !== 'all' || actionCode !== 'all' || office !== 'all' || korwil !== 'all' || employee !== 'all' || dateRange !== null}
         onResetExternalFilters={resetFilters}
         clientPagination={{ initialPageSize: 25, pageSizeOptions: [10, 25, 50], resultLabel: 'janji', statusText: query.isFetching ? 'Memuat data' : 'Data terbaru' }}
-        emptyContent={query.isError ? <div className="ph-promise-empty is-error" role="alert"><strong>Daftar janji belum bisa dimuat.</strong><span>{query.error instanceof Error ? query.error.message : 'Periksa koneksi lalu coba lagi.'}</span><Button variant="outline" size="sm" onClick={() => void query.refetch()}>Coba lagi</Button></div> : <div className="ph-promise-empty"><CalendarClock size={20} /><strong>{query.isLoading ? 'Memuat janji bayar…' : search ? 'Tidak ada janji yang cocok' : 'Belum ada janji pada kategori ini'}</strong><span>{query.isLoading ? 'Data kunjungan sedang dimuat.' : 'Janji PTP, PET, dan RES dari kunjungan akan muncul di sini. PPK dan LNS menjadi catatan pembayaran.'}</span></div>}
+        emptyContent={query.isError ? <div className="ph-promise-empty is-error" role="alert"><strong>Daftar janji belum bisa dimuat.</strong><span>{query.error instanceof Error ? query.error.message : 'Periksa koneksi lalu coba lagi.'}</span><Button variant="outline" size="sm" onClick={() => void query.refetch()}>Coba lagi</Button></div> : <div className="ph-promise-empty"><CalendarClock size={20} /><strong>{query.isLoading ? 'Memuat janji bayar…' : search ? 'Tidak ada janji yang cocok' : 'Belum ada janji pada kategori ini'}</strong><span>{query.isLoading ? 'Data kunjungan sedang dimuat.' : 'Janji PTP, PET, PPK, LNS, dan RES dengan nominal di atas Rp0 akan muncul di sini.'}</span></div>}
         mobileCardMode="auto"
       />
       <div className="ph-promise-footnote">Data mengikuti akses rekening pengguna{appContext?.accountHandle?.ph ? ' yang dipetakan kepadanya' : ' sesuai cakupan kantor'}. Status ditampilkan untuk janji terbaru per debitur; janji lama tetap tersedia di riwayat detail.</div>

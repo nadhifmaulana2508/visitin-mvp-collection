@@ -19,9 +19,15 @@ export type PhPromiseItem = {
   promise_count: number
   promise_record_count: number
   fulfilled_count: number
+  partial_count: number
   overdue_count: number
   due_today_count: number
   upcoming_count: number
+  paid_amount: string
+  outstanding_amount: string
+  paid_amount_cents: number
+  outstanding_amount_cents: number
+  settlement_timing: 'early' | 'on_time' | 'late' | null
   outstanding_due_date: string | null
   closing_date: string
   amount_call: string | null

@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS `collection_ph_visits` (
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     KEY `idx_collection_ph_visits_account_date` (`ph_account_id`, `created_at`),
+    KEY `idx_collection_ph_visits_account_promise` (`ph_account_id`, `kode_tindakan`, `created_at`, `id`),
     KEY `idx_collection_ph_visits_scope_date` (`kode_kantor`, `created_at`),
     KEY `idx_collection_ph_visits_dashboard_recent` (`created_at`, `id`),
     KEY `idx_collection_ph_visits_date_account` (`created_at`, `ph_account_id`),

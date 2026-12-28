@@ -21,5 +21,10 @@ $column->execute([':table_name' => 'collection_ph_visits', ':column_name' => 'na
 if ((int) $column->fetchColumn() === 0) {
     $db->exec('ALTER TABLE `collection_ph_visits` ADD COLUMN `nama_orang_ditemui` VARCHAR(150) DEFAULT NULL AFTER `orang_ditemui`');
 }
+$index = $db->prepare('SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table_name AND INDEX_NAME = :index_name');
+$index->execute([':table_name' => 'collection_ph_visits', ':index_name' => 'idx_collection_ph_visits_account_promise']);
+if ((int) $index->fetchColumn() === 0) {
+    $db->exec('ALTER TABLE `collection_ph_visits` ADD INDEX `idx_collection_ph_visits_account_promise` (`ph_account_id`, `kode_tindakan`, `created_at`, `id`)');
+}
 require_once __DIR__ . '/run_migration_collection_visit_action_catalog.php';
 echo "Migration kunjungan PH berhasil\n";

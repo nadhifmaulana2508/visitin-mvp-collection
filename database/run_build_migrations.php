@@ -184,6 +184,7 @@ $indexes = [
     ],
     'collection_ph_visits' => [
         'idx_collection_ph_visits_account_date' => '(`ph_account_id`, `created_at`)',
+        'idx_collection_ph_visits_account_promise' => '(`ph_account_id`, `kode_tindakan`, `created_at`, `id`)',
         'idx_collection_ph_visits_scope_date' => '(`kode_kantor`, `created_at`)',
         'idx_collection_ph_visits_dashboard_recent' => '(`created_at`, `id`)',
         'idx_collection_ph_visits_date_account' => '(`created_at`, `ph_account_id`)',

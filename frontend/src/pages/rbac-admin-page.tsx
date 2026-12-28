@@ -67,7 +67,9 @@ function groupMenus(menus: RbacMenu[]) {
   const groups = new Map<string, RbacMenu[]>()
   for (const menu of menus) {
     const group = menu.module_name || 'Lainnya'
-    groups.set(group, [...(groups.get(group) || []), menu])
+    const items = groups.get(group)
+    if (items) items.push(menu)
+    else groups.set(group, [menu])
   }
   return [...groups.entries()]
 }
@@ -233,8 +235,9 @@ export function RbacAdminPage() {
 
   function toggleVisibleUsers() {
     const visibleIds = visibleUsers.map((user) => user.employee_id)
+    const visibleIdSet = new Set(visibleIds)
     setSelectedUsers((current) => allVisibleUsersSelected
-      ? current.filter((id) => !visibleIds.includes(id))
+      ? current.filter((id) => !visibleIdSet.has(id))
       : [...current, ...visibleIds.filter((id) => !current.includes(id))])
   }
 

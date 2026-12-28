@@ -80,6 +80,49 @@ class RbacController
         $accessKeysByFeature = [];
         foreach ($catalog as $menu) $accessKeysByFeature[$menu['feature_key']] = $menu['access_key'];
 
+        // Load shared rules once. Calling visitinRbacMenuAccess for every
+        // employee repeats schema checks and the same global/scope queries.
+        $globalDenied = array_fill_keys(visitinRbacGloballyDeniedFeatures($this->pdo), true);
+        $globalAllowed = array_fill_keys(visitinRbacGloballyAllowedFeatures($this->pdo), true);
+        $scopeAccess = ['unit' => [], 'job' => []];
+        $normalizeScope = static function (string $value): string {
+            $value = trim($value);
+            return function_exists('mb_strtolower') ? mb_strtolower($value, 'UTF-8') : strtolower($value);
+        };
+        $scopeStmt = $this->pdo->query("SELECT jp.unit_kerja, jp.job_position, m.feature_key,
+                jp.can_view, jp.can_delete, jp.can_export
+            FROM rbac_jabatan_permission jp
+            INNER JOIN rbac_menu m ON m.id = jp.menu_id
+            WHERE jp.is_active = 1 AND m.is_active = 1
+              AND jp.group_jabatan = '' AND jp.kode_kantor = '*'
+              AND m.feature_key LIKE 'visitin:%'
+              AND ((jp.unit_kerja <> '' AND jp.job_position = '')
+                OR (jp.unit_kerja = '' AND jp.job_position <> ''))");
+        foreach ($scopeStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $feature = (string)$row['feature_key'];
+            $accessKey = $accessKeysByFeature[$feature] ?? null;
+            if ($accessKey === null) continue;
+
+            $access = [$accessKey => (int)$row['can_view'] === 1];
+            if ($feature === 'visitin:page:ph_mapping_progress') {
+                $access['can_delete_ph_mapping'] = (int)($row['can_delete'] ?? 0) === 1;
+                $access['can_export_ph_mapping'] = (int)($row['can_export'] ?? 0) === 1;
+            }
+            $unitKey = $normalizeScope((string)$row['unit_kerja']);
+            $jobKey = $normalizeScope((string)$row['job_position']);
+            if ($unitKey !== '') {
+                $scopeAccess['unit'][$unitKey] = array_merge(
+                    $scopeAccess['unit'][$unitKey] ?? [],
+                    $access
+                );
+            } else {
+                $scopeAccess['job'][$jobKey] = array_merge(
+                    $scopeAccess['job'][$jobKey] ?? [],
+                    $access
+                );
+            }
+        }
+
         $userOverrides = [];
         $stmt = $this->pdo->query("SELECT up.employee_id, m.feature_key, up.can_view
             FROM rbac_user_permission up
@@ -91,37 +134,52 @@ class RbacController
             if ($accessKey !== null) $userOverrides[(string)$row['employee_id']][$accessKey] = (int)$row['can_view'] === 1;
         }
 
-        $baseAccessByProfile = [];
+        $applyGlobalRules = static function (array $access) use ($catalog, $globalDenied, $globalAllowed): array {
+            foreach ($catalog as $menu) {
+                $feature = $menu['feature_key'];
+                $key = $menu['access_key'];
+                if (isset($globalDenied[$feature])) $access[$key] = false;
+            }
+            foreach ($catalog as $menu) {
+                $feature = $menu['feature_key'];
+                $key = $menu['access_key'];
+                if (isset($globalAllowed[$feature])) $access[$key] = true;
+            }
+            return $access;
+        };
+
         $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
+        $allBranchScopeKey = $normalizeScope(visitinRbacAllBranchScopeUnit());
         foreach ($users as $user) {
             $employeeId = trim((string)($user['employee_id'] ?? ''));
             if ($employeeId === '') continue;
-            $profileKey = json_encode([
-                $user['job_position'] ?? '', $user['unit_kerja'] ?? '', $user['group_jabatan'] ?? '',
-                $user['kode_kantor'] ?? '', $user['branch_name'] ?? '', $user['access_korwil'] ?? '',
-            ], JSON_UNESCAPED_UNICODE);
-            if (!isset($baseAccessByProfile[$profileKey])) {
-                $baseAccessByProfile[$profileKey] = visitinRbacMenuAccess(
-                    $this->pdo,
-                    (string)($user['job_position'] ?? ''),
-                    (string)($user['unit_kerja'] ?? ''),
-                    '',
-                    $user
-                );
+            $jobPosition = trim((string)($user['job_position'] ?? ''));
+            $unitKerja = trim((string)($user['unit_kerja'] ?? ''));
+            $jobKey = $normalizeScope($jobPosition);
+            $unitKey = $normalizeScope($unitKerja);
+            $access = $applyGlobalRules(visitinRbacDefaultAccess($jobPosition, $user));
+            if ($unitKey !== '' && isset($scopeAccess['unit'][$unitKey])) {
+                $access = array_merge($access, $scopeAccess['unit'][$unitKey]);
             }
-            $access = $baseAccessByProfile[$profileKey];
+            if (visitinRbacIsBranchOfficeProfile($user) && isset($scopeAccess['unit'][$allBranchScopeKey])) {
+                $access = array_merge($access, $scopeAccess['unit'][$allBranchScopeKey]);
+            }
+            if ($jobKey !== '' && isset($scopeAccess['job'][$jobKey])) {
+                $access = array_merge($access, $scopeAccess['job'][$jobKey]);
+            }
+
             $override = $userOverrides[$employeeId] ?? [];
             if ($employeeId === $actorId && visitinRbacIsAdmin($this->actor) && !$override) {
                 $access = visitinRbacGrantAllMenuAccess($access);
-                $access = visitinRbacApplyGlobalPermissionDenies($this->pdo, $access);
-                if (trim((string)($user['unit_kerja'] ?? '')) !== '') {
-                    $access = array_merge($access, visitinRbacReadScopeAccess($this->pdo, (string)$user['unit_kerja'], '') ?? []);
+                $access = $applyGlobalRules($access);
+                if ($unitKey !== '' && isset($scopeAccess['unit'][$unitKey])) {
+                    $access = array_merge($access, $scopeAccess['unit'][$unitKey]);
                 }
-                if (visitinRbacIsBranchOfficeProfile($user)) {
-                    $access = array_merge($access, visitinRbacReadScopeAccess($this->pdo, visitinRbacAllBranchScopeUnit(), '') ?? []);
+                if (visitinRbacIsBranchOfficeProfile($user) && isset($scopeAccess['unit'][$allBranchScopeKey])) {
+                    $access = array_merge($access, $scopeAccess['unit'][$allBranchScopeKey]);
                 }
-                if (trim((string)($user['job_position'] ?? '')) !== '') {
-                    $access = array_merge($access, visitinRbacReadScopeAccess($this->pdo, '', (string)$user['job_position']) ?? []);
+                if ($jobKey !== '' && isset($scopeAccess['job'][$jobKey])) {
+                    $access = array_merge($access, $scopeAccess['job'][$jobKey]);
                 }
             }
             $access = visitinRbacDerivedMenuAccess(array_merge($access, $override));
@@ -193,24 +251,6 @@ class RbacController
 
         try {
             $simpeg = Database::getSimpeg();
-            $jobs = $simpeg->query("SELECT DISTINCT TRIM(mj.nama_jabatan) AS job_position
-                FROM tb_jabatan j
-                INNER JOIN tb_pegawai p ON j.id_peg = p.id_peg
-                INNER JOIN tb_master_jabatan mj
-                    ON CAST(j.kode_jabatan AS CHAR) = CAST(mj.kode_jabatan AS CHAR)
-                WHERE j.status_jab = 'Aktif' AND p.status_aktif = '1'
-                  AND mj.nama_jabatan IS NOT NULL AND TRIM(mj.nama_jabatan) <> ''
-                ORDER BY job_position")->fetchAll(PDO::FETCH_COLUMN);
-
-            $divisions = $simpeg->query("SELECT DISTINCT TRIM(mj.nama_unit_kerja) AS unit_kerja
-                FROM tb_jabatan j
-                INNER JOIN tb_pegawai p ON j.id_peg = p.id_peg
-                INNER JOIN tb_master_jabatan mj
-                    ON CAST(j.kode_jabatan AS CHAR) = CAST(mj.kode_jabatan AS CHAR)
-                WHERE j.status_jab = 'Aktif' AND p.status_aktif = '1'
-                  AND mj.nama_unit_kerja IS NOT NULL AND TRIM(mj.nama_unit_kerja) <> ''
-                ORDER BY unit_kerja")->fetchAll(PDO::FETCH_COLUMN);
-
             $users = $simpeg->query("SELECT DISTINCT
                     j.id_peg AS employee_id,
                     p.nama AS full_name,
@@ -226,6 +266,15 @@ class RbacController
                 WHERE j.status_jab = 'Aktif' AND p.status_aktif = '1'
                   AND j.id_peg IS NOT NULL AND TRIM(j.id_peg) <> ''
                 ORDER BY full_name, employee_id")->fetchAll(PDO::FETCH_ASSOC);
+
+            $jobs = array_values(array_unique(array_filter(array_map(
+                'trim',
+                array_column($users, 'job_position')
+            ))));
+            $divisions = array_values(array_unique(array_filter(array_map(
+                'trim',
+                array_column($users, 'unit_kerja')
+            ))));
         } catch (Throwable $e) {
             error_log('Visitin RBAC SIMPEG bootstrap fallback: ' . $e->getMessage());
         }
