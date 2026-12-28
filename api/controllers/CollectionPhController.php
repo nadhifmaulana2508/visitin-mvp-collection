@@ -1120,7 +1120,8 @@ class CollectionPhController
         $paymentDate = trim((string) ($item['last_payment_date'] ?? ''));
         $paymentAmount = (float) ($item['last_payment_amount'] ?? 0);
         if ($paymentDate !== '' && $recordedDate !== '' && $paymentDate >= $recordedDate && $paymentAmount > 0) {
-            return 'paid';
+            $promiseAmount = (float) ($item['nominal_janji'] ?? 0);
+            return $promiseAmount > 0 && $paymentAmount >= $promiseAmount ? 'paid' : 'partial';
         }
         if ((string) ($item['tanggal_janji'] ?? '') < $today) return 'overdue';
         if ((string) ($item['tanggal_janji'] ?? '') === $today) return 'due';
@@ -1162,7 +1163,7 @@ class CollectionPhController
             $bindings[':promise_to'] = $promiseTo;
         }
         $promiseStatus = strtolower(trim((string) ($query['promise_status'] ?? 'all')));
-        if (!in_array($promiseStatus, ['all', 'paid', 'upcoming', 'due', 'overdue'], true)) sendResponse(422, 'Status janji bayar tidak valid.', null);
+        if (!in_array($promiseStatus, ['all', 'has_payment', 'partial', 'paid', 'upcoming', 'due', 'overdue'], true)) sendResponse(422, 'Status janji bayar tidak valid.', null);
         $today = (new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
         if ($account !== '') {
             $conditions[] = 'p.nomor_rekening = :promise_account';
@@ -1265,7 +1266,9 @@ class CollectionPhController
             if ($promiseStatus !== 'all') {
                 $items = array_values(array_filter(
                     $items,
-                    fn (array $item): bool => $this->promiseStatus($item, $actualDate) === $promiseStatus
+                    fn (array $item): bool => $promiseStatus === 'has_payment'
+                        ? in_array($this->promiseStatus($item, $actualDate), ['partial', 'paid'], true)
+                        : $this->promiseStatus($item, $actualDate) === $promiseStatus
                 ));
             }
             if (($query['export_xlsx'] ?? '') === '1') {
@@ -1278,9 +1281,10 @@ class CollectionPhController
                     $rowNumber++;
                     $statusCode = $this->promiseStatus($item, $actualDate);
                     $statusLabel = match ($statusCode) {
-                        'paid' => 'Sudah bayar',
+                        'partial' => 'Dibayar sebagian',
+                        'paid' => 'Dibayar lunas',
                         'due' => 'Jatuh tempo hari ini',
-                        'overdue' => 'Belum bayar - terlewat',
+                        'overdue' => 'Terlewat',
                         default => 'Akan datang',
                     };
                     $worksheet .= $this->visitRecapXlsxRow($rowNumber, [

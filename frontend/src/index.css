@@ -189,6 +189,7 @@ a { color: inherit; text-decoration: none; }
 .ph-promise-badge.is-overdue { color: var(--destructive); border-color: color-mix(in oklab, var(--destructive) 30%, transparent); background: color-mix(in oklab, var(--destructive) 6%, transparent); }
 .ph-promise-badge.is-due { color: var(--primary); border-color: color-mix(in oklab, var(--primary) 30%, transparent); background: color-mix(in oklab, var(--primary) 6%, transparent); }
 .ph-promise-badge.is-paid { color: #15803d; border-color: color-mix(in oklab, #15803d 30%, transparent); background: color-mix(in oklab, #15803d 6%, transparent); }
+.ph-promise-badge.is-partial { color: #a16207; border-color: color-mix(in oklab, #a16207 30%, transparent); background: color-mix(in oklab, #a16207 6%, transparent); }
 .ph-promise-open { display: grid; width: 2rem; height: 2rem; place-items: center; border: 1px solid var(--border); border-radius: .5rem; color: var(--muted-foreground); }
 .ph-promise-open:hover { color: var(--primary); border-color: color-mix(in oklab, var(--primary) 40%, transparent); }
 .ph-promise-empty { display: flex; min-height: 11rem; flex-direction: column; align-items: center; justify-content: center; gap: .45rem; padding: 1.5rem; color: var(--muted-foreground); text-align: center; font-size: .8rem; }
