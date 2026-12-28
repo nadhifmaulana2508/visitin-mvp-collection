@@ -337,11 +337,21 @@ class CollectionPhController
         if (!in_array($mappingStatus, ['all', 'mapped', 'unmapped'], true)) {
             sendResponse(422, 'Status mapping cabang tidak valid.', null);
         }
-        $includeDpkInput = $this->queryString($query, 'include_dpk', 1);
-        if (!in_array($includeDpkInput, ['', '0', '1'], true)) {
-            sendResponse(422, 'Filter DPK tidak valid.', null);
+        $teamType = strtolower($this->queryString($query, 'team_type', 16));
+        if ($teamType === '') {
+            // Backward compatibility for bookmarked URLs using the old checkbox.
+            $includeDpkInput = $this->queryString($query, 'include_dpk', 1);
+            if (!in_array($includeDpkInput, ['', '0', '1'], true)) {
+                sendResponse(422, 'Filter tim pengelolaan tidak valid.', null);
+            }
+            $teamType = $includeDpkInput === '1' ? 'all' : 'task_force';
         }
-        $includeDpk = $includeDpkInput === '1' && $employeeId === '';
+        if (!in_array($teamType, ['all', 'dpk', 'task_force'], true)) {
+            sendResponse(422, 'Filter tim pengelolaan tidak valid.', null);
+        }
+        if ($employeeId !== '') $teamType = 'task_force';
+        $includeTaskForce = $teamType !== 'dpk';
+        $includeDpk = $teamType !== 'task_force' && $employeeId === '';
         $exportAllEmployees = $exportXlsx && $exportView === 'employee';
         if ($exportXlsx && $exportView === 'office') $includeOfficeSummary = true;
         $amountOfficeCodes = array_column($officeFilters['offices'], 'kode_kantor');
@@ -360,8 +370,9 @@ class CollectionPhController
         $visitStart = $visitFrom . ' 00:00:00';
         $visitEnd = (new DateTimeImmutable($actualDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
 
-        $conditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_closing_date', 'pic.employee_id IS NOT NULL',
+        $conditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_closing_date', 'pic.employee_id IS NOT NULL', 'TRIM(pic.employee_id) <> \'\'',
             'NOT EXISTS (SELECT 1 FROM collection_ph_dpk_accounts dpk_filter WHERE dpk_filter.kode_kantor = p.kode_kantor AND dpk_filter.nomor_rekening = p.nomor_rekening)'];
+        if (!$includeTaskForce) $conditions[] = '1 = 0';
         $bindings = $officeFilters['bindings'] + [':mapping_closing_date' => $closingDate];
         if ($search !== '') {
             $conditions[] = '(pic.employee_id LIKE :mapping_search_id OR pic.employee_name LIKE :mapping_search_name OR pic.employee_job_position LIKE :mapping_search_position OR p.kode_kantor LIKE :mapping_search_office_code OR p.nama_kantor LIKE :mapping_search_office_name)';
@@ -434,6 +445,7 @@ class CollectionPhController
                     'p.is_current = 1',
                     'p.created = :mapping_options_closing',
                     'pic.employee_id IS NOT NULL',
+                    'TRIM(pic.employee_id) <> \'\'',
                     'NOT EXISTS (SELECT 1 FROM collection_ph_dpk_accounts dpk_filter WHERE dpk_filter.kode_kantor = p.kode_kantor AND dpk_filter.nomor_rekening = p.nomor_rekening)',
                  ]) . '
                  GROUP BY pic.employee_id ORDER BY name ASC'
@@ -479,7 +491,7 @@ class CollectionPhController
             $dpkConditions = [];
             $dpkBindings = [];
             if ($includeDpk) {
-                $dpkConditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_dpk_closing', 'TRIM(dpk_pic.employee_id) <> \'\''];
+                $dpkConditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_dpk_closing'];
                 $dpkBindings = $officeFilters['bindings'] + [':mapping_dpk_closing' => $closingDate];
                 if ($search !== '') {
                     $searchPattern = '%' . $search . '%';
@@ -523,7 +535,14 @@ class CollectionPhController
                      FROM collection_ph_unhandled p
                      INNER JOIN collection_ph_dpk_accounts dpk
                        ON dpk.kode_kantor = p.kode_kantor AND dpk.nomor_rekening = p.nomor_rekening
-                     INNER JOIN collection_ph_debtor_pic dpk_pic
+                     LEFT JOIN (
+                        SELECT kode_kantor, nomor_rekening,
+                               MAX(NULLIF(TRIM(employee_id), \'\')) AS employee_id,
+                               MAX(employee_name) AS employee_name,
+                               MAX(employee_job_position) AS employee_job_position
+                        FROM collection_ph_debtor_pic
+                        GROUP BY kode_kantor, nomor_rekening
+                     ) dpk_pic
                        ON dpk_pic.kode_kantor = p.kode_kantor AND dpk_pic.nomor_rekening = p.nomor_rekening'
                     . $amountJoin . $visitJoin . '
                      WHERE ' . implode(' AND ', $dpkConditions)
@@ -532,8 +551,62 @@ class CollectionPhController
                 $dpkSummary = $dpkSummarySql->fetch(PDO::FETCH_ASSOC) ?: $dpkSummary;
             }
 
+            $unmappedTaskForceSummary = [
+                'total_assigned_accounts' => 0, 'visited_accounts' => 0, 'visit_count' => 0,
+                'total_amount_call' => null, 'total_saldo_ph' => null, 'total_closing_saldo_ph' => '0.00',
+                'total_promise_amount' => '0.00', 'office_count' => 0, 'office_names' => '',
+            ];
+            $showUnmappedTaskForce = $includeTaskForce && $employeeId === '';
+            if ($showUnmappedTaskForce) {
+                $unmappedConditions = [...$officeFilters['conditions'],
+                    'p.is_current = 1',
+                    'p.created = :mapping_unmapped_task_force_closing',
+                    'NOT EXISTS (SELECT 1 FROM collection_ph_dpk_accounts dpk_filter WHERE dpk_filter.kode_kantor = p.kode_kantor AND dpk_filter.nomor_rekening = p.nomor_rekening)',
+                    'NOT EXISTS (SELECT 1 FROM collection_ph_debtor_pic unmapped_pic WHERE unmapped_pic.kode_kantor = p.kode_kantor AND unmapped_pic.nomor_rekening = p.nomor_rekening AND TRIM(COALESCE(unmapped_pic.employee_id, \'\')) <> \'\')',
+                ];
+                $unmappedBindings = $officeFilters['bindings'] + [':mapping_unmapped_task_force_closing' => $closingDate];
+                if ($search !== '') {
+                    $unmappedPattern = '%' . $search . '%';
+                    $unmappedConditions[] = '(p.nomor_rekening LIKE :mapping_unmapped_account OR p.nama_nasabah LIKE :mapping_unmapped_name OR p.kode_kantor LIKE :mapping_unmapped_code OR p.nama_kantor LIKE :mapping_unmapped_office)';
+                    $unmappedBindings[':mapping_unmapped_account'] = $unmappedPattern;
+                    $unmappedBindings[':mapping_unmapped_name'] = $unmappedPattern;
+                    $unmappedBindings[':mapping_unmapped_code'] = $unmappedPattern;
+                    $unmappedBindings[':mapping_unmapped_office'] = $unmappedPattern;
+                }
+                $unmappedQueryBindings = $unmappedBindings + [
+                    ':mapping_visit_start' => $visitStart,
+                    ':mapping_visit_end' => $visitEnd,
+                    ':mapping_promise_created_before' => $visitEnd,
+                ];
+                if ($promiseDateScope === 'current_month') {
+                    $unmappedQueryBindings[':mapping_promise_due_start'] = $promiseMonthStart;
+                    $unmappedQueryBindings[':mapping_promise_due_end'] = $promiseMonthEnd;
+                }
+                if ($amountCall['ready']) $unmappedQueryBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
+                $unmappedSql = $this->db->prepare(
+                    'SELECT COUNT(*) AS total_assigned_accounts,
+                            SUM(CASE WHEN COALESCE(pv.visit_count, 0) > 0 THEN 1 ELSE 0 END) AS visited_accounts,
+                            COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count,
+                            ' . ($amountCall['ready']
+                                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
+                                   COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph,'
+                                : 'NULL AS total_amount_call, NULL AS total_saldo_ph,') . '
+                            COALESCE(SUM(COALESCE(p.saldo_hapus_buku, 0.00)), 0.00) AS total_closing_saldo_ph,
+                            COALESCE(SUM(COALESCE(' . $promiseAmountExpression . ', 0.00)), 0.00) AS total_promise_amount,
+                            COUNT(DISTINCT p.kode_kantor) AS office_count,
+                            GROUP_CONCAT(DISTINCT COALESCE(NULLIF(p.nama_kantor, \'\'), CONCAT(\'Kantor \', p.kode_kantor)) SEPARATOR \', \') AS office_names
+                     FROM collection_ph_unhandled p'
+                    . $amountJoin . $visitJoin . '
+                     WHERE ' . implode(' AND ', $unmappedConditions)
+                );
+                $unmappedSql->execute($unmappedQueryBindings);
+                $unmappedTaskForceSummary = $unmappedSql->fetch(PDO::FETCH_ASSOC) ?: $unmappedTaskForceSummary;
+            }
+
             $dpkRowIncluded = $includeDpk && (int) ($dpkSummary['total_assigned_accounts'] ?? 0) > 0;
-            $totalRows = $employeeTotalRows + ($dpkRowIncluded ? 1 : 0);
+            $unmappedTaskForceRowIncluded = $showUnmappedTaskForce && (int) ($unmappedTaskForceSummary['total_assigned_accounts'] ?? 0) > 0;
+            $specialRowCount = (int) $dpkRowIncluded + (int) $unmappedTaskForceRowIncluded;
+            $totalRows = $employeeTotalRows + $specialRowCount;
             $totalPages = max(1, intdiv($totalRows + $perPage - 1, $perPage));
             $page = min($page, $totalPages);
 
@@ -559,8 +632,8 @@ class CollectionPhController
             );
             foreach ($queryBindings as $name => $value) $rowsSql->bindValue($name, $value, PDO::PARAM_STR);
             if (!$exportAllEmployees) {
-                $employeePageSize = max(1, $perPage - ($dpkRowIncluded && $page === 1 ? 1 : 0));
-                $employeeOffset = max(0, ($page - 1) * $perPage - ($dpkRowIncluded ? 1 : 0));
+                $employeePageSize = max(1, $perPage - ($page === 1 ? $specialRowCount : 0));
+                $employeeOffset = max(0, ($page - 1) * $perPage - $specialRowCount);
                 $rowsSql->bindValue(':mapping_limit', $employeePageSize, PDO::PARAM_INT);
                 $rowsSql->bindValue(':mapping_offset', $employeeOffset, PDO::PARAM_INT);
             }
@@ -581,11 +654,28 @@ class CollectionPhController
                     'team_type' => 'task_force',
                 ];
             }, $rowsSql->fetchAll(PDO::FETCH_ASSOC));
-            if ($dpkRowIncluded && ($exportAllEmployees || $page === 1)) {
-                array_unshift($items, [
+            $specialItems = [];
+            if ($unmappedTaskForceRowIncluded) {
+                $specialItems[] = [
+                    'employee_id' => 'UNMAPPED_TASK_FORCE',
+                    'employee_name' => 'Belum mapping',
+                    'employee_job_position' => 'Tim Task Force',
+                    'assigned_accounts' => (int) ($unmappedTaskForceSummary['total_assigned_accounts'] ?? 0),
+                    'office_count' => (int) ($unmappedTaskForceSummary['office_count'] ?? 0),
+                    'office_names' => (string) ($unmappedTaskForceSummary['office_names'] ?? ''),
+                    'visited_accounts' => (int) ($unmappedTaskForceSummary['visited_accounts'] ?? 0),
+                    'visit_count' => (int) ($unmappedTaskForceSummary['visit_count'] ?? 0),
+                    'total_amount_call' => $unmappedTaskForceSummary['total_amount_call'] === null ? null : (string) $unmappedTaskForceSummary['total_amount_call'],
+                    'total_promise_amount' => (string) ($unmappedTaskForceSummary['total_promise_amount'] ?? '0.00'),
+                    'total_saldo_ph' => $unmappedTaskForceSummary['total_saldo_ph'] === null ? null : (string) $unmappedTaskForceSummary['total_saldo_ph'],
+                    'team_type' => 'unmapped',
+                ];
+            }
+            if ($dpkRowIncluded) {
+                $specialItems[] = [
                     'employee_id' => 'DPK',
                     'employee_name' => 'Tim DPK',
-                    'employee_job_position' => 'Data DPK',
+                    'employee_job_position' => 'Data DPK · mapping atau belum mapping',
                     'assigned_accounts' => (int) ($dpkSummary['total_assigned_accounts'] ?? 0),
                     'office_count' => (int) ($dpkSummary['office_count'] ?? 0),
                     'office_names' => (string) ($dpkSummary['office_names'] ?? ''),
@@ -595,24 +685,20 @@ class CollectionPhController
                     'total_promise_amount' => (string) ($dpkSummary['total_promise_amount'] ?? '0.00'),
                     'total_saldo_ph' => $dpkSummary['total_saldo_ph'] === null ? null : (string) $dpkSummary['total_saldo_ph'],
                     'team_type' => 'dpk',
-                ]);
+                ];
             }
+            if ($specialItems && ($exportAllEmployees || $page === 1)) $items = [...$specialItems, ...$items];
 
             $officeItems = [];
             $unmappedOfficeCount = 0;
             // The default employee recap does not need the extra all-office aggregations.
             if ($includeOfficeSummary) {
-                $officeAmountColumns = $amountCall['ready']
-                    ? 'COALESCE(SUM(CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\'
-                            AND NOT EXISTS (SELECT 1 FROM collection_ph_dpk_accounts dpk_filter WHERE dpk_filter.kode_kantor = p.kode_kantor AND dpk_filter.nomor_rekening = p.nomor_rekening)
-                            THEN COALESCE(ac.amount_call, 0.00) ELSE 0.00 END), 0.00) AS total_amount_call,
-                       COALESCE(SUM(CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\'
-                            AND NOT EXISTS (SELECT 1 FROM collection_ph_dpk_accounts dpk_filter WHERE dpk_filter.kode_kantor = p.kode_kantor AND dpk_filter.nomor_rekening = p.nomor_rekening)
-                            THEN CASE WHEN p.saldo_hapus_buku IS NULL THEN 0
-                                 ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END
-                            ELSE 0.00 END), 0.00) AS total_saldo_ph'
-                    : 'NULL AS total_amount_call, NULL AS total_saldo_ph';
-                $officeConditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_closing_date'];
+                $teamAccountCondition = match ($teamType) {
+                    'dpk' => 'EXISTS (SELECT 1 FROM collection_ph_dpk_accounts team_dpk WHERE team_dpk.kode_kantor = p.kode_kantor AND team_dpk.nomor_rekening = p.nomor_rekening)',
+                    'task_force' => 'NOT EXISTS (SELECT 1 FROM collection_ph_dpk_accounts team_dpk WHERE team_dpk.kode_kantor = p.kode_kantor AND team_dpk.nomor_rekening = p.nomor_rekening)',
+                    default => '1 = 1',
+                };
+                $officeConditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_closing_date', $teamAccountCondition];
                 $officeBindings = $officeFilters['bindings'] + [':mapping_closing_date' => $closingDate];
                 if ($search !== '') {
                     $officeConditions[] = '(pic.employee_id LIKE :mapping_search_id OR pic.employee_name LIKE :mapping_search_name OR pic.employee_job_position LIKE :mapping_search_position OR p.kode_kantor LIKE :mapping_search_office_code OR p.nama_kantor LIKE :mapping_search_office_name)';
@@ -628,8 +714,14 @@ class CollectionPhController
                     $officeBindings[':mapping_employee_filter'] = $employeeId;
                 }
                 $officeFrom = ' FROM collection_ph_unhandled p
-                    LEFT JOIN collection_ph_debtor_pic pic
-                        ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening'
+                    LEFT JOIN (
+                        SELECT kode_kantor, nomor_rekening,
+                               MAX(NULLIF(TRIM(employee_id), \'\')) AS employee_id,
+                               MAX(employee_name) AS employee_name,
+                               MAX(employee_job_position) AS employee_job_position
+                        FROM collection_ph_debtor_pic
+                        GROUP BY kode_kantor, nomor_rekening
+                    ) pic ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening'
                     . $amountJoin . $visitJoin;
                 $officeWhere = ' WHERE ' . implode(' AND ', $officeConditions);
                 $officeQueryBindings = $officeBindings + [
@@ -645,18 +737,15 @@ class CollectionPhController
                 $officeRowsSql = $this->db->prepare(
                     'SELECT p.kode_kantor,
                             MAX(COALESCE(NULLIF(p.nama_kantor, \'\'), CONCAT(\'Kantor \', p.kode_kantor))) AS nama_kantor,
-                            COUNT(DISTINCT CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\'
-                                AND NOT EXISTS (SELECT 1 FROM collection_ph_dpk_accounts dpk_filter WHERE dpk_filter.kode_kantor = p.kode_kantor AND dpk_filter.nomor_rekening = p.nomor_rekening) THEN pic.employee_id END) AS employee_count,
-                            COUNT(DISTINCT CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\'
-                                AND NOT EXISTS (SELECT 1 FROM collection_ph_dpk_accounts dpk_filter WHERE dpk_filter.kode_kantor = p.kode_kantor AND dpk_filter.nomor_rekening = p.nomor_rekening) THEN p.id END) AS mapped_account_count,
+                            COUNT(DISTINCT pic.employee_id) AS employee_count,
+                            COUNT(DISTINCT CASE WHEN pic.employee_id IS NOT NULL THEN p.id END) AS mapped_account_count,
                             COUNT(DISTINCT p.id) AS nominative_count,
-                            ' . $officeAmountColumns . ',
-                            COALESCE(SUM(CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\'
-                                AND NOT EXISTS (SELECT 1 FROM collection_ph_dpk_accounts dpk_filter WHERE dpk_filter.kode_kantor = p.kode_kantor AND dpk_filter.nomor_rekening = p.nomor_rekening)
-                                THEN COALESCE(pv.visit_count, 0) ELSE 0 END), 0) AS visit_count,
-                            COALESCE(SUM(CASE WHEN pic.employee_id IS NOT NULL AND TRIM(pic.employee_id) <> \'\'
-                                AND NOT EXISTS (SELECT 1 FROM collection_ph_dpk_accounts dpk_filter WHERE dpk_filter.kode_kantor = p.kode_kantor AND dpk_filter.nomor_rekening = p.nomor_rekening)
-                                THEN COALESCE(' . $promiseAmountExpression . ', 0.00) ELSE 0.00 END), 0.00) AS total_promise_amount'
+                            ' . ($amountCall['ready']
+                                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
+                                   COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph,'
+                                : 'NULL AS total_amount_call, NULL AS total_saldo_ph,') . '
+                            COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count,
+                            COALESCE(SUM(COALESCE(' . $promiseAmountExpression . ', 0.00)), 0.00) AS total_promise_amount'
                         . $officeFrom . $officeWhere . '
                      GROUP BY p.kode_kantor
                      ORDER BY p.kode_kantor ASC'
@@ -675,57 +764,6 @@ class CollectionPhController
                         'visit_count' => (int) ($row['visit_count'] ?? 0),
                     ];
                 }, $officeRowsSql->fetchAll(PDO::FETCH_ASSOC));
-
-                if ($includeDpk) {
-                    $dpkOfficeBindings = $dpkBindings + [
-                        ':mapping_visit_start' => $visitStart,
-                        ':mapping_visit_end' => $visitEnd,
-                        ':mapping_promise_created_before' => $visitEnd,
-                    ];
-                    if ($promiseDateScope === 'current_month') {
-                        $dpkOfficeBindings[':mapping_promise_due_start'] = $promiseMonthStart;
-                        $dpkOfficeBindings[':mapping_promise_due_end'] = $promiseMonthEnd;
-                    }
-                    if ($amountCall['ready']) $dpkOfficeBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
-                    $dpkOfficeSql = $this->db->prepare(
-                        'SELECT p.kode_kantor,
-                                COUNT(DISTINCT p.id) AS assigned_accounts,
-                                COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count,
-                                ' . ($amountCall['ready']
-                                    ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
-                                       COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph,'
-                                    : 'NULL AS total_amount_call, NULL AS total_saldo_ph,') . '
-                                COALESCE(SUM(COALESCE(' . $promiseAmountExpression . ', 0.00)), 0.00) AS total_promise_amount
-                         FROM collection_ph_unhandled p
-                         INNER JOIN collection_ph_dpk_accounts dpk
-                           ON dpk.kode_kantor = p.kode_kantor AND dpk.nomor_rekening = p.nomor_rekening
-                         INNER JOIN collection_ph_debtor_pic dpk_pic
-                           ON dpk_pic.kode_kantor = p.kode_kantor AND dpk_pic.nomor_rekening = p.nomor_rekening'
-                        . $amountJoin . $visitJoin . '
-                         WHERE ' . implode(' AND ', $dpkConditions) . '
-                         GROUP BY p.kode_kantor'
-                    );
-                    $dpkOfficeSql->execute($dpkOfficeBindings);
-                    $officeIndex = [];
-                    foreach ($officeItems as $index => $item) $officeIndex[$item['kode_kantor']] = $index;
-                    foreach ($dpkOfficeSql->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                        $code = (string) ($row['kode_kantor'] ?? '');
-                        if (!isset($officeIndex[$code])) continue;
-                        $index = $officeIndex[$code];
-                        $officeItems[$index]['mapped_account_count'] += (int) ($row['assigned_accounts'] ?? 0);
-                        $officeItems[$index]['visit_count'] += (int) ($row['visit_count'] ?? 0);
-                        $officeItems[$index]['total_promise_amount'] = $this->addDecimalAmounts(
-                            $officeItems[$index]['total_promise_amount'],
-                            (string) ($row['total_promise_amount'] ?? '0.00')
-                        );
-                        if ($officeItems[$index]['total_amount_call'] !== null && $row['total_amount_call'] !== null) {
-                            $officeItems[$index]['total_amount_call'] = $this->addDecimalAmounts($officeItems[$index]['total_amount_call'], (string) $row['total_amount_call']);
-                        }
-                        if ($officeItems[$index]['total_saldo_ph'] !== null && $row['total_saldo_ph'] !== null) {
-                            $officeItems[$index]['total_saldo_ph'] = $this->addDecimalAmounts($officeItems[$index]['total_saldo_ph'], (string) $row['total_saldo_ph']);
-                        }
-                    }
-                }
 
                 // Count offices with no mapped employee in the selected closing snapshot.
                 // Keep this independent of employee_id so it remains an overall branch metric.
@@ -768,6 +806,19 @@ class CollectionPhController
                 $summaryClosingSaldoPh = $this->addDecimalAmounts($summaryClosingSaldoPh, (string) ($dpkSummary['total_closing_saldo_ph'] ?? '0.00'));
                 $summaryPromiseAmount = $this->addDecimalAmounts($summaryPromiseAmount, (string) ($dpkSummary['total_promise_amount'] ?? '0.00'));
             }
+            if ($unmappedTaskForceRowIncluded) {
+                $summaryAssignedAccounts += (int) ($unmappedTaskForceSummary['total_assigned_accounts'] ?? 0);
+                $summaryVisitedAccounts += (int) ($unmappedTaskForceSummary['visited_accounts'] ?? 0);
+                $summaryVisitCount += (int) ($unmappedTaskForceSummary['visit_count'] ?? 0);
+                if ($summaryAmountCall !== null && $unmappedTaskForceSummary['total_amount_call'] !== null) {
+                    $summaryAmountCall = $this->addDecimalAmounts($summaryAmountCall, (string) $unmappedTaskForceSummary['total_amount_call']);
+                }
+                if ($summarySaldoPh !== null && $unmappedTaskForceSummary['total_saldo_ph'] !== null) {
+                    $summarySaldoPh = $this->addDecimalAmounts($summarySaldoPh, (string) $unmappedTaskForceSummary['total_saldo_ph']);
+                }
+                $summaryClosingSaldoPh = $this->addDecimalAmounts($summaryClosingSaldoPh, (string) ($unmappedTaskForceSummary['total_closing_saldo_ph'] ?? '0.00'));
+                $summaryPromiseAmount = $this->addDecimalAmounts($summaryPromiseAmount, (string) ($unmappedTaskForceSummary['total_promise_amount'] ?? '0.00'));
+            }
 
             if ($exportXlsx) {
                 $worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -800,12 +851,13 @@ class CollectionPhController
                     $sheetName = 'Rekap kantor';
                     $filename = 'progres-mapping-ph-kantor-' . $closingDate . '.xlsx';
                 } else {
-                    $headings = ['ID pegawai', 'Nama pegawai', 'Jabatan', 'Kantor', 'Jumlah kantor', 'Rekening dipetakan', 'Debitur dikunjungi', 'Kunjungan', 'Amount Collect', 'Nominal janji bayar', 'Sisa saldo PH'];
+                    $headings = ['ID pegawai', 'Nama pegawai', 'Jabatan / tim', 'Status mapping', 'Kantor', 'Jumlah kantor', 'Rekening', 'Debitur dikunjungi', 'Kunjungan', 'Amount Collect', 'Nominal janji bayar', 'Sisa saldo PH'];
                     $worksheet .= $this->visitRecapXlsxRow($rowNumber, $headings, true);
                     foreach ($items as $item) {
                         $rowNumber++;
                         $worksheet .= $this->visitRecapXlsxRow($rowNumber, [
                             $item['employee_id'], $item['employee_name'], $item['employee_job_position'],
+                            ($item['team_type'] ?? 'task_force') === 'unmapped' ? 'Belum mapping' : (($item['team_type'] ?? 'task_force') === 'dpk' ? 'DPK' : 'Sudah mapping'),
                             $item['office_names'], ['value' => $item['office_count'], 'numeric' => true],
                             ['value' => $item['assigned_accounts'], 'numeric' => true],
                             ['value' => $item['visited_accounts'], 'numeric' => true],
@@ -877,7 +929,7 @@ class CollectionPhController
                     'actual_date' => $actualDate,
                     'visit_from' => $visitFrom,
                     'promise_date_scope' => $promiseDateScope,
-                    'include_dpk' => $includeDpk,
+                    'team_type' => $teamType,
                     'q' => $search,
                 ],
                 'amount_call' => [
