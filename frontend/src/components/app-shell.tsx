@@ -238,7 +238,7 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
       </div>}
 
       {!auditLogOnly && workspace === 'collection' && (menuAccess?.dashboard !== false || hasAccountHandle) && <div className="nav-group">
-        <span className="nav-group-label">Ruang kerja</span>
+        <span className="nav-group-label">Hapus Buku</span>
         {menuAccess?.dashboard !== false && <NavLink to="/" end onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.dashboard}>
           <LayoutDashboard size={18} /> <span className="nav-label">{collectionNavigationLabels.dashboard}</span>
         </NavLink>}
@@ -338,31 +338,31 @@ function pageLabel(pathname: string) {
     return { section: 'Kredit', title: item?.label || creditMenuItems[0].label }
   }
   if (pathname === '/audit-log') return { section: 'Keamanan', title: 'Audit Log' }
-  if (pathname === '/account-handle') return { section: 'Ruang kerja', title: 'Account Handle' }
-  if (pathname === '/') return { section: 'Ruang kerja', title: collectionNavigationLabels.dashboard }
+  if (pathname === '/account-handle') return { section: 'Hapus Buku', title: 'Account Handle' }
+  if (pathname === '/') return { section: 'Hapus Buku', title: collectionNavigationLabels.dashboard }
   const segments = pathname.split('/').filter(Boolean)
   if (segments[0] === 'account-handle' && segments[1] === 'ph') {
-    if (segments.includes('riwayat')) return { section: 'Account Handle · PH', title: 'Riwayat kunjungan' }
-    if (segments.includes('kunjungan')) return { section: 'Account Handle · PH', title: segments.includes('new') ? 'Catat kunjungan' : 'Detail kunjungan' }
-    return { section: 'Account Handle · PH', title: 'Detail debitur' }
+    if (segments.includes('riwayat')) return { section: 'Hapus Buku', title: 'Riwayat kunjungan' }
+    if (segments.includes('kunjungan')) return { section: 'Hapus Buku', title: segments.includes('new') ? 'Catat kunjungan' : 'Detail kunjungan' }
+    return { section: 'Hapus Buku', title: 'Detail debitur' }
   }
   if (segments[0] === 'setting_rbac') return { section: 'Administrasi', title: collectionNavigationLabels.accessMatrix }
   if (segments[0] === 'admin' && segments[1] === 'data-hapus-buku') return { section: 'Administrasi', title: collectionNavigationLabels.phClosingData }
   if (segments[0] === 'collection' && segments[1] === 'hapus-buku') {
     if (segments[2] === 'kunjungan') return { section: 'Hapus Buku', title: 'Rekap kunjungan PH' }
     if (segments[2] === 'laporan') return { section: 'Hapus Buku', title: collectionNavigationLabels.phReport }
-    if (segments[2] === 'progres-mapping') return { section: 'Aktivitas', title: segments[3] ? 'Rekening Mapping PH' : 'Progres Mapping PH' }
+    if (segments[2] === 'progres-mapping') return { section: 'Hapus Buku', title: segments[3] ? 'Rekening Mapping PH' : 'Progres Mapping PH' }
     if (segments[3] === 'kunjungan' && segments[4] === 'new') return { section: 'Hapus Buku', title: 'Catat kunjungan' }
     if (segments[3] === 'kunjungan' && segments[4]) return { section: 'Hapus Buku', title: 'Detail kunjungan' }
     if (segments[3] === 'riwayat') return { section: 'Hapus Buku', title: 'Riwayat kunjungan' }
     if (segments.length > 2) return { section: 'Hapus Buku', title: 'Detail debitur' }
     return { section: 'Penagihan', title: 'Hapus Buku' }
   }
-  if (segments[0] === 'collection' && segments[1] === 'janji-bayar') return { section: 'Aktivitas', title: 'Janji Bayar' }
+  if (segments[0] === 'collection' && segments[1] === 'janji-bayar') return { section: 'Hapus Buku', title: 'Janji Bayar' }
   if (segments[0] === 'collection' && segments[1] === 'visits') {
-    if (segments[2] === 'new') return { section: 'Aktivitas', title: 'Form kunjungan' }
-    if (segments.length > 2) return { section: 'Aktivitas', title: 'Detail kunjungan' }
-    return { section: 'Aktivitas', title: 'Rekap kunjungan' }
+    if (segments[2] === 'new') return { section: 'Hapus Buku', title: 'Form kunjungan' }
+    if (segments.length > 2) return { section: 'Hapus Buku', title: 'Detail kunjungan' }
+    return { section: 'Hapus Buku', title: 'Rekap kunjungan' }
   }
   const line = segments[1] as CollectionLine | undefined
   if (segments[0] === 'collection' && line && lineInfo[line]) {
@@ -372,7 +372,7 @@ function pageLabel(pathname: string) {
     if (segments.length > 2) return { section: lineInfo[line].short, title: 'Detail debitur' }
     return { section: 'Penagihan', title: lineInfo[line].label }
   }
-  return { section: 'Visitin', title: 'Collection' }
+  return { section: 'Hapus Buku', title: 'Hapus Buku' }
 }
 
 function Sidebar({ compact = false, onProfile, onToggleTheme, onReload, onLogout, themeIsDark, loggingOut, profileName, profileRole }: { compact?: boolean } & Omit<SidebarNavigationProps, 'onNavigate'>) {

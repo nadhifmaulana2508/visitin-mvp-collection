@@ -1,11 +1,32 @@
 import { Link, useLocation } from 'react-router-dom'
-import { ChevronRight, Database, LayoutDashboard, Settings2 } from 'lucide-react'
+import { ChevronRight, Database, LayoutDashboard, PanelsTopLeft, Settings2 } from 'lucide-react'
 import { creditArea, creditMenuItems } from '@/components/credit-navigation'
+import { collectionNavigationLabels } from '@/components/collection-navigation'
+import { lineInfo, type CollectionLine } from '@/lib/demo-data'
 
 /** Breadcrumb derived from the current app route. */
 export function AppBreadcrumb() {
   const { pathname } = useLocation()
-  if (pathname === creditArea.path || pathname.startsWith(`${creditArea.path}/`)) {
+  const legacyCreditCollectionPath = /^\/collection\/(?:kredit\/kunjungan|be|fe|sc)(?:\/|$)/.test(pathname)
+  if (legacyCreditCollectionPath || pathname === creditArea.path || pathname.startsWith(`${creditArea.path}/`)) {
+    if (legacyCreditCollectionPath) {
+      const segments = pathname.split('/').filter(Boolean)
+      let label: string = collectionNavigationLabels.creditVisits
+      const Icon = creditArea.icon
+      if (segments[1] !== 'kredit') {
+        const line = segments[1] as CollectionLine
+        label = lineInfo[line]?.label || line.toUpperCase()
+      } else if (segments.length > 3) {
+        label = 'Detail Kunjungan Kredit'
+      }
+      const AreaIcon = creditArea.icon
+      return <nav className="app-breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><AreaIcon size={15} aria-hidden="true" /><Link to={creditArea.path}>{creditArea.label}</Link></li>
+          <li><ChevronRight size={13} aria-hidden="true" /><Icon size={15} aria-hidden="true" /><span aria-current="page">{label}</span></li>
+        </ol>
+      </nav>
+    }
     const currentItem = [...creditMenuItems].reverse().find(({ path }) => pathname === path || (path !== creditArea.path && pathname.startsWith(`${path}/`)))
       || creditMenuItems[0]
     const AreaIcon = creditArea.icon
@@ -27,6 +48,48 @@ export function AppBreadcrumb() {
       <li><ChevronRight size={13} aria-hidden="true" /><Database size={15} aria-hidden="true" /><span aria-current="page">Data Hapus Buku</span></li>
     </ol>
   </nav>
+
+  const isHapusBukuWorkspacePath = pathname.startsWith('/collection/') || pathname === '/account-handle' || pathname.startsWith('/account-handle/')
+  if (isHapusBukuWorkspacePath) {
+    const parts = pathname.split('/').filter(Boolean)
+    const subPath = parts[0] === 'account-handle' ? parts : parts.slice(1)
+    const cleanParts = subPath[0] === 'hapus-buku' ? subPath.slice(1) : subPath
+    const primaryPath = parts[0] === 'account-handle' ? '/account-handle' : '/collection/hapus-buku'
+    const crumbs = [{ label: 'Hapus Buku', Icon: PanelsTopLeft, to: '/collection/hapus-buku' }]
+
+    if (parts[0] === 'account-handle') {
+      crumbs.push({ label: 'Account Handle', Icon: LayoutDashboard, to: primaryPath })
+      if (parts.length > 2) {
+        const pageLabel = parts.includes('riwayat') ? 'Riwayat kunjungan' : parts.includes('kunjungan') ? (parts.includes('new') ? 'Catat kunjungan' : 'Detail kunjungan') : 'Detail debitur'
+        crumbs.push({ label: pageLabel, Icon: LayoutDashboard, to: pathname })
+      }
+    } else if (cleanParts[0] === 'janji-bayar') {
+      crumbs.push({ label: 'Janji Bayar', Icon: LayoutDashboard, to: pathname })
+    } else if (cleanParts[0] === 'kunjungan') {
+      crumbs.push({ label: collectionNavigationLabels.phVisits, Icon: LayoutDashboard, to: pathname })
+    } else if (cleanParts[0] === 'laporan') {
+      crumbs.push({ label: collectionNavigationLabels.phReport, Icon: LayoutDashboard, to: pathname })
+    } else if (cleanParts[0] === 'progres-mapping') {
+      crumbs.push({ label: cleanParts.length > 1 ? 'Rekening Mapping PH' : collectionNavigationLabels.phMappingProgress, Icon: LayoutDashboard, to: pathname })
+    } else if (cleanParts[0] === 'visits') {
+      crumbs.push({ label: cleanParts[1] ? (cleanParts[1] === 'new' ? 'Catat kunjungan' : 'Detail kunjungan') : 'Rekap Kunjungan', Icon: LayoutDashboard, to: pathname })
+    } else if (cleanParts.length > 0) {
+      const pageLabel = cleanParts.includes('riwayat')
+        ? 'Riwayat kunjungan'
+        : cleanParts.includes('kunjungan')
+          ? (cleanParts.includes('new') ? 'Catat kunjungan' : 'Detail kunjungan')
+          : 'Detail debitur'
+      crumbs.push({ label: pageLabel, Icon: LayoutDashboard, to: pathname })
+    }
+
+    return <nav className="app-breadcrumb" aria-label="Breadcrumb">
+      <ol>{crumbs.map((crumb, index) => <li key={`${crumb.to}-${index}`}>
+        {index > 0 && <ChevronRight size={13} aria-hidden="true" />}
+        <crumb.Icon size={15} aria-hidden="true" />
+        {index === crumbs.length - 1 ? <span aria-current="page">{crumb.label}</span> : <Link to={crumb.to}>{crumb.label}</Link>}
+      </li>)}</ol>
+    </nav>
+  }
 
   const crumbs = segments.map((segment, index) => ({
     label: decodeURIComponent(segment),
