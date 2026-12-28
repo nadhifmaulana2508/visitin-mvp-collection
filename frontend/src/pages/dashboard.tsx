@@ -554,7 +554,7 @@ export function DashboardPage() {
 
       {canShowSummaryDetail && <section className="dashboard-detail-section" aria-labelledby="dashboard-detail-title">
         <div className="dashboard-detail-heading">
-          <div><h2 id="dashboard-detail-title">Detail Ringkasan Collection</h2><p>Ringkasan kunjungan menurut wilayah · {periodDescription}</p></div>
+          <div><h2 id="dashboard-detail-title">Detail Ringkasan Hapus Buku</h2><p>Ringkasan kunjungan menurut wilayah · {periodDescription}</p></div>
           {summaryDetailLoading && <span className="dashboard-detail-state">Memuat seluruh hasil kunjungan…</span>}
         </div>
         {summaryDetailError && <Card className="panel-card dashboard-detail-message"><CardContent>Detail tidak dapat dimuat: {summaryDetailError}</CardContent></Card>}

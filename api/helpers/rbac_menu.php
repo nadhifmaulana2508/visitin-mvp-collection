@@ -14,7 +14,7 @@ function visitinRbacCatalog(): array
     return [
         ['feature_key' => 'visitin:workspace:collection', 'feature_label' => 'Hapus Buku', 'page_slug' => null, 'module_name' => 'Sidebar lvl 1', 'sort_order' => 1, 'access_key' => 'can_access_collection_workspace'],
         ['feature_key' => 'visitin:workspace:credit', 'feature_label' => 'Kredit', 'page_slug' => null, 'module_name' => 'Sidebar lvl 1', 'sort_order' => 2, 'access_key' => 'can_access_credit_workspace'],
-        ['feature_key' => 'visitin:page:home', 'feature_label' => 'Dashboard', 'page_slug' => 'home', 'module_name' => 'Hapus Buku', 'sort_order' => 10, 'access_key' => 'can_access_home'],
+        ['feature_key' => 'visitin:page:home', 'feature_label' => 'Ringkasan Hapus Buku', 'page_slug' => 'home', 'module_name' => 'Hapus Buku', 'sort_order' => 10, 'access_key' => 'can_access_home'],
         ['feature_key' => 'visitin:page:collection_summary_detail', 'feature_label' => 'Detail Ringkasan Hapus Buku', 'page_slug' => null, 'module_name' => 'Hapus Buku', 'sort_order' => 11, 'access_key' => 'can_access_collection_summary_detail'],
         ['feature_key' => 'visitin:page:ph_visits', 'feature_label' => 'Rekap Kunjungan PH', 'page_slug' => 'hapus-buku/kunjungan', 'module_name' => 'Hapus Buku', 'sort_order' => 20, 'access_key' => 'can_access_ph_visits'],
         ['feature_key' => 'visitin:page:ph_promises', 'feature_label' => 'Janji Bayar', 'page_slug' => 'hapus-buku/janji-bayar', 'module_name' => 'Hapus Buku', 'sort_order' => 21, 'access_key' => 'can_access_janji_bayar'],
