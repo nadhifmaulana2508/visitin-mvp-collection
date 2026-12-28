@@ -42,28 +42,28 @@ export function CollectionPhPromisePage() {
   const [exporting, setExporting] = useState(false)
   const today = jakartaToday()
   const query = useQuery({ queryKey: ['collection-ph-promises'], queryFn: ({ signal }) => loadPhPromises(signal), staleTime: 60_000 })
-  const items = useMemo(() => {
+  const filteredItems = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase('id-ID')
     return (query.data?.items || []).filter((item) => {
-      const state = stateFor(item, today)
-      const matchesScope = scope === 'all' || state === scope
       const matchesCode = actionCode === 'all' || item.kode_tindakan === actionCode
       const matchesOffice = office === 'all' || item.kode_kantor === office
       const officeKorwil = query.data?.offices.find((option) => option.kode_kantor === item.kode_kantor)?.korwil
       const matchesKorwil = korwil === 'all' || officeKorwil === korwil
       const matchesEmployee = employee === 'all' || item.employee_id === employee
       const matchesSearch = !needle || [item.nama_nasabah, item.nomor_rekening, item.kode_kantor, item.nama_kantor, item.employee_name].some((value) => value.toLocaleLowerCase('id-ID').includes(needle))
-      return matchesScope && matchesCode && matchesOffice && matchesKorwil && matchesEmployee && matchesSearch
+      const matchesDate = !dateRange || (item.tanggal_janji >= dateRange.from && item.tanggal_janji <= dateRange.to)
+      return matchesCode && matchesOffice && matchesKorwil && matchesEmployee && matchesSearch && matchesDate
     })
-  }, [query.data, scope, actionCode, office, korwil, employee, search, today])
+  }, [query.data, actionCode, office, korwil, employee, search, dateRange])
+  const items = useMemo(() => filteredItems.filter((item) => scope === 'all' || stateFor(item, today) === scope), [filteredItems, scope, today])
   const filterOptions = useMemo(() => {
-    const list = query.data?.items || []
+    const list = filteredItems
     const byCode = [...new Set(list.map((item) => item.kode_tindakan))].sort()
-    const byEmployee = [...new Map(items.map((item) => [item.employee_id, item.employee_name || item.employee_id])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'id'))
+    const byEmployee = [...new Map(list.map((item) => [item.employee_id, item.employee_name || item.employee_id])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'id'))
     return { byCode, byEmployee }
-  }, [query.data, items])
+  }, [filteredItems])
   const counts = useMemo(() => {
-    const list = query.data?.items || []
+    const list = filteredItems
     return {
       all: list.length,
       promises: list.reduce((total, item) => total + item.promise_count, 0),
@@ -71,7 +71,7 @@ export function CollectionPhPromisePage() {
       due: list.filter((item) => stateFor(item, today) === 'due').length,
       overdue: list.filter((item) => stateFor(item, today) === 'overdue').length,
     }
-  }, [query.data, today])
+  }, [filteredItems, today])
   const resetFilters = () => { setSearch(''); setScope('all'); setActionCode('all'); setOffice('all'); setKorwil('all'); setEmployee('all'); setDateRange(null) }
   async function exportPromisesExcel() {
     setExporting(true)
