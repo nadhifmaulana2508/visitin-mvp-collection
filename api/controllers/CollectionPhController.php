@@ -1337,9 +1337,11 @@ class CollectionPhController
             }
             $officeCodes = array_column($officeFilters['offices'], 'kode_kantor');
             $cacheByClosingDate = [];
+            $cacheReadyByClosingDate = [];
             foreach (array_unique(array_column($items, 'closing_date')) as $closingDate) {
                 if (!is_string($closingDate) || !$this->isValidDate($closingDate)) continue;
                 $amountCall = $this->ensureAmountCallCache($closingDate, $actualDate, $officeCodes, true, false);
+                $cacheReadyByClosingDate[$closingDate] = !empty($amountCall['ready']);
                 if (empty($amountCall['ready'])) continue;
                 $cacheItems = $this->db->prepare(
                     'SELECT kode_kantor, no_rekening, amount_call, last_payment_date, last_payment_amount
@@ -1353,7 +1355,15 @@ class CollectionPhController
             }
             foreach ($items as &$item) {
                 $payment = $cacheByClosingDate[$item['closing_date']][$item['kode_kantor'] . '|' . $item['nomor_rekening']] ?? null;
-                if ($payment === null) continue;
+                if ($payment === null) {
+                    if (!empty($cacheReadyByClosingDate[$item['closing_date']])) {
+                        $item['amount_call'] = '0.00';
+                        $item['last_payment_date'] = null;
+                        $item['last_payment_amount'] = null;
+                        $item['amount_call_available'] = true;
+                    }
+                    continue;
+                }
                 $item['amount_call'] = (string) $payment['amount_call'];
                 $item['last_payment_date'] = $payment['last_payment_date'] === null ? null : (string) $payment['last_payment_date'];
                 $item['last_payment_amount'] = $payment['last_payment_amount'] === null ? null : (string) $payment['last_payment_amount'];
