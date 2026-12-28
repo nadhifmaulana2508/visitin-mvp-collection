@@ -1308,32 +1308,6 @@ class CollectionPhController
                 foreach ($historyStatement->fetchAll(PDO::FETCH_ASSOC) as $historyRow) {
                     $historyByAccount[(int) $historyRow['ph_account_id']][] = $historyRow;
                 }
-                foreach ($items as &$item) {
-                    $openPromises = [];
-                    $fulfilledCount = 0;
-                    foreach ($historyByAccount[(int) $item['ph_account_id']] ?? [] as $historyRow) {
-                        $historyCode = (string) $historyRow['kode_tindakan'];
-                        if ($historyCode === 'PPK') {
-                            if ($openPromises !== []) array_shift($openPromises);
-                            $fulfilledCount++;
-                        } elseif ($historyCode === 'LNS') {
-                            $openCount = count($openPromises);
-                            $fulfilledCount += $openCount > 0 ? $openCount : 1;
-                            $openPromises = [];
-                        } elseif (in_array($historyCode, ['PTP', 'PET', 'RES'], true) && !empty($historyRow['tanggal_janji'])) {
-                            $openPromises[] = (string) $historyRow['tanggal_janji'];
-                        }
-                    }
-                    $item['promise_count'] = $fulfilledCount + count($openPromises);
-                    $item['fulfilled_count'] = $fulfilledCount;
-                    $item['outstanding_due_date'] = $openPromises[0] ?? null;
-                    foreach ($openPromises as $openDueDate) {
-                        if ($openDueDate < $actualDate) $item['overdue_count']++;
-                        elseif ($openDueDate === $actualDate) $item['due_today_count']++;
-                        else $item['upcoming_count']++;
-                    }
-                }
-                unset($item);
             }
             $officeCodes = array_column($officeFilters['offices'], 'kode_kantor');
             $cacheByClosingDate = [];
@@ -1368,6 +1342,43 @@ class CollectionPhController
                 $item['last_payment_date'] = $payment['last_payment_date'] === null ? null : (string) $payment['last_payment_date'];
                 $item['last_payment_amount'] = $payment['last_payment_amount'] === null ? null : (string) $payment['last_payment_amount'];
                 $item['amount_call_available'] = true;
+            }
+            unset($item);
+            foreach ($items as &$item) {
+                $paymentConfirmed = $item['amount_call_available'] && (float) ($item['amount_call'] ?? 0) > 0;
+                $openPromises = [];
+                $fulfilledCount = 0;
+                foreach ($historyByAccount[(int) $item['ph_account_id']] ?? [] as $historyRow) {
+                    $historyCode = (string) $historyRow['kode_tindakan'];
+                    if ($historyCode === 'PPK' || $historyCode === 'LNS') {
+                        $dueDate = trim((string) ($historyRow['tanggal_janji'] ?? ''));
+                        if (!$paymentConfirmed) {
+                            if ($dueDate !== '') $openPromises[] = $dueDate;
+                            continue;
+                        }
+                        if ($historyCode === 'PPK') {
+                            if ($openPromises !== []) array_shift($openPromises);
+                            $fulfilledCount++;
+                        } else {
+                            $openCount = count($openPromises);
+                            $fulfilledCount += $openCount > 0 ? $openCount : 1;
+                            $openPromises = [];
+                        }
+                    } elseif (in_array($historyCode, ['PTP', 'PET', 'RES'], true) && !empty($historyRow['tanggal_janji'])) {
+                        $openPromises[] = (string) $historyRow['tanggal_janji'];
+                    }
+                }
+                $item['promise_count'] = $fulfilledCount + count($openPromises);
+                $item['fulfilled_count'] = $fulfilledCount;
+                $item['outstanding_due_date'] = $openPromises[0] ?? null;
+                $item['overdue_count'] = 0;
+                $item['due_today_count'] = 0;
+                $item['upcoming_count'] = 0;
+                foreach ($openPromises as $openDueDate) {
+                    if ($openDueDate < $actualDate) $item['overdue_count']++;
+                    elseif ($openDueDate === $actualDate) $item['due_today_count']++;
+                    else $item['upcoming_count']++;
+                }
             }
             unset($item);
             if ($promiseStatus !== 'all') {

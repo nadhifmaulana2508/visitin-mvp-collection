@@ -181,7 +181,7 @@ export function CollectionPhPromisePage() {
   ], [query.data?.amount_call_actual_date, today])
 
   return <div className="page-stack ph-promise-page">
-    <PageHeader title="Janji Bayar" description="Pantau janji bayar per debitur. Pembayaran PPK menunaikan janji tertua; pelunasan LNS menunaikan semua janji yang masih terbuka. Pembayaran tetap dihitung meski terlambat." />
+    <PageHeader title="Janji Bayar" description="PPK menunaikan satu janji tertua dan LNS menunaikan semua janji terbuka jika Amount Collect menunjukkan pembayaran. Amount Collect Rp0 tetap belum dibayar, termasuk untuk janji yang sudah lewat tanggal." />
     <div className="ph-promise-summary" aria-label="Ringkasan janji bayar">
       <button type="button" className={`ph-promise-stat${scope === 'all' ? ' is-active' : ''}`} onClick={() => setScope('all')}><span><UsersRound size={17} />Debitur berjanji</span><strong>{query.isLoading ? '—' : counts.all}</strong></button>
       <div className="ph-promise-stat"><span><CalendarClock size={17} />Catatan janji</span><strong>{query.isLoading ? '—' : counts.promises}</strong></div>
