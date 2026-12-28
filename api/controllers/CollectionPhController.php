@@ -1116,15 +1116,51 @@ class CollectionPhController
 
     public function promiseList(array $query, array $scope, ?string $assignedEmployeeId = null): void
     {
-        $officeFilters = $this->resolveOfficeFilters([], $scope, 'p');
+        $officeFilters = $this->resolveOfficeFilters($query, $scope, 'p');
         $account = trim((string) ($query['account'] ?? ''));
         if (strlen($account) > 50 || preg_match('/[\x00-\x1F\x7F]/', $account)) {
             sendResponse(422, 'Nomor rekening tidak valid.', null);
         }
         $search = trim((string) ($query['q'] ?? ''));
         if (strlen($search) > 120) $search = substr($search, 0, 120);
-        [$conditions, $bindings] = $this->scopeConditions($scope, 'p');
-        $conditions = [...$conditions, 'p.is_current = 1', 'v.tanggal_janji IS NOT NULL'];
+        $conditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'v.tanggal_janji IS NOT NULL'];
+        $bindings = $officeFilters['bindings'];
+        $promiseCode = strtoupper(trim((string) ($query['promise_action'] ?? '')));
+        if ($promiseCode !== '' && $promiseCode !== 'ALL') {
+            if (!in_array($promiseCode, ['PTP', 'PET', 'PPK', 'LNS', 'RES'], true)) sendResponse(422, 'Jenis janji bayar tidak valid.', null);
+            $conditions[] = 'v.kode_tindakan = :promise_action';
+            $bindings[':promise_action'] = $promiseCode;
+        }
+        $employeeFilter = trim((string) ($query['employee_id'] ?? ''));
+        if ($employeeFilter !== '') {
+            $conditions[] = 'v.created_by_employee_id = :promise_employee_id';
+            $bindings[':promise_employee_id'] = $employeeFilter;
+        }
+        $promiseFrom = trim((string) ($query['promise_from'] ?? ''));
+        $promiseTo = trim((string) ($query['promise_to'] ?? ''));
+        if ($promiseFrom !== '' && !$this->isValidDate($promiseFrom)) sendResponse(422, 'Tanggal awal janji tidak valid.', null);
+        if ($promiseTo !== '' && !$this->isValidDate($promiseTo)) sendResponse(422, 'Tanggal akhir janji tidak valid.', null);
+        if ($promiseFrom !== '') {
+            $conditions[] = 'v.tanggal_janji >= :promise_from';
+            $bindings[':promise_from'] = $promiseFrom;
+        }
+        if ($promiseTo !== '') {
+            $conditions[] = 'v.tanggal_janji <= :promise_to';
+            $bindings[':promise_to'] = $promiseTo;
+        }
+        $promiseStatus = strtolower(trim((string) ($query['promise_status'] ?? 'all')));
+        if (!in_array($promiseStatus, ['all', 'upcoming', 'due', 'overdue'], true)) sendResponse(422, 'Status jatuh tempo tidak valid.', null);
+        $today = (new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
+        if ($promiseStatus === 'upcoming') {
+            $conditions[] = 'v.tanggal_janji > :promise_today';
+            $bindings[':promise_today'] = $today;
+        } elseif ($promiseStatus === 'due') {
+            $conditions[] = 'v.tanggal_janji = :promise_today';
+            $bindings[':promise_today'] = $today;
+        } elseif ($promiseStatus === 'overdue') {
+            $conditions[] = 'v.tanggal_janji < :promise_today';
+            $bindings[':promise_today'] = $today;
+        }
         if ($account !== '') {
             $conditions[] = 'p.nomor_rekening = :promise_account';
             $bindings[':promise_account'] = $account;
@@ -1223,6 +1259,33 @@ class CollectionPhController
                 $item['amount_call_available'] = true;
             }
             unset($item);
+            if (($query['export_xlsx'] ?? '') === '1') {
+                $headings = ['Nama debitur', 'Nomor rekening', 'Kode kantor', 'Nama kantor', 'Jumlah janji', 'Jenis janji terakhir', 'Tanggal janji terakhir', 'Nominal janji terakhir', 'Status pemantauan', 'Amount Collect', 'Tanggal pembayaran terakhir', 'Nominal pembayaran terakhir', 'Petugas', 'Tanggal dicatat'];
+                $worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>'
+                    . $this->visitRecapXlsxRow(1, $headings, true);
+                $rowNumber = 1;
+                foreach ($items as $item) {
+                    $rowNumber++;
+                    $statusLabel = $item['tanggal_janji'] < $actualDate ? 'Terlewat' : ($item['tanggal_janji'] === $actualDate ? 'Jatuh tempo hari ini' : 'Akan datang');
+                    $worksheet .= $this->visitRecapXlsxRow($rowNumber, [
+                        $item['nama_nasabah'], $item['nomor_rekening'], $item['kode_kantor'], $item['nama_kantor'],
+                        ['value' => $item['promise_count'], 'numeric' => true], $item['kode_tindakan'], $item['tanggal_janji'],
+                        ['value' => $item['nominal_janji'], 'numeric' => true], $statusLabel,
+                        ['value' => $item['amount_call'], 'numeric' => true], $item['last_payment_date'],
+                        ['value' => $item['last_payment_amount'], 'numeric' => true], $item['employee_name'], $item['recorded_at'],
+                    ]);
+                }
+                $lastColumn = $this->xlsxColumnName(count($headings));
+                $worksheet .= '</sheetData><autoFilter ref="A1:' . $lastColumn . $rowNumber . '"/></worksheet>';
+                $xlsx = $this->buildReportXlsx('Janji Bayar', $worksheet);
+                header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                header('Content-Disposition: attachment; filename="janji-bayar-' . $actualDate . '.xlsx"');
+                header('Cache-Control: private, no-store, no-cache, must-revalidate');
+                header('X-Content-Type-Options: nosniff');
+                echo $xlsx;
+                exit;
+            }
             sendResponse(200, 'Janji bayar berhasil dimuat.', [
                 'items' => $items,
                 'offices' => $officeFilters['offices'],

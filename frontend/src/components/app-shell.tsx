@@ -314,6 +314,7 @@ function WorkspaceRail({ compact = false, onNavigate }: { compact?: boolean; onN
   const collectionAvailable = appContext?.menuAccess?.collectionWorkspace !== false && (appContext?.menuAccess?.dashboard !== false
     || Object.values(appContext?.menuAccess?.collection || {}).some((enabled) => enabled !== false)
     || appContext?.menuAccess?.phVisits !== false
+    || appContext?.menuAccess?.phPromises === true
     || appContext?.menuAccess?.phReport !== false
     || appContext?.menuAccess?.phMappingProgress !== false
     || appContext?.accountHandle?.ph === true)
@@ -327,11 +328,13 @@ function WorkspaceRail({ compact = false, onNavigate }: { compact?: boolean; onN
       ? '/account-handle'
       : appContext?.menuAccess?.phVisits !== false
         ? '/collection/hapus-buku/kunjungan'
-        : appContext?.menuAccess?.phReport !== false
-          ? '/collection/hapus-buku/laporan'
-          : appContext?.menuAccess?.phMappingProgress !== false
-            ? '/collection/hapus-buku/progres-mapping'
-            : collectionLine ? `/collection/${collectionLine}` : '/no-menu'
+        : appContext?.menuAccess?.phPromises === true
+          ? '/collection/janji-bayar'
+          : appContext?.menuAccess?.phReport !== false
+            ? '/collection/hapus-buku/laporan'
+            : appContext?.menuAccess?.phMappingProgress !== false
+              ? '/collection/hapus-buku/progres-mapping'
+              : collectionLine ? `/collection/${collectionLine}` : '/no-menu'
   const logo = resolvedTheme === 'dark' ? darkVisitinLogo : lightVisitinLogo
   return <nav className={`workspace-rail${compact ? ' workspace-rail-compact' : ''}`} aria-label="Area Visitin">
       {!compact && <Link className="workspace-rail-brand" to={collectionTarget} aria-label="Visitin"><img src={logo} alt="" /></Link>}
@@ -352,6 +355,7 @@ function shouldShowWorkspaceRail() {
     menuAccess?.dashboard !== false
     || Object.values(menuAccess?.collection || {}).some((enabled) => enabled !== false)
     || appContext?.menuAccess?.phVisits !== false
+    || appContext?.menuAccess?.phPromises === true
     || appContext?.menuAccess?.phReport !== false
     || appContext?.menuAccess?.phMappingProgress !== false
     || appContext?.accountHandle?.ph === true

@@ -120,23 +120,25 @@ $requiredFeatureGloballyDenied = $requiredFeatureKey !== null
 if ($isPhClosingDataAction && empty($access['can_access_ph_closing_data'])) {
     sendResponse(403, 'Akun ini belum memiliki akses Data Hapus Buku.', null);
 }
-if (($isPtpNotificationAction || $isPromiseListAction) && !$isAdmin
-    && empty($access['can_access_hapus_buku'])) {
-    if ($actorEmployeeId !== '') {
-        try {
-            $assigned = Database::getDpk()->prepare(
-                'SELECT 1 FROM collection_ph_debtor_pic WHERE employee_id = :employee_id LIMIT 1'
-            );
-            $assigned->execute([':employee_id' => $actorEmployeeId]);
-            if ($assigned->fetchColumn()) {
-                $notificationAssignedEmployeeId = $actorEmployeeId;
+if ($isPtpNotificationAction || $isPromiseListAction) {
+    $janjiBayarGloballyDenied = visitinRbacAccessKeyGloballyDenied(Database::getVisitin(), 'can_access_janji_bayar');
+    if (empty($access['can_access_janji_bayar']) || $janjiBayarGloballyDenied) {
+        if (!$janjiBayarGloballyDenied && !$isAdmin && $actorEmployeeId !== '') {
+            try {
+                $assigned = Database::getDpk()->prepare(
+                    'SELECT 1 FROM collection_ph_debtor_pic WHERE employee_id = :employee_id LIMIT 1'
+                );
+                $assigned->execute([':employee_id' => $actorEmployeeId]);
+                if ($assigned->fetchColumn()) {
+                    $notificationAssignedEmployeeId = $actorEmployeeId;
+                }
+            } catch (Throwable $error) {
+                error_log('Collection PH notification access lookup failed: ' . $error->getMessage());
             }
-        } catch (Throwable $error) {
-            error_log('Collection PH notification access lookup failed: ' . $error->getMessage());
         }
-    }
-    if ($notificationAssignedEmployeeId === null) {
-        sendResponse(403, 'Akun ini belum memiliki akses ke janji bayar PH.', null);
+        if ($notificationAssignedEmployeeId === null) {
+            sendResponse(403, 'Akun ini belum memiliki akses ke Janji Bayar.', null);
+        }
     }
 }
 if (!$isAccountHandleAction && !$isPtpNotificationAction && !$isPromiseListAction && empty($access[$requiredAccess])

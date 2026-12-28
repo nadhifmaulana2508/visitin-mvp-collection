@@ -205,6 +205,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
             error_log('Visitin React menu access lookup failed: ' . $error->getMessage());
             $menuAccess = array_merge($menuAccess, [
                 'can_access_ph_visits' => false,
+                'can_access_janji_bayar' => false,
                 'can_access_collection_summary_detail' => false,
                 'can_access_ph_report' => false,
                 'can_access_ph_mapping_progress' => false,

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, CalendarClock, CircleAlert, CircleCheck, Search, UsersRound } from 'lucide-react'
+import { ArrowUpRight, CalendarClock, CircleAlert, CircleCheck, Download, Search, UsersRound } from 'lucide-react'
+import { toast } from 'sonner'
 import { PageHeader } from '@/components/page-header'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -12,7 +13,7 @@ import { FilterMenuSelect } from '@/components/filter-menu-select'
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
 import { appContext } from '@/lib/app-context'
 import { formatPhCurrency, formatPhDate } from '@/lib/collection-ph-api'
-import { loadPhPromises, type PhPromiseItem } from '@/lib/collection-ph-promise-api'
+import { exportPhPromisesExcel, loadPhPromises, type PhPromiseItem } from '@/lib/collection-ph-promise-api'
 
 type PromiseState = 'upcoming' | 'due' | 'overdue'
 type Scope = 'all' | PromiseState
@@ -38,6 +39,7 @@ export function CollectionPhPromisePage() {
   const [korwil, setKorwil] = useState('all')
   const [employee, setEmployee] = useState('all')
   const [dateRange, setDateRange] = useState<DataTableDateRange>(null)
+  const [exporting, setExporting] = useState(false)
   const today = jakartaToday()
   const query = useQuery({ queryKey: ['collection-ph-promises'], queryFn: ({ signal }) => loadPhPromises(signal), staleTime: 60_000 })
   const items = useMemo(() => {
@@ -71,6 +73,34 @@ export function CollectionPhPromisePage() {
     }
   }, [query.data, today])
   const resetFilters = () => { setSearch(''); setScope('all'); setActionCode('all'); setOffice('all'); setKorwil('all'); setEmployee('all'); setDateRange(null) }
+  async function exportPromisesExcel() {
+    setExporting(true)
+    try {
+      const params = new URLSearchParams()
+      if (search.trim()) params.set('q', search.trim())
+      if (office !== 'all') params.set('kode_kantor', office)
+      if (korwil !== 'all') params.set('korwil', korwil)
+      if (actionCode !== 'all') params.set('promise_action', actionCode)
+      if (employee !== 'all') params.set('employee_id', employee)
+      if (scope !== 'all') params.set('promise_status', scope)
+      if (dateRange?.from) params.set('promise_from', dateRange.from)
+      if (dateRange?.to) params.set('promise_to', dateRange.to)
+      const blob = await exportPhPromisesExcel((appContext?.basePath || '').replace(/\/$/, ''), params)
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `janji-bayar-${today}.xlsx`
+      document.body.append(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      toast.success('File Excel janji bayar berhasil diunduh.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Ekspor janji bayar gagal dibuat.')
+    } finally {
+      setExporting(false)
+    }
+  }
   useEffect(() => {
     if (employee !== 'all' && !filterOptions.byEmployee.some(([employeeId]) => employeeId === employee)) setEmployee('all')
   }, [employee, filterOptions.byEmployee])
@@ -151,19 +181,24 @@ export function CollectionPhPromisePage() {
         variant="standard"
         enableSorting
         toolbar={<div className="credit-search"><Search size={16} /><Input aria-label="Cari debitur, rekening, kantor, atau petugas" placeholder="Cari debitur, rekening, kantor…" value={search} onChange={(event) => setSearch(event.target.value)} /></div>}
-        toolbarAfterDate={<CollectionFiltersPopover
-          key={`${korwil}:${office}`}
-          standardTrigger
-          korwils={query.data?.korwils || []}
-          offices={query.data?.offices || []}
-          korwilValue={korwil}
-          officeValue={office}
-          onKorwilChange={setKorwil}
-          onOfficeChange={setOffice}
-          additionalActiveCount={additionalFilters.filter((item) => item.active).length + Number(dateRange !== null)}
-          filterItems={additionalFilters}
-          onResetAdditional={() => { setScope('all'); setActionCode('all'); setEmployee('all'); setDateRange(null); setSearch('') }}
-        />}
+        toolbarAfterDate={<div className="collection-toolbar-actions">
+          <CollectionFiltersPopover
+            key={`${korwil}:${office}`}
+            standardTrigger
+            korwils={query.data?.korwils || []}
+            offices={query.data?.offices || []}
+            korwilValue={korwil}
+            officeValue={office}
+            onKorwilChange={setKorwil}
+            onOfficeChange={setOffice}
+            additionalActiveCount={additionalFilters.filter((item) => item.active).length + Number(dateRange !== null)}
+            filterItems={additionalFilters}
+            onResetAdditional={() => { setScope('all'); setActionCode('all'); setEmployee('all'); setDateRange(null); setSearch('') }}
+          />
+          <Button type="button" variant="outline" size="icon" className="collection-toolbar-icon" aria-label="Ekspor janji bayar ke Excel" title="Ekspor Excel (.xlsx)" onClick={() => void exportPromisesExcel()} disabled={exporting || query.isFetching}>
+            <Download size={15} />
+          </Button>
+        </div>}
         dateFilter={{ getDate: (item) => item.tanggal_janji, value: dateRange, onChange: setDateRange }}
         externalFilterActive={Boolean(search.trim()) || scope !== 'all' || actionCode !== 'all' || office !== 'all' || korwil !== 'all' || employee !== 'all' || dateRange !== null}
         onResetExternalFilters={resetFilters}

@@ -1,5 +1,6 @@
 import { appContext } from '@/lib/app-context'
 import type { PhKorwilOption, PhOfficeOption } from '@/lib/collection-ph-api'
+import { requireXlsxBlob } from '@/lib/xlsx-download'
 
 export type PhPromiseItem = {
   visit_id: number
@@ -40,4 +41,16 @@ export async function loadPhPromises(signal?: AbortSignal, account?: string): Pr
   }
   if (!response.ok) throw new Error(payload.message || 'Daftar janji bayar gagal dimuat.')
   return { items: payload.data?.items || [], offices: payload.data?.offices || [], korwils: payload.data?.korwils || [], amount_call_actual_date: payload.data?.amount_call_actual_date }
+}
+
+export async function exportPhPromisesExcel(basePath: string, params: URLSearchParams, signal?: AbortSignal): Promise<Blob> {
+  params.set('action', 'collection_ph_promise_list')
+  params.set('export_xlsx', '1')
+  const response = await fetch(`${basePath.replace(/\/$/, '')}/index.php?url=api/index&${params.toString()}`, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+    signal,
+  })
+  return requireXlsxBlob(response, 'Ekspor janji bayar gagal dibuat.')
 }

@@ -17,6 +17,7 @@ function visitinRbacCatalog(): array
         ['feature_key' => 'visitin:page:home', 'feature_label' => 'Dashboard', 'page_slug' => 'home', 'module_name' => 'Ruang kerja', 'sort_order' => 10, 'access_key' => 'can_access_home'],
         ['feature_key' => 'visitin:page:collection_summary_detail', 'feature_label' => 'Detail Ringkasan Collection', 'page_slug' => null, 'module_name' => 'Ruang kerja', 'sort_order' => 11, 'access_key' => 'can_access_collection_summary_detail'],
         ['feature_key' => 'visitin:page:ph_visits', 'feature_label' => 'Rekap Kunjungan PH', 'page_slug' => 'collection/hapus-buku/kunjungan', 'module_name' => 'Aktivitas', 'sort_order' => 20, 'access_key' => 'can_access_ph_visits'],
+        ['feature_key' => 'visitin:page:ph_promises', 'feature_label' => 'Janji Bayar', 'page_slug' => 'collection/janji-bayar', 'module_name' => 'Aktivitas', 'sort_order' => 21, 'access_key' => 'can_access_janji_bayar'],
         ['feature_key' => 'visitin:page:ph_report', 'feature_label' => 'Laporan PH per KC', 'page_slug' => 'collection/hapus-buku/laporan', 'module_name' => 'Aktivitas', 'sort_order' => 22, 'access_key' => 'can_access_ph_report'],
         ['feature_key' => 'visitin:page:ph_mapping_progress', 'feature_label' => 'Progres Mapping PH', 'page_slug' => 'collection/hapus-buku/progres-mapping', 'module_name' => 'Aktivitas', 'sort_order' => 25, 'access_key' => 'can_access_ph_mapping_progress'],
         ['feature_key' => 'visitin:page:hapus_buku', 'feature_label' => 'Hapus Buku', 'page_slug' => 'collection/hapus-buku', 'module_name' => 'Penagihan', 'sort_order' => 30, 'access_key' => 'can_access_hapus_buku'],
@@ -330,7 +331,7 @@ function visitinRbacEnsureSchema(PDO $pdo): void
 
     // Bump this key when the static menu catalog changes; syncing it on every
     // API request creates needless writes and serializes otherwise independent reads.
-    $catalogVersion = 'visitin_menu_catalog_v8';
+    $catalogVersion = 'visitin_menu_catalog_v9';
     $catalogCheck = $pdo->prepare(
         'SELECT 1 FROM visitin_rbac_migration WHERE migration_key = :migration_key LIMIT 1'
     );
