@@ -156,7 +156,7 @@ function Brand({ workspace = 'collection' }: { workspace?: 'collection' | 'credi
       <div className="brand-mark" aria-hidden="true"><img className="brand-symbol-image" src={logo} alt="" /></div>
       <div className="brand-copy">
         <span className="brand-name">Visitin</span>
-        <span className="brand-subtitle">{workspace === 'credit' ? 'Kredit' : 'Collection PH'}</span>
+        <span className="brand-subtitle">{workspace === 'credit' ? 'Kredit' : 'Hapus Buku'}</span>
       </div>
     </div>
   )
@@ -205,7 +205,7 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
   const canViewPhReport = menuAccess?.phReport !== false
   const canViewMappingProgress = menuAccess?.phMappingProgress !== false
   return <>
-    <nav className="sidebar-nav" aria-label={workspace === 'credit' ? 'Navigasi Kredit' : 'Navigasi Collection PH'}>
+    <nav className="sidebar-nav" aria-label={workspace === 'credit' ? 'Navigasi Kredit' : 'Navigasi Hapus Buku'}>
       {auditLogOnly && <div className="nav-group">
         <span className="nav-group-label">Keamanan</span>
         <NavLink to="/audit-log" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.auditLog}>
@@ -400,8 +400,8 @@ function WorkspaceRail({ compact = false, onNavigate }: { compact?: boolean; onN
   return <nav className={`workspace-rail${compact ? ' workspace-rail-compact' : ''}`} aria-label="Area Visitin">
       {!compact && <Link className="workspace-rail-brand" to={collectionTarget} aria-label="Visitin"><img src={logo} alt="" /></Link>}
     <div className="workspace-rail-items">
-      {collectionAvailable && <Link to={collectionTarget} onClick={onNavigate} className={`workspace-rail-item${!creditActive ? ' active' : ''}`} aria-current={!creditActive ? 'page' : undefined} title="Collection PH">
-        <PanelsTopLeft size={19} /><span>Collection PH</span>
+      {collectionAvailable && <Link to={collectionTarget} onClick={onNavigate} className={`workspace-rail-item${!creditActive ? ' active' : ''}`} aria-current={!creditActive ? 'page' : undefined} title="Hapus Buku">
+        <PanelsTopLeft size={19} /><span>Hapus Buku</span>
       </Link>}
       {creditAvailable && <Link to={creditTarget} onClick={onNavigate} className={`workspace-rail-item${creditActive ? ' active' : ''}`} aria-current={creditActive ? 'page' : undefined} title="Kredit">
         <Landmark size={19} /><span>Kredit</span>
@@ -584,7 +584,7 @@ export function AppShell() {
               </Button>
               {(canOpenCollection || canOpenCredit) && <>
                 <span className="mobile-navigation-divider" aria-hidden="true" />
-                <Button type="button" variant="ghost" size="icon" className="mobile-area-switch" onClick={() => setAreaPickerOpen(true)} aria-haspopup="dialog" aria-label={`Pilih area. Saat ini ${isCreditWorkspace ? 'Kredit' : 'Collection PH'}`}>
+                <Button type="button" variant="ghost" size="icon" className="mobile-area-switch" onClick={() => setAreaPickerOpen(true)} aria-haspopup="dialog" aria-label={`Pilih area. Saat ini ${isCreditWorkspace ? 'Kredit' : 'Hapus Buku'}`}>
                   <ArrowLeftRight size={17} />
                 </Button>
               </>}
@@ -599,7 +599,7 @@ export function AppShell() {
                 <Button variant="outline" size="icon" className="mobile-menu-trigger" aria-label="Buka menu"><Menu size={18} /></Button>
               </SheetTrigger>
               <SheetContent side="bottom" className="mobile-nav-sheet mobile-menu-sheet" showCloseButton={false}>
-                <SheetTitle className="sr-only">Menu {isCreditWorkspace ? 'Kredit' : 'Collection PH'}</SheetTitle>
+                <SheetTitle className="sr-only">Menu {isCreditWorkspace ? 'Kredit' : 'Hapus Buku'}</SheetTitle>
                 <SidebarNavigation
                   onNavigate={() => setMobileOpen(false)}
                   onProfile={() => { setProfileOpen(true); setMobileOpen(false) }}
@@ -665,7 +665,7 @@ export function AppShell() {
           </DialogHeader>
           <div className="mobile-area-options">
             {canOpenCollection && <Button asChild type="button" variant={!isCreditWorkspace ? 'secondary' : 'outline'} className="mobile-area-option" aria-current={!isCreditWorkspace ? 'page' : undefined}>
-              <Link to={collectionTarget} onClick={() => setAreaPickerOpen(false)}><PanelsTopLeft size={18} /><span>Collection PH</span>{!isCreditWorkspace && <span className="mobile-area-current">Aktif</span>}</Link>
+              <Link to={collectionTarget} onClick={() => setAreaPickerOpen(false)}><PanelsTopLeft size={18} /><span>Hapus Buku</span>{!isCreditWorkspace && <span className="mobile-area-current">Aktif</span>}</Link>
             </Button>}
             {canOpenCredit && <Button asChild type="button" variant={isCreditWorkspace ? 'secondary' : 'outline'} className="mobile-area-option" aria-current={isCreditWorkspace ? 'page' : undefined}>
               <Link to={creditWorkspaceTarget()} onClick={() => setAreaPickerOpen(false)}><Landmark size={18} /><span>Kredit</span>{isCreditWorkspace && <span className="mobile-area-current">Aktif</span>}</Link>
