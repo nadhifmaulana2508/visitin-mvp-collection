@@ -283,19 +283,7 @@ export function CollectionPhMappingProgressPage() {
     <Checkbox checked={promiseDateScope === 'all'} onCheckedChange={(checked) => { setPromiseDateScope(checked === true ? 'all' : 'current_month'); resetPage() }} aria-label="Hitung semua PTP" />
     <span><strong>PTP</strong></span>
   </label>
-  const teamTypeFilter = <FilterMenuSelect
-    id="ph-mapping-team-type"
-    value={employee !== 'all' ? 'task_force' : teamType}
-    onValueChange={(value) => { setTeamType(value as 'all' | 'dpk' | 'task_force'); if (value !== 'task_force') setEmployee('all'); resetPage() }}
-    ariaLabel="Filter tim pengelolaan"
-    options={[
-      { value: 'all', label: 'Semua' },
-      { value: 'dpk', label: 'DPK' },
-      { value: 'task_force', label: 'Tim Task Force' },
-    ]}
-  />
   const mappingToolbarActions = <div className="collection-toolbar-actions">
-    {teamTypeFilter}
     {promiseDateScopeToggle}
     <div className="ph-visit-promise-scope-actions">
       {canImportDpk && <Button type="button" variant="outline" size="icon" className="collection-toolbar-icon" aria-label="Impor daftar DPK dari Excel" title="Impor daftar DPK" onClick={() => { setDpkImportOpen(true); setDpkImportError(''); setDpkImportAccounts([]); setDpkImportFileName(''); if (dpkFileInput.current) dpkFileInput.current.value = '' }}><Upload size={15} /></Button>}
@@ -310,6 +298,7 @@ export function CollectionPhMappingProgressPage() {
         onOfficeChange={(value) => { setOffice(value); resetPage() }}
         onResetAdditional={resetFilters}
         filterItems={[
+          { id: 'team-type', label: 'Tim pengelolaan', active: teamType !== 'task_force', content: <FilterMenuSelect inline id="ph-mapping-team-type" ariaLabel="Filter tim pengelolaan" value={employee !== 'all' ? 'task_force' : teamType} onValueChange={(value) => { setTeamType(value as 'all' | 'dpk' | 'task_force'); if (value !== 'task_force') setEmployee('all'); resetPage() }} options={[{ value: 'all', label: 'Semua' }, { value: 'dpk', label: 'DPK' }, { value: 'task_force', label: 'Tim Task Force' }]} /> },
           { id: 'employee', label: 'Pegawai', active: employee !== 'all', content: <FilterMenuSelect inline id="ph-mapping-employee" ariaLabel="Filter pegawai" value={employee} onValueChange={(value) => { setEmployee(value); if (value !== 'all') setTeamType('task_force'); resetPage() }} options={[{ value: 'all', label: 'Semua pegawai' }, ...employeeOptions.map((item) => ({ value: item.id, label: item.name }))]} /> },
           ...(recapMode === 'office' ? [{ id: 'mapping-status', label: 'Status mapping cabang', active: mappingStatus !== 'all', content: <FilterMenuSelect inline id="ph-mapping-status" ariaLabel="Filter cabang berdasarkan status mapping" value={mappingStatus} onValueChange={(value) => { setMappingStatus(value as 'all' | 'mapped' | 'unmapped'); setOfficePage(1) }} options={[{ value: 'all', label: 'Semua cabang' }, { value: 'mapped', label: 'Sudah mapping' }, { value: 'unmapped', label: 'Belum mapping' }]} /> }] : []),
           { id: 'snapshot', label: 'Tanggal snapshot', active: created !== defaultClosingDate || actualDate !== todayJakarta(), content: <div className="ph-snapshot-filter-group"><label className="ph-created-filter"><span>Closing</span><Input type="date" value={created} onChange={(event) => updateClosingDate(event.target.value)} /></label><label className="ph-created-filter"><span>Actual</span><Input type="date" min={dayAfter(created)} value={actualDate} onChange={(event) => updateActualDate(event.target.value)} /></label></div> },
