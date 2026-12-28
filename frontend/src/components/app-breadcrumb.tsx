@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
-import { ChevronRight, LayoutDashboard } from 'lucide-react'
+import { ChevronRight, Database, LayoutDashboard, Settings2 } from 'lucide-react'
 import { creditArea, creditMenuItems } from '@/components/credit-navigation'
 
 /** Breadcrumb derived from the current app route. */
@@ -20,6 +20,13 @@ export function AppBreadcrumb() {
 
   const segments = pathname.split('/').filter(Boolean)
   if (!segments.length) return null
+
+  if (pathname === '/admin/data-hapus-buku') return <nav className="app-breadcrumb" aria-label="Breadcrumb">
+    <ol>
+      <li><Settings2 size={15} aria-hidden="true" /><span>Administrasi</span></li>
+      <li><ChevronRight size={13} aria-hidden="true" /><Database size={15} aria-hidden="true" /><span aria-current="page">Data Hapus Buku</span></li>
+    </ol>
+  </nav>
 
   const crumbs = segments.map((segment, index) => ({
     label: decodeURIComponent(segment),

@@ -16,6 +16,7 @@ export type PhDebtor = {
   pic_employee_id: string | null
   pic_employee_name: string | null
   pic_employee_job_position: string | null
+  team_type?: 'dpk' | 'task_force'
   rekening_tabungan: string[]
   visit_frequency: number
   payment_status: 'paid' | 'unpaid' | 'unknown'

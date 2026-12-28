@@ -9,6 +9,7 @@ import {
   ClipboardClock,
   ClipboardCheck,
   ChevronLeft,
+  Database,
   Download,
   HandCoins,
   Info,
@@ -51,7 +52,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
-import { appContext, demoIdentity } from '@/lib/app-context'
+import { appContext, canManagePhClosingData, demoIdentity } from '@/lib/app-context'
 import { formatPhCurrency, formatPhDate } from '@/lib/collection-ph-api'
 import { loadPhPtpNotifications, type PhPtpNotification } from '@/lib/collection-ph-notification-api'
 import { lineInfo, type CollectionLine } from '@/lib/demo-data'
@@ -200,11 +201,14 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
         ))}
       </div>}
 
-      {!auditLogOnly && workspace === 'collection' && appContext?.canManageRbac && <div className="nav-group">
+      {!auditLogOnly && workspace === 'collection' && (appContext?.canManageRbac || canManagePhClosingData()) && <div className="nav-group">
         <span className="nav-group-label">Administrasi</span>
-        <a className="nav-link" href={`${(appContext.basePath || '').replace(/\/$/, '')}/setting_rbac`} onClick={onNavigate} title={collectionNavigationLabels.accessMatrix}>
+        {appContext?.canManageRbac && <a className="nav-link" href={`${(appContext.basePath || '').replace(/\/$/, '')}/setting_rbac`} onClick={onNavigate} title={collectionNavigationLabels.accessMatrix}>
           <Settings2 size={18} /> <span className="nav-label">{collectionNavigationLabels.accessMatrix}</span>
-        </a>
+        </a>}
+        {canManagePhClosingData() && <NavLink to="/admin/data-hapus-buku" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phClosingData}>
+          <Database size={18} /> <span className="nav-label">{collectionNavigationLabels.phClosingData}</span>
+        </NavLink>}
       </div>}
 
       {!auditLogOnly && workspace === 'collection' && appContext?.canViewAuditLog && <div className="nav-group">
@@ -254,6 +258,7 @@ function pageLabel(pathname: string) {
     return { section: 'Account Handle · PH', title: 'Detail debitur' }
   }
   if (segments[0] === 'setting_rbac') return { section: 'Administrasi', title: collectionNavigationLabels.accessMatrix }
+  if (segments[0] === 'admin' && segments[1] === 'data-hapus-buku') return { section: 'Administrasi', title: collectionNavigationLabels.phClosingData }
   if (segments[0] === 'collection' && segments[1] === 'hapus-buku') {
     if (segments[2] === 'kunjungan') return { section: 'Hapus Buku', title: 'Rekap kunjungan PH' }
     if (segments[2] === 'laporan') return { section: 'Hapus Buku', title: collectionNavigationLabels.phReport }

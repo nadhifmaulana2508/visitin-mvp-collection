@@ -24,8 +24,11 @@ $collectionPhActions = [
     'collection_ph_pic_assign',
     'collection_ph_pic_import',
     'collection_ph_dpk_import',
+    'collection_ph_team_import',
     'collection_ph_pic_export',
     'collection_ph_pic_delete',
+    'collection_ph_snapshot_export',
+    'collection_ph_snapshot_import',
     'collection_ph_promise_notifications',
     'collection_ph_mapping_progress',
     'collection_ph_mapping_progress_export',
@@ -50,7 +53,8 @@ $allowedMethods = match ($action) {
     'collection_ph_my_visit_detail', 'collection_ph_my_visit_photo', 'collection_visit_action_catalog', 'collection_ph_visit_list', 'collection_ph_visit_history',
     'collection_ph_visit_detail', 'collection_ph_visit_photo', 'collection_ph_pic_employees',
     'collection_ph_mapping_progress', 'collection_ph_mapping_progress_export', 'collection_ph_mapping_accounts', 'collection_ph_pic_export', 'collection_ph_promise_notifications' => ['GET'],
-    'collection_ph_visit_create', 'collection_ph_my_visit_create', 'collection_ph_pic_assign', 'collection_ph_pic_import', 'collection_ph_dpk_import', 'collection_ph_pic_delete', 'collection_ph_report_docx' => ['POST'],
+    'collection_ph_snapshot_export' => ['GET'],
+    'collection_ph_visit_create', 'collection_ph_my_visit_create', 'collection_ph_pic_assign', 'collection_ph_pic_import', 'collection_ph_dpk_import', 'collection_ph_team_import', 'collection_ph_pic_delete', 'collection_ph_snapshot_import', 'collection_ph_report_docx' => ['POST'],
     default => [],
 };
 if (!in_array($request_method, $allowedMethods, true)) {
@@ -81,6 +85,11 @@ $accountHandleActions = [
 ];
 $isAccountHandleAction = in_array($action, $accountHandleActions, true);
 $actorEmployeeId = trim((string) ($actor['employee_id'] ?? $actor['id_peg'] ?? ''));
+$isRestrictedPhAdminAction = in_array($action, ['collection_ph_snapshot_export', 'collection_ph_snapshot_import', 'collection_ph_team_import'], true);
+$isRestrictedPhAdmin = $actorEmployeeId === '102-119';
+if ($isRestrictedPhAdminAction && !$isRestrictedPhAdmin) {
+    sendResponse(403, 'Pengelolaan data Hapus Buku hanya tersedia untuk pegawai 102-119.', null);
+}
 $isAdmin = visitinRbacIsAdmin($actor);
 $isPtpNotificationAction = $action === 'collection_ph_promise_notifications';
 $notificationAssignedEmployeeId = null;
@@ -129,6 +138,7 @@ if ($isPtpNotificationAction && !$isAdmin
 }
 if (!$isAccountHandleAction && !$isPtpNotificationAction && empty($access[$requiredAccess])
     && (!$isAdmin || $requiredFeatureGloballyDenied)
+    && !($isRestrictedPhAdminAction && $isRestrictedPhAdmin)
     && !($isReportDataReadAction && !empty($access['can_access_ph_report']))) {
     $message = match ($requiredAccess) {
         'can_access_ph_visits' => 'Akun ini belum memiliki akses Rekap Kunjungan PH.',
@@ -174,6 +184,15 @@ $accountHandleVisitEmployeeId = $actorEmployeeId;
 $controller = new CollectionPhController();
 
 switch ($action) {
+    case 'collection_ph_snapshot_export':
+        $controller->exportSnapshot($_GET);
+        break;
+    case 'collection_ph_snapshot_import':
+        $controller->importSnapshotRows(readJsonBody());
+        break;
+    case 'collection_ph_team_import':
+        $controller->importTeamAccounts(readJsonBody(), $actor);
+        break;
     case 'collection_ph_report_docx':
         require_once __DIR__ . '/../helpers/collection_ph_report_docx.php';
         collectionPhReportDocx(readJsonBody());

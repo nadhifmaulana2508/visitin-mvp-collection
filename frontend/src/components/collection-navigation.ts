@@ -10,4 +10,5 @@ export const collectionNavigationLabels = {
   phMappingProgress: 'Progres Mapping PH',
   auditLog: 'Audit Log',
   accessMatrix: 'Matrix Akses Menu',
+  phClosingData: 'Data Hapus Buku',
 } as const

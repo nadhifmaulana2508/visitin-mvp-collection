@@ -60,6 +60,12 @@ declare global {
 
 export const appContext = typeof window === 'undefined' ? undefined : window.VISITIN_CONTEXT
 
+const phClosingDataAdminEmployeeIds = new Set(['102-119'])
+
+export function canManagePhClosingData() {
+  return phClosingDataAdminEmployeeIds.has(String(appContext?.user?.employeeId || '').trim())
+}
+
 export const demoIdentity = {
   name: appContext?.user?.name || 'AO Remedial Contoh',
   jobPosition: appContext?.user?.jobPosition || 'Account Officer Remedial',

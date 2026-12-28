@@ -4,7 +4,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/sonner'
 import { Button } from '@/components/ui/button'
 import { AppShell } from '@/components/app-shell'
-import { appContext } from '@/lib/app-context'
+import { appContext, canManagePhClosingData } from '@/lib/app-context'
 import { CollectionStoreProvider } from '@/lib/collection-store'
 import type { CollectionLine } from '@/lib/demo-data'
 import { LoginPage } from '@/pages/login-page'
@@ -37,6 +37,7 @@ const VisitDetailPage = lazy(() => import('@/pages/visit-pages').then((module) =
 const VisitFormPage = lazy(() => import('@/pages/visit-pages').then((module) => ({ default: module.VisitFormPage })))
 const RbacAdminPage = lazy(() => import('@/pages/rbac-admin-page').then((module) => ({ default: module.RbacAdminPage })))
 const AuditLogPage = lazy(() => import('@/pages/audit-log-page').then((module) => ({ default: module.AuditLogPage })))
+const CollectionPhClosingDataPage = lazy(() => import('@/pages/collection-ph-closing-data-page').then((module) => ({ default: module.CollectionPhClosingDataPage })))
 const CreditWorkflowPage = lazy(() => import('@/pages/credit-workflow-page').then((module) => ({ default: module.CreditWorkflowPage })))
 
 function AppRouteShell() {
@@ -168,6 +169,7 @@ function App() {
               <Route path="credit/agenda" element={appContext?.creditAccess?.isCreditAo && appContext?.creditAccess?.canViewPipeline ? <Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
               <Route path="home" element={<Navigate to="/" replace />} />
               <Route path="setting_rbac" element={appContext?.canManageRbac ? <Suspense fallback={<RouteLoading />}><RbacAdminPage /></Suspense> : <Navigate to="/" replace />} />
+              <Route path="admin/data-hapus-buku" element={canManagePhClosingData() ? <Suspense fallback={<RouteLoading />}><CollectionPhClosingDataPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
               <Route path="account-handle/ph/:account/kunjungan/new" element={<VisitCreateErrorBoundary><AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage assignedOnly /></Suspense></AccountHandleGuard></VisitCreateErrorBoundary>} />
               <Route path="account-handle/ph/:account/kunjungan/:visitId" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />
               <Route path="account-handle/ph/:account/riwayat" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitHistoryPage assignedOnly /></Suspense></AccountHandleGuard>} />

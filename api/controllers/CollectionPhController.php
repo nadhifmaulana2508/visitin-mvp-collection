@@ -13,6 +13,256 @@ class CollectionPhController
         $this->db = Database::getDpk();
     }
 
+    public function exportSnapshot(array $query): void
+    {
+        $created = $this->queryString($query, 'created', 10);
+        if (!$this->isValidDate($created)) {
+            sendResponse(422, 'Tanggal Closing tidak valid.', null);
+        }
+
+        try {
+            $statement = $this->db->prepare(
+                'SELECT p.kode_kantor, p.nama_kantor, p.nomor_rekening, p.cif,
+                        p.nomor_rekening_lama, p.nama_nasabah, p.alamat, p.desa,
+                        p.kecamatan, p.kabupaten_kota, p.kode_propinsi,
+                        p.tanggal_hapus_buku, p.plafond, p.jumlah_debius,
+                        p.jumlah_ditagih, p.saldo_debius, s.nomor_rekening_tabungan
+                 FROM collection_ph_unhandled p
+                 LEFT JOIN collection_ph_savings_accounts s ON s.ph_account_id = p.id
+                 WHERE p.created = :created AND p.is_current = 1
+                 ORDER BY p.kode_kantor ASC, p.source_row ASC, s.nomor_rekening_tabungan ASC'
+            );
+            $statement->execute([':created' => $created]);
+            $headers = [
+                'KODE KANTOR', 'NAMA KANTOR', 'NO REKENING KREDIT', 'CIF', 'NO ALTERNATIF',
+                'NAMA NASABAH', 'ALAMAT', 'DESA', 'KECAMATAN', 'KOTA KABUPATEN', 'KODE PROPINSI',
+                'TGL DEBIUS', 'PLAFOND', 'JUMLAH DEBIUS', 'JUMLAH DITAGIH', 'SALDO DEBIUS',
+                'NO REK TABUNGAN', 'Created',
+            ];
+            $worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                . '<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+                . '<sheetData>' . $this->visitRecapXlsxRow(1, $headers, true);
+            $rowNumber = 1;
+            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $rowNumber++;
+                $worksheet .= $this->visitRecapXlsxRow($rowNumber, [
+                    (string) ($row['kode_kantor'] ?? ''),
+                    (string) ($row['nama_kantor'] ?? ''),
+                    (string) ($row['nomor_rekening'] ?? ''),
+                    (string) ($row['cif'] ?? ''),
+                    (string) ($row['nomor_rekening_lama'] ?? ''),
+                    (string) ($row['nama_nasabah'] ?? ''),
+                    (string) ($row['alamat'] ?? ''),
+                    (string) ($row['desa'] ?? ''),
+                    (string) ($row['kecamatan'] ?? ''),
+                    (string) ($row['kabupaten_kota'] ?? ''),
+                    (string) ($row['kode_propinsi'] ?? ''),
+                    (string) ($row['tanggal_hapus_buku'] ?? ''),
+                    (string) ($row['plafond'] ?? ''),
+                    (string) ($row['jumlah_debius'] ?? ''),
+                    (string) ($row['jumlah_ditagih'] ?? ''),
+                    (string) ($row['saldo_debius'] ?? ''),
+                    (string) ($row['nomor_rekening_tabungan'] ?? ''),
+                    $created,
+                ]);
+            }
+            $worksheet .= '</sheetData><autoFilter ref="A1:R' . $rowNumber . '"/></worksheet>';
+            $xlsx = $this->buildReportXlsx('Nominatif PH', $worksheet);
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="nominatif-hapus-buku-' . $created . '.xlsx"');
+            header('Cache-Control: private, no-store, no-cache, must-revalidate');
+            header('X-Content-Type-Options: nosniff');
+            echo $xlsx;
+            exit;
+        } catch (Throwable $error) {
+            error_log('Collection PH snapshot export failed: ' . $error->getMessage());
+            sendResponse(500, 'Ekspor nominatif Closing gagal dibuat.', null);
+        }
+    }
+
+    public function importSnapshotRows(array $input): void
+    {
+        $created = $this->inputString($input, 'created');
+        $mode = $this->inputString($input, 'mode');
+        $fileName = basename($this->inputString($input, 'source_file_name'));
+        $sourceHash = strtolower($this->inputString($input, 'source_sha256'));
+        $rawRows = $input['rows'] ?? null;
+        if (!$this->isValidDate($created)) sendResponse(422, 'Tanggal Closing tidak valid.', null);
+        if (!in_array($mode, ['insert_missing', 'upsert'], true)) sendResponse(422, 'Mode import tidak valid.', null);
+        if ($fileName === '' || strlen($fileName) > 255 || !preg_match('/^[a-f0-9]{64}$/', $sourceHash)) {
+            sendResponse(422, 'Identitas workbook tidak valid.', null);
+        }
+        if (!is_array($rawRows) || count($rawRows) < 1 || count($rawRows) > 1000) {
+            sendResponse(422, 'Setiap batch import harus berisi 1 sampai 1.000 rekening.', null);
+        }
+
+        $rows = [];
+        $seen = [];
+        foreach ($rawRows as $index => $rawRow) {
+            if (!is_array($rawRow)) sendResponse(422, 'Baris import tidak valid.', null);
+            $office = preg_replace('/\D+/', '', $this->inputString($rawRow, 'kode_kantor')) ?? '';
+            $account = trim($this->inputString($rawRow, 'nomor_rekening'));
+            if ($office !== '' && strlen($office) < 3) $office = str_pad($office, 3, '0', STR_PAD_LEFT);
+            if ($office === '' || $account === '' || strlen($office) > 10 || strlen($account) > 50) {
+                sendResponse(422, 'Kode kantor dan nomor rekening wajib pada baris batch ' . ($index + 1) . '.', null);
+            }
+            $key = $office . "\0" . $account;
+            if (isset($seen[$key])) sendResponse(422, 'Nomor rekening ' . $account . ' muncul lebih dari sekali dalam satu batch.', null);
+            $seen[$key] = true;
+
+            $sourceRow = filter_var($rawRow['source_row'] ?? null, FILTER_VALIDATE_INT);
+            if ($sourceRow === false || $sourceRow === null || $sourceRow < 2) {
+                sendResponse(422, 'Nomor baris workbook tidak valid pada rekening ' . $account . '.', null);
+            }
+            $date = $this->inputString($rawRow, 'tanggal_hapus_buku');
+            if ($date !== '' && !$this->isValidDate($date)) {
+                sendResponse(422, 'Tanggal hapus buku tidak valid pada rekening ' . $account . '.', null);
+            }
+            $decimalFields = ['plafond', 'jumlah_hapus_buku', 'jumlah_debius', 'jumlah_ditagih', 'saldo_debius'];
+            $decimals = [];
+            foreach ($decimalFields as $field) {
+                $value = $this->inputString($rawRow, $field);
+                if ($value !== '' && !preg_match('/^-?\d{1,18}(?:\.\d{1,2})?$/D', $value)) {
+                    sendResponse(422, 'Nominal ' . $field . ' tidak valid pada rekening ' . $account . '.', null);
+                }
+                $decimals[$field] = $value === '' ? null : $value;
+            }
+            $savings = $rawRow['rekening_tabungan'] ?? [];
+            if (!is_array($savings)) sendResponse(422, 'Daftar rekening tabungan tidak valid pada rekening ' . $account . '.', null);
+            $savings = array_values(array_unique(array_filter(array_map(
+                static fn($value): string => is_string($value) || is_numeric($value) ? trim((string) $value) : '',
+                $savings
+            ), static fn(string $value): bool => $value !== '')));
+            $rows[] = [
+                'kode_kantor' => $office,
+                'nama_kantor' => $this->inputString($rawRow, 'nama_kantor') ?: null,
+                'nomor_rekening' => $account,
+                'cif' => $this->inputString($rawRow, 'cif') ?: null,
+                'nomor_rekening_lama' => $this->inputString($rawRow, 'nomor_rekening_lama') ?: null,
+                'nama_nasabah' => $this->inputString($rawRow, 'nama_nasabah') ?: null,
+                'alamat' => $this->inputString($rawRow, 'alamat') ?: null,
+                'desa' => $this->inputString($rawRow, 'desa') ?: null,
+                'kecamatan' => $this->inputString($rawRow, 'kecamatan') ?: null,
+                'kabupaten_kota' => $this->inputString($rawRow, 'kabupaten_kota') ?: null,
+                'kode_propinsi' => $this->inputString($rawRow, 'kode_propinsi') ?: null,
+                'tanggal_hapus_buku' => $date === '' ? null : $date,
+                ...$decimals,
+                'rekening_tabungan' => $savings,
+                'source_row' => $sourceRow,
+            ];
+        }
+
+        $insert = $this->db->prepare(
+            'INSERT INTO collection_ph_unhandled (
+                kode_kantor, nama_kantor, nomor_rekening, cif, nomor_rekening_lama, nama_nasabah,
+                alamat, desa, kecamatan, kabupaten_kota, kode_propinsi, tanggal_hapus_buku, plafond,
+                jumlah_hapus_buku, jumlah_debius, jumlah_ditagih, saldo_debius, saldo_hapus_buku,
+                akumulasi_angsuran_sd_bulan_lalu, jumlah_angsuran_bulan_ini, nasabah_potensi_bayar,
+                source_file_name, source_sha256, source_sheet, source_row, created, is_current, imported_at
+            ) VALUES (
+                :kode_kantor, :nama_kantor, :nomor_rekening, :cif, :nomor_rekening_lama, :nama_nasabah,
+                :alamat, :desa, :kecamatan, :kabupaten_kota, :kode_propinsi, :tanggal_hapus_buku, :plafond,
+                :jumlah_hapus_buku, :jumlah_debius, :jumlah_ditagih, :saldo_debius, :saldo_hapus_buku,
+                NULL, NULL, NULL, :source_file_name, :source_sha256, :source_sheet, :source_row,
+                :created, 1, CURRENT_TIMESTAMP
+            )'
+        );
+        $update = $this->db->prepare(
+            'UPDATE collection_ph_unhandled SET
+                nama_kantor = :nama_kantor, cif = :cif, nomor_rekening_lama = :nomor_rekening_lama,
+                nama_nasabah = :nama_nasabah, alamat = :alamat, desa = :desa, kecamatan = :kecamatan,
+                kabupaten_kota = :kabupaten_kota, kode_propinsi = :kode_propinsi,
+                tanggal_hapus_buku = :tanggal_hapus_buku, plafond = :plafond,
+                jumlah_hapus_buku = :jumlah_hapus_buku, jumlah_debius = :jumlah_debius,
+                jumlah_ditagih = :jumlah_ditagih, saldo_debius = :saldo_debius,
+                saldo_hapus_buku = :saldo_hapus_buku, source_file_name = :source_file_name,
+                source_sha256 = :source_sha256, source_sheet = :source_sheet, source_row = :source_row,
+                is_current = 1, imported_at = CURRENT_TIMESTAMP
+             WHERE id = :id'
+        );
+        $find = $this->db->prepare(
+            'SELECT id, is_current FROM collection_ph_unhandled
+             WHERE created = :created AND kode_kantor = :kode_kantor AND nomor_rekening = :nomor_rekening
+             LIMIT 1 FOR UPDATE'
+        );
+        $deleteSavings = $this->db->prepare('DELETE FROM collection_ph_savings_accounts WHERE ph_account_id = :id');
+        $insertSavings = $this->db->prepare(
+            'INSERT IGNORE INTO collection_ph_savings_accounts (ph_account_id, nomor_rekening_tabungan)
+             VALUES (:id, :account)'
+        );
+        $inserted = 0;
+        $updated = 0;
+        $skipped = 0;
+        $this->db->beginTransaction();
+        try {
+            foreach ($rows as $row) {
+                $find->execute([
+                    ':created' => $created,
+                    ':kode_kantor' => $row['kode_kantor'],
+                    ':nomor_rekening' => $row['nomor_rekening'],
+                ]);
+                $existing = $find->fetch(PDO::FETCH_ASSOC);
+                $existingId = $existing === false ? false : (int) $existing['id'];
+                if ($existing !== false && (int) $existing['is_current'] === 1 && $mode === 'insert_missing') {
+                    $skipped++;
+                    continue;
+                }
+                $params = [
+                    ':kode_kantor' => $row['kode_kantor'],
+                    ':nama_kantor' => $row['nama_kantor'],
+                    ':nomor_rekening' => $row['nomor_rekening'],
+                    ':cif' => $row['cif'],
+                    ':nomor_rekening_lama' => $row['nomor_rekening_lama'],
+                    ':nama_nasabah' => $row['nama_nasabah'],
+                    ':alamat' => $row['alamat'],
+                    ':desa' => $row['desa'],
+                    ':kecamatan' => $row['kecamatan'],
+                    ':kabupaten_kota' => $row['kabupaten_kota'],
+                    ':kode_propinsi' => $row['kode_propinsi'],
+                    ':tanggal_hapus_buku' => $row['tanggal_hapus_buku'],
+                    ':plafond' => $row['plafond'],
+                    ':jumlah_hapus_buku' => $row['jumlah_hapus_buku'],
+                    ':jumlah_debius' => $row['jumlah_debius'],
+                    ':jumlah_ditagih' => $row['jumlah_ditagih'],
+                    ':saldo_debius' => $row['saldo_debius'],
+                    ':saldo_hapus_buku' => $row['saldo_debius'],
+                    ':source_file_name' => $fileName,
+                    ':source_sha256' => $sourceHash,
+                    ':source_sheet' => 'Nominatif PH',
+                    ':source_row' => $row['source_row'],
+                ];
+                if ($existingId !== false) {
+                    $updateParams = $params;
+                    unset($updateParams[':kode_kantor'], $updateParams[':nomor_rekening']);
+                    $update->execute($updateParams + [':id' => (int) $existingId]);
+                    $accountId = (int) $existingId;
+                    $updated++;
+                    $deleteSavings->execute([':id' => $accountId]);
+                } else {
+                    $insert->execute($params + [':created' => $created]);
+                    $accountId = (int) $this->db->lastInsertId();
+                    $inserted++;
+                }
+                foreach ($row['rekening_tabungan'] as $savingsAccount) {
+                    $insertSavings->execute([':id' => $accountId, ':account' => $savingsAccount]);
+                }
+            }
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            error_log('Collection PH snapshot import failed: ' . $error->getMessage());
+            sendResponse(500, 'Batch import gagal disimpan. Data batch ini dibatalkan; batch sebelumnya yang berhasil tetap tersimpan.', null);
+        }
+
+        sendResponse(200, 'Batch nominatif Closing berhasil diproses.', [
+            'inserted_count' => $inserted,
+            'updated_count' => $updated,
+            'skipped_count' => $skipped,
+            'processed_count' => count($rows),
+        ]);
+    }
+
     public function regionOptions(array $query, array $scope): void
     {
         $officeFilters = $this->resolveOfficeFilters($query, $scope, 'p');
@@ -715,6 +965,81 @@ class CollectionPhController
 
         sendResponse(200, 'Daftar DPK berhasil diperbarui.', [
             'imported_count' => count($accounts),
+            'source_file_name' => $fileName,
+        ]);
+    }
+
+    public function importTeamAccounts(array $input, array $actor): void
+    {
+        $teamType = $this->inputString($input, 'team_type');
+        if (!in_array($teamType, ['dpk', 'task_force'], true)) {
+            sendResponse(422, 'Tim pengelola tidak valid.', null);
+        }
+
+        // DPK remains the canonical allowlist. Reuse its replacement behavior;
+        // Task Force accounts are represented by being absent from that list.
+        if ($teamType === 'dpk') {
+            $this->importDpkAccounts($input, $actor);
+            return;
+        }
+
+        $rawAccounts = $input['accounts'] ?? null;
+        $fileName = basename($this->inputString($input, 'source_file_name'));
+        $fileName = preg_replace('/[\\x00-\\x1F\\x7F]/', '', $fileName) ?? '';
+        if (!is_array($rawAccounts) || count($rawAccounts) < 1 || count($rawAccounts) > 100000) {
+            sendResponse(422, 'File Task Force harus berisi 1 sampai 100.000 nomor rekening.', null);
+        }
+        if ($fileName === '' || strlen($fileName) > 255) {
+            sendResponse(422, 'Nama file Task Force tidak valid.', null);
+        }
+        $actorId = trim((string) ($actor['employee_id'] ?? $actor['id_peg'] ?? ''));
+        if ($actorId === '') {
+            sendResponse(401, 'Sesi pengguna tidak memiliki identitas pegawai.', null);
+        }
+
+        $accounts = [];
+        foreach ($rawAccounts as $index => $rawAccount) {
+            if (!is_string($rawAccount)) {
+                sendResponse(422, 'Nomor rekening pada baris ' . ($index + 2) . ' harus berupa teks.', null);
+            }
+            $account = trim(ltrim($rawAccount, "'"));
+            if (!preg_match('/^[0-9]{12}$/D', $account)) {
+                sendResponse(422, 'Nomor rekening Task Force pada baris ' . ($index + 2) . ' harus berupa 12 digit.', null);
+            }
+            if (isset($accounts[$account])) {
+                sendResponse(422, 'Nomor rekening ' . $account . ' muncul lebih dari sekali di file Task Force.', null);
+            }
+            $accounts[$account] = substr($account, 0, 3);
+        }
+
+        $removedCount = 0;
+        try {
+            $this->db->beginTransaction();
+            $remove = $this->db->prepare(
+                'DELETE FROM collection_ph_dpk_accounts
+                 WHERE kode_kantor = :kode_kantor AND nomor_rekening = :nomor_rekening'
+            );
+            foreach ($accounts as $account => $officeCode) {
+                $remove->execute([
+                    ':kode_kantor' => $officeCode,
+                    ':nomor_rekening' => $account,
+                ]);
+                $removedCount += $remove->rowCount();
+            }
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('Collection PH Task Force import failed: ' . $error->getMessage());
+            sendResponse(500, 'Daftar Task Force gagal diproses. Daftar DPK sebelumnya tetap dipertahankan.', null);
+        }
+
+        sendResponse(200, 'Rekening Task Force berhasil dipisahkan dari daftar DPK.', [
+            'team_type' => 'task_force',
+            'processed_count' => count($accounts),
+            'reclassified_count' => $removedCount,
+            'not_in_dpk_count' => count($accounts) - $removedCount,
             'source_file_name' => $fileName,
         ]);
     }
@@ -2443,6 +2768,11 @@ class CollectionPhController
                         pic.employee_id AS pic_employee_id,
                         pic.employee_name AS pic_employee_name,
                         pic.employee_job_position AS pic_employee_job_position,
+                        CASE WHEN EXISTS (
+                            SELECT 1 FROM collection_ph_dpk_accounts dpk_team
+                            WHERE dpk_team.kode_kantor = p.kode_kantor
+                              AND dpk_team.nomor_rekening = p.nomor_rekening
+                        ) THEN \'dpk\' ELSE \'task_force\' END AS team_type,
                         ' . $amountCallSelect . '
                         ' . $balanceAmountCallSelect . '
                         COALESCE((SELECT GROUP_CONCAT(sa.nomor_rekening_tabungan ORDER BY sa.nomor_rekening_tabungan SEPARATOR \'|\')
@@ -2516,7 +2846,7 @@ class CollectionPhController
 
             if ($exportXlsx) {
                 $headings = [
-                    'Nama debitur', 'No. rekening', 'Rekening lama', 'Tanggal hapus buku', 'Alamat', 'Desa', 'Kecamatan', 'Kabupaten / kota',
+                    'Nama debitur', 'No. rekening', 'Tim pengelolaan', 'Rekening lama', 'Tanggal hapus buku', 'Alamat', 'Desa', 'Kecamatan', 'Kabupaten / kota',
                     'Kode kantor', 'Nama kantor', 'Closing', 'Plafond', 'Saldo hapus buku', 'Saldo PH', 'Amount Collect',
                     'Nominal pembayaran terakhir', 'Tanggal pembayaran terakhir', 'Status bayar', 'Status kunjungan terakhir',
                     'Kode tindakan terakhir', 'Waktu kunjungan terakhir', 'Kunjungan dalam rentang', 'Janji bayar terakhir',
@@ -2526,7 +2856,7 @@ class CollectionPhController
                 $worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                     . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
                     . '<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
-                    . '<cols><col min="1" max="1" width="30" customWidth="1"/><col min="2" max="3" width="22" customWidth="1"/><col min="4" max="4" width="18" customWidth="1"/><col min="5" max="5" width="52" customWidth="1"/><col min="6" max="30" width="22" customWidth="1"/></cols><sheetData>'
+                    . '<cols><col min="1" max="1" width="30" customWidth="1"/><col min="2" max="2" width="22" customWidth="1"/><col min="3" max="3" width="18" customWidth="1"/><col min="4" max="4" width="22" customWidth="1"/><col min="5" max="5" width="18" customWidth="1"/><col min="6" max="6" width="52" customWidth="1"/><col min="7" max="31" width="22" customWidth="1"/></cols><sheetData>'
                     . $this->visitRecapXlsxRow($rowNumber, $headings, true);
                 while ($row = $rows->fetch(PDO::FETCH_ASSOC)) {
                     $rowNumber++;
@@ -2540,7 +2870,8 @@ class CollectionPhController
                         default => 'Belum ada kunjungan',
                     };
                     $worksheet .= $this->visitRecapXlsxRow($rowNumber, [
-                        $row['nama_nasabah'], $row['nomor_rekening'], $row['nomor_rekening_lama'], $row['tanggal_hapus_buku'], $row['alamat'],
+                        $row['nama_nasabah'], $row['nomor_rekening'], ($row['team_type'] ?? '') === 'dpk' ? 'Tim DPK' : 'Tim Task Force',
+                        $row['nomor_rekening_lama'], $row['tanggal_hapus_buku'], $row['alamat'],
                         $row['desa'], $row['kecamatan'], $row['kabupaten_kota'], $row['kode_kantor'], $row['nama_kantor'],
                         $row['created'],
                         ['value' => $row['plafond'], 'numeric' => true],
@@ -4080,6 +4411,9 @@ class CollectionPhController
         $row['pic_employee_job_position'] = isset($row['pic_employee_job_position']) && $row['pic_employee_job_position'] !== ''
             ? (string) $row['pic_employee_job_position']
             : null;
+        if (array_key_exists('team_type', $row)) {
+            $row['team_type'] = $row['team_type'] === 'dpk' ? 'dpk' : 'task_force';
+        }
         $row['last_visit_status'] = isset($row['last_visit_status']) && $row['last_visit_status'] !== ''
             ? (string) $row['last_visit_status']
             : null;

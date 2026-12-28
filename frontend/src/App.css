@@ -1602,6 +1602,7 @@
 .data-table-standard-table th[data-column-id="office"], .data-table-standard-table td[data-column-id="office"] { width: 190px; min-width: 190px; }
 .ph-list-page .ph-desktop-table-wrap table { min-width: 1540px; }
 .ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="debtor"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="debtor"] { width: 220px; min-width: 220px; }
+.ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="team_type"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="team_type"] { width: 105px; min-width: 105px; }
 .ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="address"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="address"] { width: 240px; min-width: 240px; }
 .ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="balance"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="balance"] { width: 175px; min-width: 175px; }
 .ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="amount_call"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="amount_call"] { width: 145px; min-width: 145px; }
@@ -1610,6 +1611,9 @@
 .ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="visit_frequency"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="visit_frequency"] { width: 85px; min-width: 85px; }
 .ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="promise"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="promise"] { width: 130px; min-width: 130px; }
 .ph-list-page .ph-desktop-table-wrap .data-table-standard-table th[data-column-id="office"], .ph-list-page .ph-desktop-table-wrap .data-table-standard-table td[data-column-id="office"] { width: 160px; min-width: 160px; }
+.ph-team-type-badge { min-height: 23px; padding-inline: 8px; font-size: 10px; font-weight: 550; white-space: nowrap; }
+.ph-team-type-badge.is-dpk { border-color: color-mix(in oklab, var(--primary) 34%, var(--border)); color: var(--primary); background: color-mix(in oklab, var(--primary) 7%, var(--card)); }
+.ph-mobile-team-type { color: var(--foreground); font-weight: 550; }
 .credit-table-open-button { width: 32px !important; height: 32px !important; border-radius: 999px !important; border-color: var(--border) !important; padding: 0 !important; color: var(--muted-foreground) !important; }
 .credit-table-open-button:hover { color: var(--foreground) !important; background: var(--muted) !important; }
 .data-table-standard-table th[data-column-id="customer"], .data-table-standard-table td[data-column-id="customer"] { min-width: 220px; }

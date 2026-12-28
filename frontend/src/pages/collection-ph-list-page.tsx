@@ -722,6 +722,10 @@ export function CollectionPhListPage() {
         </div>
       </div>
     } },
+    { id: 'team_type', accessorKey: 'team_type', header: 'Tim', enableSorting: false, cell: ({ row }) => {
+      const isDpk = row.original.team_type === 'dpk'
+      return <Badge variant="outline" className={`ph-team-type-badge${isDpk ? ' is-dpk' : ''}`}>{isDpk ? 'DPK' : 'Task Force'}</Badge>
+    } },
     { id: 'address', accessorKey: 'alamat', header: 'Alamat', cell: ({ row }) => <span className="ph-address-cell" title={row.original.alamat || undefined}>{row.original.alamat || '—'}</span> },
     { id: 'balance', accessorKey: 'saldo_hapus_buku', header: 'Plafond / Saldo PH', cell: ({ row }) => <div className="ph-dual-balance" aria-label={`Plafond ${formatCurrency(row.original.plafond)}; Saldo PH ${formatCurrency(row.original.saldo_ph)}`}><strong>{formatCurrency(row.original.plafond)}</strong><strong>{formatCurrency(row.original.saldo_ph)}</strong></div> },
     { id: 'amount_call', accessorKey: 'amount_call', header: 'Amount Collect', cell: ({ row }) => <><strong>{formatCurrency(row.original.amount_call ?? null)}</strong><span>Terakhir · {formatSourceDate(row.original.last_payment?.transaction_date ?? null)}</span></> },
@@ -1037,6 +1041,7 @@ function PhMobileCard({
         </div>
         <div className="ph-mobile-meta">
           <span>{debtor.nama_kantor || `Kantor ${debtor.kode_kantor || '-'}`}</span>
+          <span className="ph-mobile-team-type">{debtor.team_type === 'dpk' ? 'Tim DPK' : 'Tim Task Force'}</span>
           <span className="ph-mobile-pic">{debtor.pic_employee_name ? `PIC · ${debtor.pic_employee_name}` : 'Belum dipetakan'}</span>
           {location && <span className="ph-mobile-address" title={location}>{location}</span>}
         </div>
