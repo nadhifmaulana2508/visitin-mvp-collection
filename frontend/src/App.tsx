@@ -40,6 +40,7 @@ const RbacAdminPage = lazy(() => import('@/pages/rbac-admin-page').then((module)
 const AuditLogPage = lazy(() => import('@/pages/audit-log-page').then((module) => ({ default: module.AuditLogPage })))
 const CollectionPhClosingDataPage = lazy(() => import('@/pages/collection-ph-closing-data-page').then((module) => ({ default: module.CollectionPhClosingDataPage })))
 const CreditWorkflowPage = lazy(() => import('@/pages/credit-workflow-page').then((module) => ({ default: module.CreditWorkflowPage })))
+const CreditProductsPage = lazy(() => import('@/pages/credit-products-page').then((module) => ({ default: module.CreditProductsPage })))
 
 function AppRouteShell() {
   const location = useLocation()
@@ -107,6 +108,7 @@ function firstAccessiblePath() {
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewReferrals) return '/credit/referrals'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewPipeline) return '/credit/pipeline'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewAgenda) return '/credit/agenda'
+  if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canManageProducts) return '/credit/products'
   if (appContext?.canViewAuditLog) return '/audit-log'
   return '/no-menu'
 }
@@ -137,13 +139,17 @@ function CreditReferralGuard({ children }: { children: ReactNode }) {
 }
 
 function CreditWorkspaceGuard({ children }: { children: ReactNode }) {
-  return appContext?.menuAccess?.creditWorkspace !== false && (appContext?.creditAccess?.canViewReferrals === true || appContext?.creditAccess?.canViewPipeline === true || appContext?.creditAccess?.canViewAgenda === true)
+  return appContext?.menuAccess?.creditWorkspace !== false && (appContext?.creditAccess?.canViewReferrals === true || appContext?.creditAccess?.canViewPipeline === true || appContext?.creditAccess?.canViewAgenda === true || appContext?.creditAccess?.canManageProducts === true)
     ? children
     : <Navigate to={firstAccessiblePath()} replace />
 }
 
 function CreditAssignmentGuard({ children }: { children: ReactNode }) {
   return appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canAssign === true ? children : <Navigate to={firstAccessiblePath()} replace />
+}
+
+function CreditProductsGuard({ children }: { children: ReactNode }) {
+  return appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canManageProducts === true ? children : <Navigate to={firstAccessiblePath()} replace />
 }
 
 function CreditPipelineGuard({ children }: { children: ReactNode }) {
@@ -171,6 +177,7 @@ function App() {
               <Route path="credit/pipeline" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditPipelineGuard>} />
               <Route path="credit/pipeline/:referralId" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditPipelineGuard>} />
               <Route path="credit/agenda" element={appContext?.creditAccess?.canViewAgenda ? <Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
+              <Route path="credit/products" element={<CreditProductsGuard><Suspense fallback={<RouteLoading />}><CreditProductsPage /></Suspense></CreditProductsGuard>} />
               <Route path="home" element={<Navigate to="/" replace />} />
               <Route path="setting_rbac" element={appContext?.canAccessRbacMatrix ? <Suspense fallback={<RouteLoading />}><RbacAdminPage /></Suspense> : <Navigate to="/" replace />} />
               <Route path="admin/data-hapus-buku" element={canAccessPhClosingData() ? <Suspense fallback={<RouteLoading />}><CollectionPhClosingDataPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />

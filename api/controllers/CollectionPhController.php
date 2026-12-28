@@ -1137,7 +1137,7 @@ class CollectionPhController
         $bindings = $officeFilters['bindings'];
         $promiseCode = strtoupper(trim((string) ($query['promise_action'] ?? '')));
         if ($promiseCode !== '' && $promiseCode !== 'ALL') {
-            if (!in_array($promiseCode, ['PTP', 'PET', 'RES'], true)) sendResponse(422, 'Jenis janji bayar tidak valid.', null);
+            if (!in_array($promiseCode, ['PTP', 'PET', 'PPK', 'LNS', 'RES'], true)) sendResponse(422, 'Jenis janji bayar tidak valid.', null);
             $conditions[] = 'v.kode_tindakan = :promise_action';
             $bindings[':promise_action'] = $promiseCode;
         }
@@ -1187,7 +1187,7 @@ class CollectionPhController
             $latestPromiseJoin = $account === '' ? 'INNER JOIN (
                     SELECT ph_account_id, MAX(id) AS latest_promise_id
                     FROM collection_ph_visits
-                    WHERE kode_tindakan IN (\'PTP\', \'PET\', \'RES\')
+                    WHERE kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
                       AND tanggal_janji IS NOT NULL
                     GROUP BY ph_account_id
                  ) latest_promise ON latest_promise.latest_promise_id = v.id' : '';
@@ -1200,7 +1200,7 @@ class CollectionPhController
                         v.keterangan,
                         (SELECT COUNT(*) FROM collection_ph_visits promise_count
                          WHERE promise_count.ph_account_id = p.id
-                           AND promise_count.kode_tindakan IN (\'PTP\', \'PET\', \'RES\')
+                           AND promise_count.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
                            AND promise_count.tanggal_janji IS NOT NULL) AS promise_count
                  FROM collection_ph_unhandled p
                  INNER JOIN collection_ph_visits v ON v.ph_account_id = p.id
@@ -1226,6 +1226,7 @@ class CollectionPhController
                     'employee_name' => (string) $row['created_by_name'],
                     'note' => (string) ($row['keterangan'] ?? ''),
                     'promise_count' => (int) ($row['promise_count'] ?? 0),
+                    'promise_record_count' => (int) ($row['promise_count'] ?? 0),
                     'fulfilled_count' => 0,
                     'overdue_count' => 0,
                     'due_today_count' => 0,
@@ -1246,7 +1247,7 @@ class CollectionPhController
                     'SELECT ph_account_id, kode_tindakan, tanggal_janji
                      FROM collection_ph_visits
                      WHERE ph_account_id IN (' . $placeholders . ')
-                       AND ((kode_tindakan IN (\'PTP\', \'PET\', \'RES\') AND tanggal_janji IS NOT NULL)
+                       AND ((kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\') AND tanggal_janji IS NOT NULL)
                             OR kode_tindakan IN (\'PPK\', \'LNS\'))
                      ORDER BY ph_account_id ASC, created_at ASC, id ASC'
                 );
@@ -1321,7 +1322,7 @@ class CollectionPhController
                 ));
             }
             if (($query['export_xlsx'] ?? '') === '1') {
-                $headings = ['Nama debitur', 'Nomor rekening', 'Kode kantor', 'Nama kantor', 'Jumlah janji', 'Janji ditepati', 'Jenis janji terakhir', 'Tanggal janji terakhir', 'Nominal janji terakhir', 'Status pemantauan', 'Amount Collect', 'Tanggal pembayaran terakhir', 'Nominal pembayaran terakhir', 'Petugas', 'Tanggal dicatat'];
+                $headings = ['Nama debitur', 'Nomor rekening', 'Kode kantor', 'Nama kantor', 'Jumlah janji', 'Catatan janji', 'Janji ditepati', 'Jenis catatan terakhir', 'Tanggal janji terakhir', 'Nominal janji terakhir', 'Status pemantauan', 'Amount Collect', 'Tanggal pembayaran terakhir', 'Nominal pembayaran terakhir', 'Petugas', 'Tanggal dicatat'];
                 $worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                     . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>'
                     . $this->visitRecapXlsxRow(1, $headings, true);
@@ -1342,6 +1343,7 @@ class CollectionPhController
                     $worksheet .= $this->visitRecapXlsxRow($rowNumber, [
                         $item['nama_nasabah'], $item['nomor_rekening'], $item['kode_kantor'], $item['nama_kantor'],
                         ['value' => $item['promise_count'], 'numeric' => true],
+                        ['value' => $item['promise_record_count'], 'numeric' => true],
                         ['value' => $item['fulfilled_count'] . '/' . $item['promise_count']],
                         $item['kode_tindakan'], $item['tanggal_janji'],
                         ['value' => $item['nominal_janji'], 'numeric' => true], $statusLabel,

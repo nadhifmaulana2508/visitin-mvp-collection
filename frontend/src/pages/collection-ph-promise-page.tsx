@@ -75,7 +75,7 @@ export function CollectionPhPromisePage() {
     const list = items
     return {
       all: list.length,
-      promises: list.reduce((total, item) => total + item.promise_count, 0),
+      promises: list.reduce((total, item) => total + item.promise_record_count, 0),
       paid: list.filter((item) => item.fulfilled_count > 0).length,
       upcoming: list.filter((item) => item.upcoming_count > 0 && item.overdue_count === 0 && item.due_today_count === 0).length,
       due: list.filter((item) => item.due_today_count > 0).length,

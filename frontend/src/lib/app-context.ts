@@ -16,6 +16,7 @@ export type VisitinAppContext = {
     canViewPipeline?: boolean
     canViewAgenda?: boolean
     canAssign?: boolean
+    canManageProducts?: boolean
     canInitialFollowUp?: boolean
     canDecideRac?: boolean
     canPipelineFollowUp?: boolean

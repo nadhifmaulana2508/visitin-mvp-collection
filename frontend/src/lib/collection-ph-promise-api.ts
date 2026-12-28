@@ -17,6 +17,7 @@ export type PhPromiseItem = {
   employee_name: string
   note: string
   promise_count: number
+  promise_record_count: number
   fulfilled_count: number
   overdue_count: number
   due_today_count: number

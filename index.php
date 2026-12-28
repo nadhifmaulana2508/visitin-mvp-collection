@@ -274,6 +274,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
             'canViewPipeline' => !$isAuditLogRoute && !empty($menuAccess['can_view_credit_pipeline']),
             'canViewAgenda' => !$isAuditLogRoute && !empty($menuAccess['can_view_credit_agenda']),
             'canAssign' => !$isAuditLogRoute && !empty($menuAccess['can_assign_credit_referral']),
+            'canManageProducts' => !$isAuditLogRoute && !empty($menuAccess['can_manage_credit_products']),
             'canInitialFollowUp' => !$isAuditLogRoute && !empty($menuAccess['can_follow_up_credit_initial']),
             'canDecideRac' => !$isAuditLogRoute && !empty($menuAccess['can_decide_credit_rac']),
             'canPipelineFollowUp' => !$isAuditLogRoute && !empty($menuAccess['can_follow_up_credit_pipeline']),

@@ -9,6 +9,18 @@ switch ($action) {
         $creditWorkflow = new CreditWorkflowController();
         $creditWorkflow->bootstrap();
         break;
+    case 'credit_workflow_products':
+        if ($request_method !== 'GET') sendResponse(405, 'Method harus GET.', null);
+        AuthMiddleware::require();
+        $creditWorkflow = new CreditWorkflowController();
+        $creditWorkflow->products();
+        break;
+    case 'credit_workflow_product_save':
+        if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
+        AuthMiddleware::require();
+        $creditWorkflow = new CreditWorkflowController();
+        $creditWorkflow->saveProduct(readJsonBody());
+        break;
     case 'credit_workflow_create':
         if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
         AuthMiddleware::require();

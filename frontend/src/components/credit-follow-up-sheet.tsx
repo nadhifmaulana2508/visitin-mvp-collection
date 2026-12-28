@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { CalendarDays, LoaderCircle, Phone } from 'lucide-react'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
 import { Button } from '@/components/ui/button'
@@ -7,6 +7,8 @@ import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import type { CreditFollowUpDraft } from '@/lib/credit-workflow-api'
+import { appContext } from '@/lib/app-context'
+import { loadCreditProducts, type CreditProduct } from '@/lib/credit-products-api'
 
 type CreditFollowUpSheetProps = {
   open: boolean
@@ -39,10 +41,31 @@ const agreementOptions = [
 
 export function CreditFollowUpSheet({ open, onOpenChange, customerName, phaseLabel, followUpNumber, initialValue, saving, onSubmit }: CreditFollowUpSheetProps) {
   const [draft, setDraft] = useState<CreditFollowUpDraft>(initialValue)
+  const [products, setProducts] = useState<CreditProduct[]>([])
+  const [productsLoading, setProductsLoading] = useState(false)
 
   useEffect(() => {
     if (open) setDraft({ ...initialValue })
   }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    setProductsLoading(true)
+    void loadCreditProducts((appContext?.basePath || '').replace(/\/$/, ''))
+      .then((items) => { if (active) setProducts(items.filter((item) => Boolean(Number(item.is_active)))) })
+      .catch(() => { if (active) setProducts([]) })
+      .finally(() => { if (active) setProductsLoading(false) })
+    return () => { active = false }
+  }, [open])
+
+  const productOptions = useMemo(() => {
+    const options = products.map((item) => ({ value: item.product_name, label: item.product_name }))
+    if (draft.product_name && !options.some((item) => item.value === draft.product_name)) {
+      options.unshift({ value: draft.product_name, label: `${draft.product_name} · produk lama` })
+    }
+    return options
+  }, [draft.product_name, products])
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -78,7 +101,8 @@ export function CreditFollowUpSheet({ open, onOpenChange, customerName, phaseLab
           </div>
           <div className="credit-field">
             <Label htmlFor="credit-follow-up-product">Produk yang dibahas <span>Opsional</span></Label>
-            <Input id="credit-follow-up-product" value={draft.product_name} onChange={(event) => setDraft({ ...draft, product_name: event.target.value })} maxLength={150} placeholder="Tulis nama produk jika sudah diketahui" />
+            <FilterMenuSelect id="credit-follow-up-product" value={draft.product_name} onValueChange={(product_name) => setDraft({ ...draft, product_name })} ariaLabel="Pilih produk yang dibahas" placeholder={productsLoading ? 'Memuat produk…' : 'Pilih produk'} searchable searchPlaceholder="Cari nama produk…" className="credit-followup-select" options={productOptions} />
+            {!productsLoading && products.length === 0 && <small>Belum ada produk aktif di Master Produk.</small>}
           </div>
           <div className="credit-field">
             <Label htmlFor="credit-follow-up-agreement">Keputusan calon debitur</Label>

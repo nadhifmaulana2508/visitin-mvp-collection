@@ -197,6 +197,7 @@ class CreditWorkflowController
                 'can_view_pipeline' => !empty($access['can_view_credit_pipeline']),
                 'can_view_agenda' => !empty($access['can_view_credit_agenda']),
                 'can_assign' => !empty($access['can_assign_credit_referral']),
+                'can_manage_products' => !empty($access['can_manage_credit_products']),
                 'can_initial_follow_up' => !empty($access['can_follow_up_credit_initial']),
                 'can_decide_rac' => !empty($access['can_decide_credit_rac']),
                 'can_pipeline_follow_up' => !empty($access['can_follow_up_credit_pipeline']),
@@ -204,6 +205,48 @@ class CreditWorkflowController
                 'is_credit_ao' => $this->isCreditAo($user),
             ],
         ]);
+    }
+
+    public function products(): void
+    {
+        $this->actor();
+        $stmt = $this->db->query('SELECT id, product_code, product_name, description, is_active, created_at, updated_at FROM credit_products ORDER BY is_active DESC, product_name ASC');
+        sendResponse(200, 'Master produk berhasil dimuat.', $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    public function saveProduct(array $input): void
+    {
+        $user = $this->actor();
+        if (!$this->hasAccess($user, 'can_manage_credit_products')) sendResponse(403, 'Anda tidak memiliki izin mengelola master produk.', null);
+        $id = filter_var($input['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+        $code = strtoupper(trim((string)($input['product_code'] ?? '')));
+        $name = trim((string)($input['product_name'] ?? ''));
+        $description = trim((string)($input['description'] ?? ''));
+        if ($code === '' || strlen($code) > 40) sendResponse(400, 'Kode produk wajib diisi dan maksimal 40 karakter.', null);
+        if ($name === '' || (function_exists('mb_strlen') ? mb_strlen($name, 'UTF-8') : strlen($name)) > 150) sendResponse(400, 'Nama produk wajib diisi dan maksimal 150 karakter.', null);
+        if ((function_exists('mb_strlen') ? mb_strlen($description, 'UTF-8') : strlen($description)) > 500) sendResponse(400, 'Keterangan produk maksimal 500 karakter.', null);
+        $active = !empty($input['is_active']) ? 1 : 0;
+        try {
+            if ($id) {
+                $stmt = $this->db->prepare('UPDATE credit_products SET product_code = :code, product_name = :name, description = :description, is_active = :active, updated_at = NOW() WHERE id = :id');
+                $stmt->execute([':code' => $code, ':name' => $name, ':description' => $description !== '' ? $description : null, ':active' => $active, ':id' => $id]);
+                if ($stmt->rowCount() === 0) {
+                    $exists = $this->db->prepare('SELECT id FROM credit_products WHERE id = :id');
+                    $exists->execute([':id' => $id]);
+                    if (!$exists->fetchColumn()) sendResponse(404, 'Produk tidak ditemukan.', null);
+                }
+            } else {
+                $stmt = $this->db->prepare('INSERT INTO credit_products (product_code, product_name, description, is_active, created_by) VALUES (:code, :name, :description, :active, :by)');
+                $stmt->execute([':code' => $code, ':name' => $name, ':description' => $description !== '' ? $description : null, ':active' => $active, ':by' => (string)$user['employee_id']]);
+                $id = (int)$this->db->lastInsertId();
+            }
+        } catch (PDOException $error) {
+            if ((string)$error->getCode() === '23000') sendResponse(409, 'Kode produk sudah digunakan.', null);
+            throw $error;
+        }
+        $stmt = $this->db->prepare('SELECT id, product_code, product_name, description, is_active, created_at, updated_at FROM credit_products WHERE id = :id');
+        $stmt->execute([':id' => $id]);
+        sendResponse(200, 'Produk berhasil disimpan.', $stmt->fetch(PDO::FETCH_ASSOC));
     }
 
     public function create(array $input): void

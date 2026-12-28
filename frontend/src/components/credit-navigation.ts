@@ -1,6 +1,7 @@
 import {
   BriefcaseBusiness,
   CalendarDays,
+  PackageOpen,
   Landmark,
   LayoutDashboard,
   UsersRound,
@@ -22,6 +23,7 @@ export type CreditMenuItem = {
     canViewPipeline?: boolean
     canViewAgenda?: boolean
     canAssign?: boolean
+    canManageProducts?: boolean
   }) => boolean
 }
 
@@ -31,4 +33,5 @@ export const creditMenuItems: CreditMenuItem[] = [
   { label: 'Pipeline Kredit', icon: Landmark, path: '/credit/pipeline', isVisible: (access) => Boolean(access.canViewPipeline) },
   { label: 'Agenda AO', icon: CalendarDays, path: '/credit/agenda', isVisible: (access) => Boolean(access.canViewAgenda) },
   { label: 'Penugasan AO', icon: UsersRound, path: '/credit/assignment', isVisible: (access) => Boolean(access.canAssign) },
+  { label: 'Master Produk', icon: PackageOpen, path: '/credit/products', isVisible: (access) => Boolean(access.canManageProducts) },
 ]
