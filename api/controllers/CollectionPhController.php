@@ -363,10 +363,19 @@ class CollectionPhController
                 static fn(string $code): bool => (collectionOfficeKorwilByOfficeCode($code)['key'] ?? '') === $officeFilters['selected_korwil']
             ));
         }
-        // Do not make the mapping page wait for the remote Amount Call API.
-        // Use an existing fresh cache (including a covering cache) immediately;
-        // if it is stale or missing, the rest of the progress data still loads.
-        $amountCall = $this->ensureAmountCallCache($closingDate, $actualDate, $amountOfficeCodes, true, true);
+        $rangeClosingDate = (new DateTimeImmutable($visitFrom))->modify('-1 day')->format('Y-m-d');
+        // Amount Call follows the selected visit range; balance keeps the full
+        // Closing-to-Actual period used by the existing saldo calculation.
+        $amountCall = $this->ensureAmountCallCache(
+            $rangeClosingDate,
+            $actualDate,
+            $amountOfficeCodes,
+            true,
+            $rangeClosingDate === $closingDate
+        );
+        $balanceAmountCall = $rangeClosingDate === $closingDate
+            ? $amountCall
+            : $this->ensureAmountCallCache($closingDate, $actualDate, $amountOfficeCodes, true, true);
         $visitStart = $visitFrom . ' 00:00:00';
         $visitEnd = (new DateTimeImmutable($actualDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
 
@@ -394,15 +403,19 @@ class CollectionPhController
                  AND ac.kode_kantor = p.kode_kantor
                  AND ac.no_rekening = p.nomor_rekening'
             : '';
+        $balanceAmountJoin = $balanceAmountCall['ready']
+            ? ' LEFT JOIN collection_ph_amount_call_cache_items ac_balance
+                  ON ac_balance.cache_key = :mapping_balance_amount_cache_key
+                 AND ac_balance.kode_kantor = p.kode_kantor
+                 AND ac_balance.no_rekening = p.nomor_rekening'
+            : '';
         $visitJoin = ' LEFT JOIN (
                 SELECT ph_account_id, COUNT(*) AS visit_count
                 FROM collection_ph_visits
                 WHERE created_at >= :mapping_visit_start AND created_at < :mapping_visit_end
                 GROUP BY ph_account_id
             ) pv ON pv.ph_account_id = p.id';
-        // Promise targets follow their due date, independent of the visit-date range.
-        // Include promises recorded through the Actual date so earlier commitments
-        // due this month are not dropped when the visit range starts later.
+        // Promise totals only include commitments recorded during the selected range.
         $promiseDateCondition = $promiseDateScope === 'current_month'
             ? ' AND promise_visit.tanggal_janji >= :mapping_promise_due_start
               AND promise_visit.tanggal_janji < :mapping_promise_due_end'
@@ -412,6 +425,7 @@ class CollectionPhController
             WHERE promise_visit.ph_account_id = p.id
               AND promise_visit.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
               AND promise_visit.tanggal_janji IS NOT NULL
+              AND promise_visit.created_at >= :mapping_promise_created_from
               AND promise_visit.created_at < :mapping_promise_created_before
               ' . $promiseDateCondition . '
             ORDER BY promise_visit.created_at DESC, promise_visit.id DESC
@@ -419,10 +433,11 @@ class CollectionPhController
         $from = ' FROM collection_ph_unhandled p
             INNER JOIN collection_ph_debtor_pic pic
                 ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening'
-            . $amountJoin . $visitJoin;
+            . $amountJoin . $balanceAmountJoin . $visitJoin;
         $queryBindings = $bindings + [
             ':mapping_visit_start' => $visitStart,
             ':mapping_visit_end' => $visitEnd,
+            ':mapping_promise_created_from' => $visitStart,
             ':mapping_promise_created_before' => $visitEnd,
         ];
         if ($promiseDateScope === 'current_month') {
@@ -432,6 +447,7 @@ class CollectionPhController
             $queryBindings[':mapping_promise_due_end'] = $promiseMonthEnd;
         }
         if ($amountCall['ready']) $queryBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
+        if ($balanceAmountCall['ready']) $queryBindings[':mapping_balance_amount_cache_key'] = $balanceAmountCall['cache_key'];
 
         try {
             $employeeOptionsSql = $this->db->prepare(
@@ -458,15 +474,16 @@ class CollectionPhController
                 ':mapping_visit_end' => $visitEnd,
             ];
             if ($amountCall['ready']) $employeeCountBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
+            if ($balanceAmountCall['ready']) $employeeCountBindings[':mapping_balance_amount_cache_key'] = $balanceAmountCall['cache_key'];
             $employeeCountSql->execute($employeeCountBindings);
             $employeeTotalRows = (int) $employeeCountSql->fetchColumn();
 
-            $amountSummary = $amountCall['ready']
-                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
-                   COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0
-                        ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph,
-                   COALESCE(SUM(COALESCE(p.saldo_hapus_buku, 0.00)), 0.00) AS total_closing_saldo_ph'
-                : 'NULL AS total_amount_call, NULL AS total_saldo_ph,
+            $amountSummary = ($amountCall['ready']
+                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call'
+                : 'NULL AS total_amount_call') . ', ' . ($balanceAmountCall['ready']
+                ? 'COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0
+                        ELSE p.saldo_hapus_buku - COALESCE(ac_balance.amount_call, 0.00) END), 0.00) AS total_saldo_ph'
+                : 'NULL AS total_saldo_ph') . ',
                    COALESCE(SUM(COALESCE(p.saldo_hapus_buku, 0.00)), 0.00) AS total_closing_saldo_ph';
             $summarySql = $this->db->prepare(
                 'SELECT COUNT(*) AS total_assigned_accounts,
@@ -513,6 +530,7 @@ class CollectionPhController
                 $dpkQueryBindings = $dpkBindings + [
                     ':mapping_visit_start' => $visitStart,
                     ':mapping_visit_end' => $visitEnd,
+                    ':mapping_promise_created_from' => $visitStart,
                     ':mapping_promise_created_before' => $visitEnd,
                 ];
                 if ($promiseDateScope === 'current_month') {
@@ -520,14 +538,17 @@ class CollectionPhController
                     $dpkQueryBindings[':mapping_promise_due_end'] = $promiseMonthEnd;
                 }
                 if ($amountCall['ready']) $dpkQueryBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
+                if ($balanceAmountCall['ready']) $dpkQueryBindings[':mapping_balance_amount_cache_key'] = $balanceAmountCall['cache_key'];
                 $dpkSummarySql = $this->db->prepare(
                     'SELECT COUNT(DISTINCT p.id) AS total_assigned_accounts,
                             COUNT(DISTINCT CASE WHEN COALESCE(pv.visit_count, 0) > 0 THEN p.id END) AS visited_accounts,
                             COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count,
                             ' . ($amountCall['ready']
-                                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
-                                   COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph,'
-                                : 'NULL AS total_amount_call, NULL AS total_saldo_ph,') . '
+                                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,'
+                                : 'NULL AS total_amount_call,') . '
+                            ' . ($balanceAmountCall['ready']
+                                ? 'COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac_balance.amount_call, 0.00) END), 0.00) AS total_saldo_ph,'
+                                : 'NULL AS total_saldo_ph,') . '
                             COALESCE(SUM(COALESCE(p.saldo_hapus_buku, 0.00)), 0.00) AS total_closing_saldo_ph,
                             COALESCE(SUM(COALESCE(' . $promiseAmountExpression . ', 0.00)), 0.00) AS total_promise_amount,
                             COUNT(DISTINCT p.kode_kantor) AS office_count,
@@ -544,7 +565,7 @@ class CollectionPhController
                         GROUP BY kode_kantor, nomor_rekening
                      ) dpk_pic
                        ON dpk_pic.kode_kantor = p.kode_kantor AND dpk_pic.nomor_rekening = p.nomor_rekening'
-                    . $amountJoin . $visitJoin . '
+                    . $amountJoin . $balanceAmountJoin . $visitJoin . '
                      WHERE ' . implode(' AND ', $dpkConditions)
                 );
                 $dpkSummarySql->execute($dpkQueryBindings);
@@ -576,6 +597,7 @@ class CollectionPhController
                 $unmappedQueryBindings = $unmappedBindings + [
                     ':mapping_visit_start' => $visitStart,
                     ':mapping_visit_end' => $visitEnd,
+                    ':mapping_promise_created_from' => $visitStart,
                     ':mapping_promise_created_before' => $visitEnd,
                 ];
                 if ($promiseDateScope === 'current_month') {
@@ -583,20 +605,23 @@ class CollectionPhController
                     $unmappedQueryBindings[':mapping_promise_due_end'] = $promiseMonthEnd;
                 }
                 if ($amountCall['ready']) $unmappedQueryBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
+                if ($balanceAmountCall['ready']) $unmappedQueryBindings[':mapping_balance_amount_cache_key'] = $balanceAmountCall['cache_key'];
                 $unmappedSql = $this->db->prepare(
                     'SELECT COUNT(*) AS total_assigned_accounts,
                             SUM(CASE WHEN COALESCE(pv.visit_count, 0) > 0 THEN 1 ELSE 0 END) AS visited_accounts,
                             COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count,
                             ' . ($amountCall['ready']
-                                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
-                                   COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph,'
-                                : 'NULL AS total_amount_call, NULL AS total_saldo_ph,') . '
+                                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,'
+                                : 'NULL AS total_amount_call,') . '
+                            ' . ($balanceAmountCall['ready']
+                                ? 'COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac_balance.amount_call, 0.00) END), 0.00) AS total_saldo_ph,'
+                                : 'NULL AS total_saldo_ph,') . '
                             COALESCE(SUM(COALESCE(p.saldo_hapus_buku, 0.00)), 0.00) AS total_closing_saldo_ph,
                             COALESCE(SUM(COALESCE(' . $promiseAmountExpression . ', 0.00)), 0.00) AS total_promise_amount,
                             COUNT(DISTINCT p.kode_kantor) AS office_count,
                             GROUP_CONCAT(DISTINCT COALESCE(NULLIF(p.nama_kantor, \'\'), CONCAT(\'Kantor \', p.kode_kantor)) SEPARATOR \', \') AS office_names
                      FROM collection_ph_unhandled p'
-                    . $amountJoin . $visitJoin . '
+                    . $amountJoin . $balanceAmountJoin . $visitJoin . '
                      WHERE ' . implode(' AND ', $unmappedConditions)
                 );
                 $unmappedSql->execute($unmappedQueryBindings);
@@ -610,11 +635,12 @@ class CollectionPhController
             $totalPages = max(1, intdiv($totalRows + $perPage - 1, $perPage));
             $page = min($page, $totalPages);
 
-            $amountColumns = $amountCall['ready']
-                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
-                   COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0
-                        ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph,'
-                : 'NULL AS total_amount_call, NULL AS total_saldo_ph,';
+            $amountColumns = ($amountCall['ready']
+                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,'
+                : 'NULL AS total_amount_call,') . ' ' . ($balanceAmountCall['ready']
+                ? 'COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0
+                        ELSE p.saldo_hapus_buku - COALESCE(ac_balance.amount_call, 0.00) END), 0.00) AS total_saldo_ph,'
+                : 'NULL AS total_saldo_ph,');
             $rowsSql = $this->db->prepare(
                 'SELECT pic.employee_id, MAX(pic.employee_name) AS employee_name,
                         MAX(pic.employee_job_position) AS employee_job_position,
@@ -722,11 +748,12 @@ class CollectionPhController
                         FROM collection_ph_debtor_pic
                         GROUP BY kode_kantor, nomor_rekening
                     ) pic ON pic.kode_kantor = p.kode_kantor AND pic.nomor_rekening = p.nomor_rekening'
-                    . $amountJoin . $visitJoin;
+                    . $amountJoin . $balanceAmountJoin . $visitJoin;
                 $officeWhere = ' WHERE ' . implode(' AND ', $officeConditions);
                 $officeQueryBindings = $officeBindings + [
                     ':mapping_visit_start' => $visitStart,
                     ':mapping_visit_end' => $visitEnd,
+                    ':mapping_promise_created_from' => $visitStart,
                     ':mapping_promise_created_before' => $visitEnd,
                 ];
                 if ($promiseDateScope === 'current_month') {
@@ -734,6 +761,7 @@ class CollectionPhController
                     $officeQueryBindings[':mapping_promise_due_end'] = $promiseMonthEnd;
                 }
                 if ($amountCall['ready']) $officeQueryBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
+                if ($balanceAmountCall['ready']) $officeQueryBindings[':mapping_balance_amount_cache_key'] = $balanceAmountCall['cache_key'];
                 $officeRowsSql = $this->db->prepare(
                     'SELECT p.kode_kantor,
                             MAX(COALESCE(NULLIF(p.nama_kantor, \'\'), CONCAT(\'Kantor \', p.kode_kantor))) AS nama_kantor,
@@ -741,9 +769,11 @@ class CollectionPhController
                             COUNT(DISTINCT CASE WHEN pic.employee_id IS NOT NULL THEN p.id END) AS mapped_account_count,
                             COUNT(DISTINCT p.id) AS nominative_count,
                             ' . ($amountCall['ready']
-                                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,
-                                   COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac.amount_call, 0.00) END), 0.00) AS total_saldo_ph,'
-                                : 'NULL AS total_amount_call, NULL AS total_saldo_ph,') . '
+                                ? 'COALESCE(SUM(COALESCE(ac.amount_call, 0.00)), 0.00) AS total_amount_call,'
+                                : 'NULL AS total_amount_call,') . '
+                            ' . ($balanceAmountCall['ready']
+                                ? 'COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0 ELSE p.saldo_hapus_buku - COALESCE(ac_balance.amount_call, 0.00) END), 0.00) AS total_saldo_ph,'
+                                : 'NULL AS total_saldo_ph,') . '
                             COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count,
                             COALESCE(SUM(COALESCE(' . $promiseAmountExpression . ', 0.00)), 0.00) AS total_promise_amount'
                         . $officeFrom . $officeWhere . '
