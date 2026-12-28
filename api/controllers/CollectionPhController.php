@@ -1261,11 +1261,12 @@ class CollectionPhController
                     $fulfilledCount = 0;
                     foreach ($historyByAccount[(int) $item['ph_account_id']] ?? [] as $historyRow) {
                         $historyCode = (string) $historyRow['kode_tindakan'];
-                        if ($historyCode === 'PPK' && $openPromises !== []) {
-                            array_shift($openPromises);
+                        if ($historyCode === 'PPK') {
+                            if ($openPromises !== []) array_shift($openPromises);
                             $fulfilledCount++;
-                        } elseif ($historyCode === 'LNS' && $openPromises !== []) {
-                            $fulfilledCount += count($openPromises);
+                        } elseif ($historyCode === 'LNS') {
+                            $openCount = count($openPromises);
+                            $fulfilledCount += $openCount > 0 ? $openCount : 1;
                             $openPromises = [];
                         } elseif (in_array($historyCode, ['PTP', 'PET', 'RES'], true) && !empty($historyRow['tanggal_janji'])) {
                             $openPromises[] = (string) $historyRow['tanggal_janji'];
