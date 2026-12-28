@@ -989,7 +989,7 @@ export function CollectionPhListPage() {
 
 function debtorDetailHref(account: string, closingDate: string, actualDate: string) {
   const params = new URLSearchParams({ created: closingDate, actual_date: actualDate })
-  return `/collection/hapus-buku/${encodeURIComponent(account)}?${params.toString()}`
+  return `/hapus-buku/${encodeURIComponent(account)}?${params.toString()}`
 }
 
 function paymentStatusLabel(status: PhDebtor['payment_status']) {

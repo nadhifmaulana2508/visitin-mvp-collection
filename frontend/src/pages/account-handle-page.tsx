@@ -53,12 +53,12 @@ function formatVisitCreatedAt(value: string) {
 
 function accountDetailPath(account: string, closingDate: string, actualDate: string) {
   const query = new URLSearchParams({ created: closingDate, actual_date: actualDate })
-  return `/account-handle/ph/${encodeURIComponent(account)}?${query.toString()}`
+  return `/hapus-buku/account-handle/ph/${encodeURIComponent(account)}?${query.toString()}`
 }
 
 function newVisitPath(account: string, closingDate: string, actualDate: string) {
   const query = new URLSearchParams({ created: closingDate, actual_date: actualDate })
-  return `/account-handle/ph/${encodeURIComponent(account)}/kunjungan/new?${query.toString()}`
+  return `/hapus-buku/account-handle/ph/${encodeURIComponent(account)}/kunjungan/new?${query.toString()}`
 }
 
 function AccountVisitAction({ debtor, closingDate, actualDate, compact = false, iconOnly = false }: {

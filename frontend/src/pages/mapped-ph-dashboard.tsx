@@ -38,12 +38,12 @@ function promiseTiming(date: string, today: string) {
 
 function accountPath(account: string, closingDate: string, actualDate: string, rangeStart: string) {
   const params = new URLSearchParams({ created: closingDate, actual_date: actualDate, range_start: rangeStart })
-  return `/account-handle/ph/${encodeURIComponent(account)}?${params.toString()}`
+  return `/hapus-buku/account-handle/ph/${encodeURIComponent(account)}?${params.toString()}`
 }
 
 function visitPath(account: string, closingDate: string, actualDate: string, rangeStart: string) {
   const params = new URLSearchParams({ created: closingDate, actual_date: actualDate, range_start: rangeStart })
-  return `/account-handle/ph/${encodeURIComponent(account)}/kunjungan/new?${params.toString()}`
+  return `/hapus-buku/account-handle/ph/${encodeURIComponent(account)}/kunjungan/new?${params.toString()}`
 }
 
 export function MappedPhDashboardPage() {
@@ -137,7 +137,7 @@ export function MappedPhDashboardPage() {
         <Card className="panel-card mapped-ph-target-card">
           <CardHeader className="panel-heading">
             <div><CardTitle>Target kunjungan dari janji bayar</CardTitle><CardDescription>PTP, PET, PPK, LNS, dan RES dengan tanggal janji dalam rentang terpilih.</CardDescription></div>
-            <Button asChild variant="outline" size="sm"><Link to="/account-handle">Semua kelolaan <ArrowRight size={14} /></Link></Button>
+            <Button asChild variant="outline" size="sm"><Link to="/hapus-buku/account-handle">Semua kelolaan <ArrowRight size={14} /></Link></Button>
           </CardHeader>
           <CardContent className="mapped-ph-target-list" aria-busy={loading}>
             {loading && !data && <><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></>}

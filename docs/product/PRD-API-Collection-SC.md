@@ -10,7 +10,7 @@ Untuk rancangan endpoint gabungan detail debitur serta list BE/FE/SC, lihat [`PR
 
 ## 1. Ringkasan
 
-Visitin membutuhkan sumber data API untuk menu **Collection SC** (`/collection/sc`). API menyajikan daftar debitur yang berada pada rentang `hari_menunggak` 0–30 di snapshot closing, lalu membandingkan baki debet rekening tersebut dengan snapshot actual.
+Visitin membutuhkan sumber data API untuk menu **SC Kredit** (`/kredit/sc`). API menyajikan daftar debitur yang berada pada rentang `hari_menunggak` 0–30 di snapshot closing, lalu membandingkan baki debet rekening tersebut dengan snapshot actual.
 
 Halaman laporan Monbis `report_realisasi_ao` menjadi referensi sumber dan konteks datanya. Baki debet adalah basis yang terlihat pada referensi; API juga perlu mendukung pilihan `saldo_bank` atau `baki_debet` seperti halaman Monbis lainnya. Kebutuhan mencakup daftar debitur dan rekap. Endpoint, payload final, dan kebijakan akses masih perlu disepakati sebelum implementasi.
 

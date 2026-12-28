@@ -76,7 +76,7 @@ function mapError(error: unknown): { state: RequestState; message: string } {
 
 function visitHref(id: string, returnTo: string) {
   const params = new URLSearchParams({ return_to: returnTo })
-  return `/collection/kredit/kunjungan/${encodeURIComponent(id)}?${params}`
+  return `/kredit/kunjungan/${encodeURIComponent(id)}?${params}`
 }
 
 export function CollectionCreditVisitRecapPage() {
@@ -250,7 +250,7 @@ export function CollectionCreditVisitRecapPage() {
   ]
   const hasExternalFilters = Boolean(search.trim() || office !== 'all' || korwil !== 'all' || actionType || Object.values(columnFilters).some(Boolean) || dateRange === null || (dateRange && (dateRange.from !== `${today.slice(0, 7)}-01` || dateRange.to !== today)) || closingDate !== defaultClosingDate() || actualDate !== today)
   const resetTableFilters = () => { setSearch(''); setColumnFilters({}); setOffice('all'); setKorwil('all'); setActionType(''); setDateRange({ preset: 'month', from: `${today.slice(0, 7)}-01`, to: today }); setClosingDate(defaultClosingDate()); setActualDate(today); setPerPage(25); setSortBy(''); setSortDirection('desc'); setPage(1) }
-  const recapReturnTo = `/collection/kredit/kunjungan?${paramsKey}`
+  const recapReturnTo = `/kredit/kunjungan?${paramsKey}`
   return <div className="page-stack credit-visit-recap-page">
     <PageHeader title={collectionNavigationLabels.creditVisits} />
     <VisitinKpis items={kpiItems} ariaLabel="Ringkasan rekap kunjungan kredit" columns={3} className="ph-visit-recap-kpis" />
@@ -292,7 +292,7 @@ export function CollectionCreditVisitDetailPage() {
   const { visitId = '' } = useParams()
   const [searchParams] = useSearchParams()
   const requestedReturnTo = searchParams.get('return_to') || ''
-  const returnTo = requestedReturnTo.startsWith('/collection/') && !requestedReturnTo.startsWith('//') ? requestedReturnTo : '/collection/kredit/kunjungan'
+  const returnTo = (requestedReturnTo.startsWith('/kredit/') || requestedReturnTo.startsWith('/collection/')) && !requestedReturnTo.startsWith('//') ? requestedReturnTo : '/kredit/kunjungan'
   const basePath = (appContext?.basePath || '').replace(/\/$/, '')
   const [visit, setVisit] = useState<CreditVisit | null>(null)
   const [state, setState] = useState<RequestState>('loading')

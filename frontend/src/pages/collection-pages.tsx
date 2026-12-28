@@ -122,17 +122,17 @@ export function CollectionListPage() {
 
 function DebtorTableRow({ debtor }: { debtor: Debtor }) {
   return <TableRow className="debtor-table-row">
-    <TableCell><Link to={`/collection/${debtor.line}/${debtor.id}`} className="debtor-identity-link"><span className={`debtor-avatar line-${debtor.line}`}>{debtor.name.slice(-3)}</span><span><strong>{debtor.name}</strong><small>{debtor.account} · {debtor.branch}</small></span></Link></TableCell>
+    <TableCell><Link to={`/kredit/${debtor.line}/${debtor.id}`} className="debtor-identity-link"><span className={`debtor-avatar line-${debtor.line}`}>{debtor.name.slice(-3)}</span><span><strong>{debtor.name}</strong><small>{debtor.account} · {debtor.branch}</small></span></Link></TableCell>
     <TableCell><StatusBadge status={debtor.status} /></TableCell>
     <TableCell className="amount-cell">{formatCurrency(debtor.balance)}</TableCell>
     <TableCell><span className="days-cell"><strong>{debtor.daysPastDue}</strong> hari</span></TableCell>
     <TableCell><span className="owner-cell"><span className="owner-avatar">{debtor.owner.slice(0, 1)}</span>{debtor.owner}</span></TableCell>
-    <TableCell className="text-right"><Button asChild variant="ghost" size="icon-sm" aria-label={`Buka ${debtor.name}`}><Link to={`/collection/${debtor.line}/${debtor.id}`}><ChevronRight size={17} /></Link></Button></TableCell>
+    <TableCell className="text-right"><Button asChild variant="ghost" size="icon-sm" aria-label={`Buka ${debtor.name}`}><Link to={`/kredit/${debtor.line}/${debtor.id}`}><ChevronRight size={17} /></Link></Button></TableCell>
   </TableRow>
 }
 
 function DebtorMobileCard({ debtor }: { debtor: Debtor }) {
-  return <Link to={`/collection/${debtor.line}/${debtor.id}`} className="mobile-debtor-card">
+  return <Link to={`/kredit/${debtor.line}/${debtor.id}`} className="mobile-debtor-card">
     <div className="mobile-debtor-top"><span className={`debtor-avatar line-${debtor.line}`}>{debtor.name.slice(-3)}</span><span className="mobile-debtor-title"><strong>{debtor.name}</strong><small>{debtor.account}</small></span><ChevronRight size={17} /></div>
     <div className="mobile-debtor-meta"><StatusBadge status={debtor.status} /><span className="days-cell"><strong>{debtor.daysPastDue}</strong> hari</span></div>
     <div className="mobile-debtor-bottom"><span>{debtor.branch}</span><strong>{formatCurrency(debtor.balance)}</strong></div>
@@ -150,17 +150,17 @@ export function DebtorDetailPage() {
 
   return (
     <div className="page-stack">
-      <div className="breadcrumbs"><Link to={`/collection/${lineId}`}>{lineInfo[lineId].label}</Link><ChevronRight size={14} /><span>Detail debitur</span></div>
+      <div className="breadcrumbs"><Link to={`/kredit/${lineId}`}>{lineInfo[lineId].label}</Link><ChevronRight size={14} /><span>Detail debitur</span></div>
       <PageHeader
         className="detail-heading"
         leading={<div className={`debtor-avatar detail-avatar line-${lineId}`}>{debtor.name.slice(-3)}</div>}
         eyebrow={<div className="overline">Rekening contoh · {debtor.account}</div>}
         title={debtor.name}
         description={<span className="detail-subtitle"><span>{debtor.branch}</span><i>·</i><span>{debtor.product}</span></span>}
-        actions={<div className="detail-heading-actions"><Button asChild variant="outline"><Link to={`/collection/${lineId}/${debtor.id}/history`}><FileClock size={16} /> Riwayat</Link></Button><Button asChild variant="outline"><Link to={`/collection/${lineId}/${debtor.id}/visit`}><MapPinPlus size={16} /> Kunjungan</Link></Button><Button asChild className="primary-action"><Link to={`/collection/${lineId}/${debtor.id}/activity`}><Plus size={16} /> Catat aktivitas</Link></Button></div>}
+        actions={<div className="detail-heading-actions"><Button asChild variant="outline"><Link to={`/kredit/${lineId}/${debtor.id}/history`}><FileClock size={16} /> Riwayat</Link></Button><Button asChild variant="outline"><Link to={`/kredit/${lineId}/${debtor.id}/visit`}><MapPinPlus size={16} /> Kunjungan</Link></Button><Button asChild className="primary-action"><Link to={`/kredit/${lineId}/${debtor.id}/activity`}><Plus size={16} /> Catat aktivitas</Link></Button></div>}
       />
 
-      <div className="detail-status-strip"><div><span>Status saat ini</span><StatusBadge status={debtor.status} /></div><span className="strip-divider" /><div><span>Lini penagihan</span><Badge variant="outline" className="line-badge">{lineInfo[lineId].label}</Badge></div><span className="strip-divider" /><div><span>AO penanggung jawab</span><strong>{debtor.owner}</strong></div>{bePriority && <Link className="prioritized-be-chip" to={`/collection/be/${bePriority.id}`}><ShieldAlert size={14} /> Prioritas BE · 180+</Link>}</div>
+      <div className="detail-status-strip"><div><span>Status saat ini</span><StatusBadge status={debtor.status} /></div><span className="strip-divider" /><div><span>Lini penagihan</span><Badge variant="outline" className="line-badge">{lineInfo[lineId].label}</Badge></div><span className="strip-divider" /><div><span>AO penanggung jawab</span><strong>{debtor.owner}</strong></div>{bePriority && <Link className="prioritized-be-chip" to={`/kredit/be/${bePriority.id}`}><ShieldAlert size={14} /> Prioritas BE · 180+</Link>}</div>
 
       <Tabs defaultValue="ringkasan" className="detail-tabs">
         <TabsList className="detail-tab-list"><TabsTrigger value="ringkasan">Ringkasan rekening</TabsTrigger><TabsTrigger value="aktivitas">Aktivitas terbaru <span className="tab-count">{history.length}</span></TabsTrigger></TabsList>
@@ -181,9 +181,9 @@ export function DebtorDetailPage() {
         </TabsContent>
         <TabsContent value="aktivitas" className="detail-tab-content">
           <Card className="panel-card history-card">
-            <CardHeader className="panel-heading"><div><CardTitle>Aktivitas terbaru</CardTitle><CardDescription>Catatan simulasi di sesi pratinjau ini.</CardDescription></div><Button asChild size="sm" className="primary-action"><Link to={`/collection/${lineId}/${debtor.id}/activity`}><Plus size={15} /> Catat aktivitas</Link></Button></CardHeader>
+            <CardHeader className="panel-heading"><div><CardTitle>Aktivitas terbaru</CardTitle><CardDescription>Catatan simulasi di sesi pratinjau ini.</CardDescription></div><Button asChild size="sm" className="primary-action"><Link to={`/kredit/${lineId}/${debtor.id}/activity`}><Plus size={15} /> Catat aktivitas</Link></Button></CardHeader>
             <CardContent><ActivityList activities={history.slice(0, 5)} debtor={debtor} lineId={lineId} /></CardContent>
-            <div className="panel-card-footer"><span>Catatan baru tersimpan sementara di browser sampai halaman dimuat ulang.</span><Button asChild variant="ghost" size="sm"><Link to={`/collection/${lineId}/${debtor.id}/history`}>Lihat riwayat lengkap <ArrowRight size={14} /></Link></Button></div>
+            <div className="panel-card-footer"><span>Catatan baru tersimpan sementara di browser sampai halaman dimuat ulang.</span><Button asChild variant="ghost" size="sm"><Link to={`/kredit/${lineId}/${debtor.id}/history`}>Lihat riwayat lengkap <ArrowRight size={14} /></Link></Button></div>
           </Card>
         </TabsContent>
       </Tabs>
@@ -200,10 +200,10 @@ export function CollectionHistoryPage() {
   const history = activities.filter((activity) => activity.debtorId === debtor.id).sort((a, b) => b.date.localeCompare(a.date))
 
   return <div className="page-stack">
-    <div className="breadcrumbs"><Link to={`/collection/${lineId}`}>{lineInfo[lineId].label}</Link><ChevronRight size={14} /><Link to={`/collection/${lineId}/${debtor.id}`}>{debtor.name}</Link><ChevronRight size={14} /><span>Riwayat aktivitas</span></div>
-    <PageHeader className="history-intro" eyebrow={<div className="overline">Riwayat rekening</div>} title="Riwayat aktivitas" description={<>{debtor.name} <i>·</i> {debtor.account} <i>·</i> {debtor.branch}</>} actions={<Button asChild variant="outline"><Link to={`/collection/${lineId}/${debtor.id}`}><ArrowLeft size={16} /> Detail debitur</Link></Button>} />
+    <div className="breadcrumbs"><Link to={`/kredit/${lineId}`}>{lineInfo[lineId].label}</Link><ChevronRight size={14} /><Link to={`/kredit/${lineId}/${debtor.id}`}>{debtor.name}</Link><ChevronRight size={14} /><span>Riwayat aktivitas</span></div>
+    <PageHeader className="history-intro" eyebrow={<div className="overline">Riwayat rekening</div>} title="Riwayat aktivitas" description={<>{debtor.name} <i>·</i> {debtor.account} <i>·</i> {debtor.branch}</>} actions={<Button asChild variant="outline"><Link to={`/kredit/${lineId}/${debtor.id}`}><ArrowLeft size={16} /> Detail debitur</Link></Button>} />
     <Card className="panel-card history-card full-history-card">
-      <CardHeader className="panel-heading"><div><CardTitle>Catatan aktivitas</CardTitle><CardDescription>{history.length} catatan contoh · paling baru ditampilkan lebih dulu</CardDescription></div><Button asChild className="primary-action"><Link to={`/collection/${lineId}/${debtor.id}/activity`}><Plus size={16} /> Catat aktivitas</Link></Button></CardHeader>
+      <CardHeader className="panel-heading"><div><CardTitle>Catatan aktivitas</CardTitle><CardDescription>{history.length} catatan contoh · paling baru ditampilkan lebih dulu</CardDescription></div><Button asChild className="primary-action"><Link to={`/kredit/${lineId}/${debtor.id}/activity`}><Plus size={16} /> Catat aktivitas</Link></Button></CardHeader>
       <CardContent>{history.length ? <ActivityList activities={history} debtor={debtor} lineId={lineId} editable /> : <div className="empty-state"><div className="empty-state-icon"><Activity size={20} /></div><strong>Belum ada riwayat</strong><p>Catatan aktivitas untuk debitur ini akan muncul di sini.</p></div>}</CardContent>
       <div className="list-card-footer"><span>Mode pratinjau lokal · perubahan hilang setelah refresh.</span><span>Format field akhir mengikuti kontrak API.</span></div>
     </Card>
@@ -259,12 +259,12 @@ function CollectionActivityForm({
     }
     saveActivity(activity)
     toast.success(initial ? 'Aktivitas contoh diperbarui' : 'Aktivitas contoh ditambahkan', { description: 'Perubahan hanya tersimpan di sesi browser ini.' })
-    navigate(`/collection/${lineId}/${debtor.id}/history`)
+    navigate(`/kredit/${lineId}/${debtor.id}/history`)
   }
 
   return <div className="page-stack">
-    <div className="breadcrumbs"><Link to={`/collection/${lineId}`}>{lineInfo[lineId].label}</Link><ChevronRight size={14} /><Link to={`/collection/${lineId}/${debtor.id}`}>{debtor.name}</Link><ChevronRight size={14} /><span>{initial ? 'Ubah aktivitas' : 'Catat aktivitas'}</span></div>
-    <PageHeader className="history-intro" eyebrow={<div className="overline">{initial ? 'Ubah catatan contoh' : 'Catatan contoh'} · {debtor.account}</div>} title={initial ? 'Ubah aktivitas' : 'Catat aktivitas'} description={<>{debtor.name} <i>·</i> {debtor.branch}</>} actions={<Button asChild variant="outline"><Link to={`/collection/${lineId}/${debtor.id}/history`}><ArrowLeft size={16} /> Kembali</Link></Button>} />
+    <div className="breadcrumbs"><Link to={`/kredit/${lineId}`}>{lineInfo[lineId].label}</Link><ChevronRight size={14} /><Link to={`/kredit/${lineId}/${debtor.id}`}>{debtor.name}</Link><ChevronRight size={14} /><span>{initial ? 'Ubah aktivitas' : 'Catat aktivitas'}</span></div>
+    <PageHeader className="history-intro" eyebrow={<div className="overline">{initial ? 'Ubah catatan contoh' : 'Catatan contoh'} · {debtor.account}</div>} title={initial ? 'Ubah aktivitas' : 'Catat aktivitas'} description={<>{debtor.name} <i>·</i> {debtor.branch}</>} actions={<Button asChild variant="outline"><Link to={`/kredit/${lineId}/${debtor.id}/history`}><ArrowLeft size={16} /> Kembali</Link></Button>} />
 
     <div className="activity-form-layout">
       <Card className="panel-card activity-form-card">
@@ -277,7 +277,7 @@ function CollectionActivityForm({
           {requiresPromise && <div className="promise-fields"><div className="promise-fields-heading"><CalendarDays size={16} /><div><strong>Rincian janji bayar</strong><span>Diisi saat hasil aktivitas berupa janji bayar.</span></div></div><div className="form-two-col"><div className="form-field"><Label htmlFor="promise-amount">Nominal janji bayar</Label><div className="money-input-prefix"><span>Rp</span><Input id="promise-amount" inputMode="numeric" type="number" min="0" value={promiseAmount} onChange={(event) => setPromiseAmount(event.target.value)} placeholder="0" /></div></div><div className="form-field"><Label htmlFor="promise-date">Tanggal janji bayar</Label><Input id="promise-date" type="date" value={promiseDate} onChange={(event) => setPromiseDate(event.target.value)} /></div></div></div>}
           <div className="form-field"><Label htmlFor="activity-note">Catatan tindakan <span className="required-star">*</span></Label><Textarea id="activity-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Tuliskan ringkasan komunikasi atau tindak lanjut…" required minLength={3} rows={5} /><span className="field-hint">Hindari memasukkan data sensitif ke form pratinjau ini.</span></div>
           <div className="form-two-col form-readonly-row"><div><span>Tanggal pencatatan</span><strong>Otomatis saat simpan</strong></div><div><span>AO pencatat</span><strong>{debtor.owner}</strong></div></div>
-          <div className="form-action-row"><Button asChild type="button" variant="outline"><Link to={`/collection/${lineId}/${debtor.id}/history`}>Batal</Link></Button><Button className="primary-action" type="submit" disabled={!note.trim()}>{initial ? 'Simpan perubahan' : 'Simpan aktivitas'} <Check size={16} /></Button></div>
+          <div className="form-action-row"><Button asChild type="button" variant="outline"><Link to={`/kredit/${lineId}/${debtor.id}/history`}>Batal</Link></Button><Button className="primary-action" type="submit" disabled={!note.trim()}>{initial ? 'Simpan perubahan' : 'Simpan aktivitas'} <Check size={16} /></Button></div>
         </form></CardContent>
       </Card>
       <aside className="activity-context-card"><div className="activity-context-icon"><MapPin size={17} /></div><div><strong>Informasi debitur</strong><span>{debtor.name}</span><span>{debtor.account}</span><span>{debtor.branch}</span></div><div className="activity-context-divider" /><div><span>Saldo contoh</span><strong>{formatCurrency(debtor.balance)}</strong><span>Tunggakan: {debtor.daysPastDue} hari</span></div><div className="activity-context-note"><Info size={14} /> Lokasi, foto/lampiran, dan field aktivitas lain belum diputuskan.</div></aside>
@@ -305,7 +305,7 @@ function ActivityList({ activities, debtor, lineId, editable = false }: { activi
       <div className="activity-entry-heading"><div><span className="activity-kind">{activity.type}</span><span className="activity-date"><Clock3 size={13} /> {formatDateTime(activity.date)}</span></div><Badge className={`status-badge status-${activity.result === 'Janji bayar' ? 'promise' : 'monitor'}`}>{activity.result}</Badge></div>
       <p>{activity.note}</p>
       {activity.promiseAmount && <div className="promise-summary"><span>Janji bayar</span><strong>{formatCurrency(activity.promiseAmount)}</strong>{activity.promiseDate && <span>· {formatDate(activity.promiseDate)}</span>}</div>}
-          <div className="activity-entry-footer"><span><span className="owner-avatar small-owner-avatar">{activity.author.slice(0, 1)}</span> {activity.author}</span>{activity.type === 'Kunjungan' && <Button asChild variant="ghost" size="sm"><Link to={`/collection/visits/${encodeURIComponent(activity.id)}`}>Detail kunjungan</Link></Button>}{editable && activity.type !== 'Kunjungan' && <Button asChild variant="ghost" size="sm"><Link to={`/collection/${lineId}/${debtor.id}/activity?edit=${encodeURIComponent(activity.id)}`}>Ubah</Link></Button>}</div>
+          <div className="activity-entry-footer"><span><span className="owner-avatar small-owner-avatar">{activity.author.slice(0, 1)}</span> {activity.author}</span>{activity.type === 'Kunjungan' && <Button asChild variant="ghost" size="sm"><Link to={`/kredit/kunjungan/${encodeURIComponent(activity.id)}`}>Detail kunjungan</Link></Button>}{editable && activity.type !== 'Kunjungan' && <Button asChild variant="ghost" size="sm"><Link to={`/kredit/${lineId}/${debtor.id}/activity?edit=${encodeURIComponent(activity.id)}`}>Ubah</Link></Button>}</div>
     </div>
   </article>)}</div>
 }

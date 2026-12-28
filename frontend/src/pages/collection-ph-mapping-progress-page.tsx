@@ -37,7 +37,7 @@ const defaultMappingVisitRange = (closing: string, actual: string): NonNullable<
   const minimumStart = dayAfter(closing)
   return { preset: 'month', from: monthStart > minimumStart ? monthStart : minimumStart, to: actual }
 }
-const accountHref = (account: string, query: string) => `/collection/hapus-buku/${encodeURIComponent(account)}${query ? `?${query}` : ''}`
+const accountHref = (account: string, query: string) => `/hapus-buku/${encodeURIComponent(account)}${query ? `?${query}` : ''}`
 
 function PageStatus({ state, message }: { state: 'loading' | 'error' | 'empty'; message?: string }) {
   return <div className="ph-visit-empty" role={state === 'error' ? 'alert' : 'status'}>
@@ -226,7 +226,7 @@ export function CollectionPhMappingProgressPage() {
     const params = employeeDetailParams(item)
     params.set('visit_from', visitDateRange?.from || dayAfter(created))
     params.set('mapping_metric', metric)
-    return `/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`
+    return `/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`
   }
   const metricCountLink = (item: PhMappingProgressItem, metric: 'accounts' | 'visited' | 'visits', value: number, label: string) => (
     item.team_type === 'dpk' || item.team_type === 'unmapped'
@@ -241,7 +241,7 @@ export function CollectionPhMappingProgressPage() {
       if (item.team_type === 'dpk') return <span className="ph-mapping-employee-link"><strong>Tim DPK</strong><small>Daftar DPK · sudah mapping dan belum mapping</small></span>
       if (item.team_type === 'unmapped') return <span className="ph-mapping-employee-link"><strong>Tim Task Force</strong><small><Badge variant="outline">Belum mapping</Badge></small></span>
       const params = employeeDetailParams(item)
-      return <Link className="ph-mapping-employee-link" to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><strong>{item.employee_name}</strong><small>{item.employee_id}{item.employee_job_position ? ` · ${item.employee_job_position}` : ''}</small></Link>
+      return <Link className="ph-mapping-employee-link" to={`/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><strong>{item.employee_name}</strong><small>{item.employee_id}{item.employee_job_position ? ` · ${item.employee_job_position}` : ''}</small></Link>
     } },
     { accessorKey: 'office_names', id: 'office', header: 'Kantor', cell: ({ row }) => row.original.office_count === 1 ? row.original.office_names : `${countFormatter.format(row.original.office_count)} kantor` },
     { accessorKey: 'assigned_accounts', id: 'accounts', header: 'Rekening', cell: ({ row }) => metricCountLink(row.original, 'accounts', row.original.assigned_accounts, 'Rekening dipetakan') },
@@ -254,7 +254,7 @@ export function CollectionPhMappingProgressPage() {
       const item = row.original
       if (item.team_type === 'dpk' || item.team_type === 'unmapped') return null
       const params = employeeDetailParams(item)
-      return <div className="inline-flex items-center gap-1"><Button asChild variant="ghost" size="icon-sm" aria-label={`Lihat rekening mapping ${item.employee_name}`}><Link to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><ArrowRight size={15} /></Link></Button>{canDeleteMapping && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Hapus mapping ${item.employee_name}`} onClick={() => setDeleteTarget(item)}><Trash2 size={15} /></Button>}</div>
+      return <div className="inline-flex items-center gap-1"><Button asChild variant="ghost" size="icon-sm" aria-label={`Lihat rekening mapping ${item.employee_name}`}><Link to={`/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><ArrowRight size={15} /></Link></Button>{canDeleteMapping && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Hapus mapping ${item.employee_name}`} onClick={() => setDeleteTarget(item)}><Trash2 size={15} /></Button>}</div>
     } },
   ]
   const officeColumns: ColumnDef<PhMappingOfficeItem>[] = [
@@ -455,7 +455,7 @@ export function CollectionPhMappingProgressPage() {
             renderMobileRow={({ original: item }) => {
               if (item.team_type === 'dpk' || item.team_type === 'unmapped') return <div className="ph-mapping-employee-mobile"><div className="ph-mapping-employee-mobile-link"><div><strong>{item.team_type === 'dpk' ? 'Tim DPK' : 'Tim Task Force'}</strong><span>{item.team_type === 'dpk' ? 'Daftar DPK · sudah mapping dan belum mapping' : 'Belum mapping'}</span></div><Badge variant="secondary">{countFormatter.format(item.assigned_accounts)} rekening</Badge><small>{item.office_count === 1 ? item.office_names : `${countFormatter.format(item.office_count)} kantor`} · {countFormatter.format(item.visited_accounts)} debitur dikunjungi</small><div className="ph-visit-mobile-values"><span>Amount Call<strong>{formatPhCurrency(item.total_amount_call)}</strong></span><span>Nominal janji bayar<strong>{formatPhCurrency(item.total_promise_amount)}</strong></span><span>Kunjungan<strong>{countFormatter.format(item.visit_count)}</strong></span><span>Sisa saldo PH<strong>{formatPhCurrency(item.total_saldo_ph)}</strong></span></div></div></div>
               const params = employeeDetailParams(item)
-              return <div className="ph-mapping-employee-mobile"><div className="ph-mapping-employee-mobile-link"><Link className="ph-mapping-employee-mobile-name" to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><strong>{item.employee_name}</strong><span>{item.employee_id} · {item.employee_job_position || 'Pegawai'}</span></Link><small>{item.office_count === 1 ? item.office_names : `${countFormatter.format(item.office_count)} kantor`}</small><div className="ph-mapping-mobile-metrics"><Link to={employeeMetricHref(item, 'accounts')}><span>Rekening</span><strong>{countFormatter.format(item.assigned_accounts)}</strong></Link><Link to={employeeMetricHref(item, 'visited')}><span>Debitur dikunjungi</span><strong>{countFormatter.format(item.visited_accounts)}</strong></Link><Link to={employeeMetricHref(item, 'visits')}><span>Kunjungan</span><strong>{countFormatter.format(item.visit_count)}</strong></Link></div><div className="ph-visit-mobile-values"><span>Amount Call<strong>{formatPhCurrency(item.total_amount_call)}</strong></span><span>Nominal janji bayar<strong>{formatPhCurrency(item.total_promise_amount)}</strong></span><span>Sisa saldo PH<strong>{formatPhCurrency(item.total_saldo_ph)}</strong></span></div></div><div className="ph-mapping-employee-mobile-actions"><Button asChild variant="ghost" size="icon-sm" aria-label={`Lihat rekening mapping ${item.employee_name}`}><Link to={`/collection/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><ArrowRight size={15} /></Link></Button>{canDeleteMapping && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Hapus mapping ${item.employee_name}`} onClick={() => setDeleteTarget(item)}><Trash2 size={15} /></Button>}</div></div>
+              return <div className="ph-mapping-employee-mobile"><div className="ph-mapping-employee-mobile-link"><Link className="ph-mapping-employee-mobile-name" to={`/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><strong>{item.employee_name}</strong><span>{item.employee_id} · {item.employee_job_position || 'Pegawai'}</span></Link><small>{item.office_count === 1 ? item.office_names : `${countFormatter.format(item.office_count)} kantor`}</small><div className="ph-mapping-mobile-metrics"><Link to={employeeMetricHref(item, 'accounts')}><span>Rekening</span><strong>{countFormatter.format(item.assigned_accounts)}</strong></Link><Link to={employeeMetricHref(item, 'visited')}><span>Debitur dikunjungi</span><strong>{countFormatter.format(item.visited_accounts)}</strong></Link><Link to={employeeMetricHref(item, 'visits')}><span>Kunjungan</span><strong>{countFormatter.format(item.visit_count)}</strong></Link></div><div className="ph-visit-mobile-values"><span>Amount Call<strong>{formatPhCurrency(item.total_amount_call)}</strong></span><span>Nominal janji bayar<strong>{formatPhCurrency(item.total_promise_amount)}</strong></span><span>Sisa saldo PH<strong>{formatPhCurrency(item.total_saldo_ph)}</strong></span></div></div><div className="ph-mapping-employee-mobile-actions"><Button asChild variant="ghost" size="icon-sm" aria-label={`Lihat rekening mapping ${item.employee_name}`}><Link to={`/hapus-buku/progres-mapping/${encodeURIComponent(item.employee_id)}?${params}`}><ArrowRight size={15} /></Link></Button>{canDeleteMapping && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Hapus mapping ${item.employee_name}`} onClick={() => setDeleteTarget(item)}><Trash2 size={15} /></Button>}</div></div>
             }}
           />
         </> : !error && <PageStatus state="empty" message={recapMode === 'office' ? 'Belum ada data kantor untuk filter ini.' : 'Coba ubah filter kantor, pegawai, atau tanggal snapshot.'} />}
@@ -560,7 +560,7 @@ export function CollectionPhMappingAccountsPage() {
       eyebrow={<div className="overline"><MapPin size={13} /> Progres mapping PH</div>}
       title={employeeName}
       description={`${employeeId} · ${metricLabel} · Closing ${formatPhDate(snapshot.created)} · Actual ${formatPhDate(snapshot.actualDate)}`}
-      actions={<Button asChild variant="outline"><Link to={`/collection/hapus-buku/progres-mapping?${backParams}`}><ArrowLeft size={15} /> Kembali ke progres</Link></Button>}
+      actions={<Button asChild variant="outline"><Link to={`/hapus-buku/progres-mapping?${backParams}`}><ArrowLeft size={15} /> Kembali ke progres</Link></Button>}
     />
     <Card className="panel-card ph-visit-recap-card">
       <CardContent className="ph-visit-recap-content" aria-busy={loading}>

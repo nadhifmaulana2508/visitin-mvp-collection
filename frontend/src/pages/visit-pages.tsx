@@ -59,7 +59,7 @@ function codeLabel(code?: string) {
 }
 
 function NotFound() {
-  return <Card className="not-found-card"><CardContent><div className="empty-state-icon"><Search size={20} /></div><h2>Kunjungan tidak ditemukan</h2><p>Data kunjungan contoh tidak ada di sesi pratinjau ini.</p><Button asChild><Link to="/collection/visits">Kembali ke rekap kunjungan</Link></Button></CardContent></Card>
+  return <Card className="not-found-card"><CardContent><div className="empty-state-icon"><Search size={20} /></div><h2>Kunjungan tidak ditemukan</h2><p>Data kunjungan contoh tidak ada di sesi pratinjau ini.</p><Button asChild><Link to="/kredit/kunjungan">Kembali ke rekap kunjungan</Link></Button></CardContent></Card>
 }
 
 export function VisitRecapPage() {
@@ -103,7 +103,7 @@ export function VisitRecapPage() {
 
   return <div className="page-stack">
     <div className="breadcrumbs"><Link to="/">Ringkasan</Link><ChevronRight size={14} /><span>Rekap kunjungan</span></div>
-    <PageHeader className="history-intro visit-page-intro" eyebrow={<div className="overline"><MapPinned size={13} /> Aktivitas collection · Data contoh</div>} title="Rekap kunjungan" description="Telusuri catatan kunjungan dari seluruh lini Penagihan." actions={<Button asChild className="primary-action"><Link to="/collection/visits/new"><Plus size={16} /> Catat kunjungan</Link></Button>} />
+    <PageHeader className="history-intro visit-page-intro" eyebrow={<div className="overline"><MapPinned size={13} /> Aktivitas collection · Data contoh</div>} title="Rekap kunjungan" description="Telusuri catatan kunjungan dari seluruh lini Penagihan." actions={<Button asChild className="primary-action"><Link to="/kredit/kunjungan/new"><Plus size={16} /> Catat kunjungan</Link></Button>} />
 
     <div className="visit-summary-row">
       <VisitSummary icon={<MapPin size={16} />} label="Catatan kunjungan" value={String(visits.length)} />
@@ -131,12 +131,12 @@ export function VisitRecapPage() {
                 if (!debtor) return null
                 return <tr key={activity.id}>
                   <td><span className="visit-table-date">{formatDateTime(activity.date)}</span></td>
-                  <td><Link className="visit-debtor-link" to={`/collection/${debtor.line}/${debtor.id}`}><strong>{debtor.name}</strong><small>{debtor.account} · {debtor.branch}</small></Link></td>
+                  <td><Link className="visit-debtor-link" to={`/kredit/${debtor.line}/${debtor.id}`}><strong>{debtor.name}</strong><small>{debtor.account} · {debtor.branch}</small></Link></td>
                   <td>{lineBadge(debtor.line)}</td>
                   <td><Badge variant="secondary" className="visit-code-badge">{activity.actionCode || 'Kode belum ada'}</Badge><small className="visit-cell-secondary">{activity.result}</small></td>
                   <td><span className="visit-location-cell">{activity.visitLocation || 'Belum dicatat'}<small>{activity.personMet ? `Ditemui: ${activity.personMet}` : 'Orang ditemui belum dicatat'}</small></span></td>
                   <td>{activity.author}</td>
-                  <td><Button asChild variant="ghost" size="icon-sm" aria-label={`Detail kunjungan ${debtor.name}`}><Link to={`/collection/visits/${encodeURIComponent(activity.id)}`}><ArrowRight size={16} /></Link></Button></td>
+                  <td><Button asChild variant="ghost" size="icon-sm" aria-label={`Detail kunjungan ${debtor.name}`}><Link to={`/kredit/kunjungan/${encodeURIComponent(activity.id)}`}><ArrowRight size={16} /></Link></Button></td>
                 </tr>
               })}</tbody>
             </table>
@@ -144,14 +144,14 @@ export function VisitRecapPage() {
           <div className="visit-mobile-list">{filtered.map((activity) => {
             const debtor = demoDebtors.find((item) => item.id === activity.debtorId)
             if (!debtor) return null
-            return <Link className="visit-mobile-card" key={activity.id} to={`/collection/visits/${encodeURIComponent(activity.id)}`}>
+            return <Link className="visit-mobile-card" key={activity.id} to={`/kredit/kunjungan/${encodeURIComponent(activity.id)}`}>
               <div className="visit-mobile-card-heading"><span className="visit-card-date"><Clock3 size={13} /> {formatDateTime(activity.date)}</span>{lineBadge(debtor.line)}</div>
               <strong>{debtor.name}</strong><span className="visit-card-account">{debtor.account} · {debtor.branch}</span>
               <div className="visit-card-details"><Badge variant="secondary" className="visit-code-badge">{activity.actionCode || 'Kode belum ada'}</Badge><span>{activity.visitLocation || 'Lokasi belum dicatat'}</span></div>
               <div className="visit-card-footer"><span>{activity.author}</span><ArrowRight size={15} /></div>
             </Link>
           })}</div>
-        </> : <div className="empty-state visit-empty-state"><div className="empty-state-icon"><MapPin size={20} /></div><strong>{visits.length ? 'Tidak ada kunjungan yang cocok' : 'Belum ada catatan kunjungan'}</strong><p>{visits.length ? 'Coba ubah pencarian atau filter yang dipilih.' : 'Kunjungan yang dicatat akan muncul di rekap ini.'}</p>{!visits.length && <Button asChild variant="outline"><Link to="/collection/visits/new"><Plus size={15} /> Catat kunjungan</Link></Button>}</div>}
+        </> : <div className="empty-state visit-empty-state"><div className="empty-state-icon"><MapPin size={20} /></div><strong>{visits.length ? 'Tidak ada kunjungan yang cocok' : 'Belum ada catatan kunjungan'}</strong><p>{visits.length ? 'Coba ubah pencarian atau filter yang dipilih.' : 'Kunjungan yang dicatat akan muncul di rekap ini.'}</p>{!visits.length && <Button asChild variant="outline"><Link to="/kredit/kunjungan/new"><Plus size={15} /> Catat kunjungan</Link></Button>}</div>}
         <div className="visit-list-footnote"><span>Menampilkan {filtered.length} dari {visits.length} catatan contoh</span><span>Pencarian dan filter berjalan lokal di pratinjau.</span></div>
       </CardContent>
     </Card>
@@ -171,8 +171,8 @@ export function VisitDetailPage() {
   const hasCoordinates = typeof activity.latitude === 'number' && typeof activity.longitude === 'number'
 
   return <div className="page-stack">
-    <div className="breadcrumbs"><Link to="/collection/visits">Rekap kunjungan</Link><ChevronRight size={14} /><span>Detail kunjungan</span></div>
-    <PageHeader className="history-intro visit-page-intro" eyebrow={<div className="overline"><MapPinned size={13} /> Detail kunjungan · {activity.id}</div>} title={debtor.name} description={<>{debtor.account} <i>·</i> {debtor.branch}</>} actions={<div className="visit-intro-actions"><Button asChild variant="outline"><Link to="/collection/visits"><ArrowLeft size={15} /> Rekap kunjungan</Link></Button><Button asChild className="primary-action"><Link to={`/collection/${debtor.line}/${debtor.id}/visit?edit=${encodeURIComponent(activity.id)}`}>Ubah catatan <ArrowRight size={15} /></Link></Button></div>} />
+    <div className="breadcrumbs"><Link to="/kredit/kunjungan">Rekap kunjungan</Link><ChevronRight size={14} /><span>Detail kunjungan</span></div>
+    <PageHeader className="history-intro visit-page-intro" eyebrow={<div className="overline"><MapPinned size={13} /> Detail kunjungan · {activity.id}</div>} title={debtor.name} description={<>{debtor.account} <i>·</i> {debtor.branch}</>} actions={<div className="visit-intro-actions"><Button asChild variant="outline"><Link to="/kredit/kunjungan"><ArrowLeft size={15} /> Rekap kunjungan</Link></Button><Button asChild className="primary-action"><Link to={`/kredit/${debtor.line}/${debtor.id}/visit?edit=${encodeURIComponent(activity.id)}`}>Ubah catatan <ArrowRight size={15} /></Link></Button></div>} />
 
     <div className="visit-detail-meta"><span><CalendarClock size={15} /> {formatDateTime(activity.date)}</span>{lineBadge(debtor.line)}<Badge variant="secondary" className="visit-code-badge">{activity.actionCode || 'Kode belum dicatat'}</Badge></div>
     <div className="visit-detail-grid">
@@ -198,7 +198,7 @@ export function VisitDetailPage() {
         <Card className="panel-card visit-photo-card"><CardHeader className="panel-heading"><div><CardTitle>Foto kunjungan</CardTitle><CardDescription>Lampiran contoh tidak dikirim atau disimpan.</CardDescription></div><Camera size={17} className="panel-icon" /></CardHeader><CardContent>
           {activity.photoName ? <div className="visit-photo-placeholder"><FileImage size={24} /><span>{activity.photoName}</span></div> : <div className="visit-placeholder"><FileImage size={17} /><span>Tidak ada foto pada catatan contoh.</span></div>}
         </CardContent></Card>
-        <Card className="visit-related-debtor"><CardContent><div className="visit-related-icon"><UserRound size={16} /></div><div><span>Debitur</span><strong>{debtor.name}</strong><small>{debtor.account} · {debtor.daysPastDue} hari tunggakan contoh</small></div><Button asChild variant="ghost" size="icon-sm" aria-label="Buka detail debitur"><Link to={`/collection/${debtor.line}/${debtor.id}`}><ArrowRight size={15} /></Link></Button></CardContent></Card>
+        <Card className="visit-related-debtor"><CardContent><div className="visit-related-icon"><UserRound size={16} /></div><div><span>Debitur</span><strong>{debtor.name}</strong><small>{debtor.account} · {debtor.daysPastDue} hari tunggakan contoh</small></div><Button asChild variant="ghost" size="icon-sm" aria-label="Buka detail debitur"><Link to={`/kredit/${debtor.line}/${debtor.id}`}><ArrowRight size={15} /></Link></Button></CardContent></Card>
       </div>
     </div>
   </div>
@@ -282,13 +282,13 @@ function VisitForm({ initial, initialDebtor, saveActivity }: { initial?: Collect
       ...(photoName ? { photoName } : {}),
     })
     toast.success(initial ? 'Catatan contoh diperbarui' : 'Catatan contoh ditambahkan', { description: 'Tidak ada data yang dikirim ke server.' })
-    navigate(`/collection/visits/${encodeURIComponent(saved.id)}`)
+    navigate(`/kredit/kunjungan/${encodeURIComponent(saved.id)}`)
   }
 
-  const cancelHref = initialDebtor ? `/collection/${initialDebtor.line}/${initialDebtor.id}` : '/collection/visits'
+  const cancelHref = initialDebtor ? `/kredit/${initialDebtor.line}/${initialDebtor.id}` : '/kredit/kunjungan'
 
   return <div className="page-stack">
-    <div className="breadcrumbs"><Link to="/collection/visits">Rekap kunjungan</Link><ChevronRight size={14} /><span>{initial ? 'Ubah catatan kunjungan' : 'Form kunjungan'}</span></div>
+    <div className="breadcrumbs"><Link to="/kredit/kunjungan">Rekap kunjungan</Link><ChevronRight size={14} /><span>{initial ? 'Ubah catatan kunjungan' : 'Form kunjungan'}</span></div>
     <PageHeader className="history-intro visit-page-intro" eyebrow={<div className="overline"><MapPinPlus size={13} /> Form kunjungan · Simulasi lokal</div>} title={initial ? 'Ubah catatan kunjungan' : 'Catat kunjungan'} description="Rancangan field mengacu pada halaman kunjungan lama dan masih perlu diselaraskan dengan kontrak API." actions={<Button asChild variant="outline"><Link to={cancelHref}><ArrowLeft size={15} /> Batal</Link></Button>} />
 
     <div className="visit-form-layout">

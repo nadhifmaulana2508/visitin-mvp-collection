@@ -152,7 +152,7 @@ function createPriorityDebtors(snapshot: DashboardSnapshot | null, closingDate: 
     debtors.push({
       id: `ph:${debtor.kode_kantor || ''}:${account}`,
       line: 'hapus-buku',
-      href: `/collection/hapus-buku/${encodeURIComponent(account)}?${params.toString()}`,
+      href: `/hapus-buku/${encodeURIComponent(account)}?${params.toString()}`,
       account,
       name: debtor.nama_nasabah || 'Nama tidak tersedia',
       branch: debtor.nama_kantor || `Kantor ${debtor.kode_kantor || '—'}`,
@@ -178,7 +178,7 @@ function createPriorityDebtors(snapshot: DashboardSnapshot | null, closingDate: 
       debtors.push({
         id: `${segment}:${item.kode_kantor}:${item.no_rekening}`,
         line,
-        href: `/collection/${line}/${encodeURIComponent(item.kode_kantor)}/${encodeURIComponent(item.no_rekening)}?${params.toString()}`,
+        href: `/kredit/${line}/${encodeURIComponent(item.kode_kantor)}/${encodeURIComponent(item.no_rekening)}?${params.toString()}`,
         account: item.no_rekening,
         name: item.nama_nasabah || 'Nama tidak tersedia',
         branch: item.nama_kantor || `Kantor ${item.kode_kantor}`,
@@ -210,7 +210,7 @@ function createRecentActivities(snapshot: DashboardSnapshot | null, closingDate:
     const params = new URLSearchParams({ created: closingDate, actual_date: actualDate, range_start: rangeStart })
     activities.push({
       id: `ph-visit:${visit.id}`,
-      href: `/collection/hapus-buku/${encodeURIComponent(visit.account)}/riwayat?${params.toString()}`,
+      href: `/hapus-buku/${encodeURIComponent(visit.account)}/riwayat?${params.toString()}`,
       line: 'PH',
       title: [visit.actionType, visit.actionCode].filter(Boolean).join(' · ') || 'Aktivitas PH',
       debtor: visit.debtorName || 'Nama tidak tersedia',
@@ -222,7 +222,7 @@ function createRecentActivities(snapshot: DashboardSnapshot | null, closingDate:
   for (const visit of snapshot.creditVisits.data?.items || []) {
     activities.push({
       id: `credit-visit:${visit.id}`,
-      href: `/collection/kredit/kunjungan/${encodeURIComponent(visit.id)}`,
+      href: `/kredit/kunjungan/${encodeURIComponent(visit.id)}`,
       line: visit.segment || 'Kredit',
       title: [visit.action_type, visit.action_code].filter(Boolean).join(' · ') || 'Aktivitas kredit',
       debtor: visit.debtor_name || 'Nama tidak tersedia',
@@ -645,7 +645,7 @@ export function DashboardPage() {
           </CardContent>
           <div className="panel-card-footer">
             <span>Closing {formatDate(closingDate)} · Actual {formatDate(actualDate)} WIB</span>
-            <Button asChild variant="ghost" size="sm"><Link to={`/collection/${dashboardLine}`}>Lihat daftar <ArrowRight size={14} /></Link></Button>
+            <Button asChild variant="ghost" size="sm"><Link to={`/kredit/${dashboardLine}`}>Lihat daftar <ArrowRight size={14} /></Link></Button>
           </div>
         </Card>
 
@@ -665,7 +665,7 @@ export function DashboardPage() {
                   : error
                     ? 'Sumber data belum tersedia'
                     : `${countText(count)} rekening sesuai cakupan`
-                return <Link className="coverage-row" key={line} to={`/collection/${line}`}>
+                return <Link className="coverage-row" key={line} to={`/kredit/${line}`}>
                   <span className={`line-symbol line-${line}`}>{lineInfo[line].short}</span>
                   <span className="coverage-copy"><strong>{lineInfo[line].label}</strong><small>{detail}</small></span>
                   <ArrowRight size={15} />

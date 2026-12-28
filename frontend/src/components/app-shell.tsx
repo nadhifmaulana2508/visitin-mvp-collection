@@ -88,7 +88,17 @@ const creditCollectionLines = ['be', 'fe', 'sc'] as const
 
 function isCreditWorkspacePath(pathname: string) {
   return pathname.startsWith('/credit')
+    || pathname.startsWith('/kredit/')
     || /^\/collection\/(?:kredit\/kunjungan|be|fe|sc)(?:\/|$)/.test(pathname)
+}
+
+function isAdminWorkspacePath(pathname: string) {
+  return pathname === '/setting_rbac'
+    || pathname.startsWith('/setting_rbac/')
+    || pathname === '/admin/data-hapus-buku'
+    || pathname.startsWith('/admin/data-hapus-buku/')
+    || pathname === '/audit-log'
+    || pathname.startsWith('/audit-log/')
 }
 
 function hasCreditWorkflowAccess() {
@@ -118,9 +128,9 @@ function hasCreditWorkspaceAccess() {
 
 function creditWorkspaceTarget() {
   if (hasCreditWorkflowAccess()) return '/credit'
-  if (canViewCreditCollectionVisit()) return '/collection/kredit/kunjungan'
+  if (canViewCreditCollectionVisit()) return '/kredit/kunjungan'
   const line = visibleCreditCollectionLines()[0]
-  return line ? `/collection/${line}` : '/no-menu'
+  return line ? `/kredit/${line}` : '/no-menu'
 }
 
 function collectionPhWorkspaceAvailable() {
@@ -139,16 +149,33 @@ function collectionPhWorkspaceAvailable() {
 function collectionPhWorkspaceTarget() {
   const access = appContext?.menuAccess
   if (access?.dashboard !== false) return '/'
-  if (appContext?.accountHandle?.ph === true) return '/account-handle'
-  if (access?.phVisits !== false) return '/collection/hapus-buku/kunjungan'
-  if (access?.phPromises === true) return '/collection/janji-bayar'
-  if (access?.phReport !== false) return '/collection/hapus-buku/laporan'
-  if (access?.phMappingProgress !== false) return '/collection/hapus-buku/progres-mapping'
-  if (access?.collection?.['hapus-buku'] !== false) return '/collection/hapus-buku'
+  if (appContext?.accountHandle?.ph === true) return '/hapus-buku/account-handle'
+  if (access?.phVisits !== false) return '/hapus-buku/kunjungan'
+  if (access?.phPromises === true) return '/hapus-buku/janji-bayar'
+  if (access?.phReport !== false) return '/hapus-buku/laporan'
+  if (access?.phMappingProgress !== false) return '/hapus-buku/progres-mapping'
+  if (access?.collection?.['hapus-buku'] !== false) return '/hapus-buku'
   return '/no-menu'
 }
 
-function Brand({ workspace = 'collection' }: { workspace?: 'collection' | 'credit' }) {
+function adminWorkspaceAvailable() {
+  return appContext?.canAccessRbacMatrix === true
+    || canAccessPhClosingData()
+    || appContext?.canViewAuditLog === true
+}
+
+function adminWorkspaceTarget() {
+  if (appContext?.canAccessRbacMatrix === true) return '/setting_rbac'
+  if (canAccessPhClosingData()) return '/admin/data-hapus-buku'
+  if (appContext?.canViewAuditLog === true) return '/audit-log'
+  return '/no-menu'
+}
+
+function availableWorkspaceCount() {
+  return [collectionPhWorkspaceAvailable(), hasCreditWorkspaceAccess(), adminWorkspaceAvailable()].filter(Boolean).length
+}
+
+function Brand({ workspace = 'collection' }: { workspace?: 'collection' | 'credit' | 'admin' }) {
   const { resolvedTheme } = useTheme()
   const logo = resolvedTheme === 'dark' ? darkVisitinLogo : lightVisitinLogo
   return (
@@ -156,7 +183,7 @@ function Brand({ workspace = 'collection' }: { workspace?: 'collection' | 'credi
       <div className="brand-mark" aria-hidden="true"><img className="brand-symbol-image" src={logo} alt="" /></div>
       <div className="brand-copy">
         <span className="brand-name">Visitin</span>
-        <span className="brand-subtitle">{workspace === 'credit' ? 'Kredit' : 'Hapus Buku'}</span>
+        <span className="brand-subtitle">{workspace === 'credit' ? 'Kredit' : workspace === 'admin' ? 'Administrasi' : 'Hapus Buku'}</span>
       </div>
     </div>
   )
@@ -192,7 +219,7 @@ type SidebarNavigationProps = {
 
 function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onLogout, themeIsDark, loggingOut, profileName, profileRole }: SidebarNavigationProps) {
   const { pathname } = useLocation()
-  const workspace = isCreditWorkspacePath(pathname) ? 'credit' : 'collection'
+  const workspace = isAdminWorkspacePath(pathname) ? 'admin' : isCreditWorkspacePath(pathname) ? 'credit' : 'collection'
   const menuAccess = appContext?.menuAccess
   const hasAccountHandle = appContext?.accountHandle?.ph === true
   const auditLogOnly = appContext?.auditLogOnly === true
@@ -205,9 +232,9 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
   const canViewPhReport = menuAccess?.phReport !== false
   const canViewMappingProgress = menuAccess?.phMappingProgress !== false
   return <>
-    <nav className="sidebar-nav" aria-label={workspace === 'credit' ? 'Navigasi Kredit' : 'Navigasi Hapus Buku'}>
+    <nav className="sidebar-nav" aria-label={workspace === 'credit' ? 'Navigasi Kredit' : workspace === 'admin' ? 'Navigasi Administrasi' : 'Navigasi Hapus Buku'}>
       {auditLogOnly && <div className="nav-group">
-        <span className="nav-group-label">Keamanan</span>
+        <span className="nav-group-label">Administrasi</span>
         <NavLink to="/audit-log" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.auditLog}>
           <ScrollText size={18} /> <span className="nav-label">{collectionNavigationLabels.auditLog}</span>
         </NavLink>
@@ -227,11 +254,11 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
 
       {!auditLogOnly && workspace === 'credit' && (canViewCreditVisits || visibleCreditLinks.length > 0) && <div className="nav-group">
         <span className="nav-group-label">Collection Kredit</span>
-        {canViewCreditVisits && <NavLink to="/collection/kredit/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.creditVisits}>
+        {canViewCreditVisits && <NavLink to="/kredit/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.creditVisits}>
           <ClipboardClock size={18} /> <span className="nav-label">{collectionNavigationLabels.creditVisits}</span>
         </NavLink>}
         {visibleCreditLinks.map(({ line, icon: Icon }) => (
-          <NavLink key={line} to={`/collection/${line}`} onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={lineInfo[line].label}>
+          <NavLink key={line} to={`/kredit/${line}`} onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={lineInfo[line].label}>
             <Icon size={18} /> <span className="nav-label">{lineInfo[line].label}</span>
           </NavLink>
         ))}
@@ -242,23 +269,23 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
         {menuAccess?.dashboard !== false && <NavLink to="/" end onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.dashboard}>
           <LayoutDashboard size={18} /> <span className="nav-label">{collectionNavigationLabels.dashboard}</span>
         </NavLink>}
-        {hasAccountHandle && <NavLink to="/account-handle" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.accountHandle}>
+        {hasAccountHandle && <NavLink to="/hapus-buku/account-handle" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.accountHandle}>
           <BriefcaseBusiness size={18} /> <span className="nav-label">{collectionNavigationLabels.accountHandle}</span>
         </NavLink>}
       </div>}
 
       {!auditLogOnly && workspace === 'collection' && (menuAccess?.phVisits !== false || menuAccess?.phPromises === true || canViewPhReport || canViewMappingProgress) && <div className="nav-group">
         <span className="nav-group-label">Aktivitas</span>
-        {menuAccess?.phVisits !== false && <NavLink to="/collection/hapus-buku/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phVisits}>
+        {menuAccess?.phVisits !== false && <NavLink to="/hapus-buku/kunjungan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phVisits}>
           <ClipboardClock size={18} /> <span className="nav-label">{collectionNavigationLabels.phVisits}</span>
         </NavLink>}
-        {menuAccess?.phPromises === true && <NavLink to="/collection/janji-bayar" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Janji Bayar">
+        {menuAccess?.phPromises === true && <NavLink to="/hapus-buku/janji-bayar" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Janji Bayar">
           <CalendarClock size={18} /> <span className="nav-label">Janji Bayar</span>
         </NavLink>}
-        {canViewPhReport && <NavLink to="/collection/hapus-buku/laporan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phReport}>
+        {canViewPhReport && <NavLink to="/hapus-buku/laporan" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phReport}>
           <ClipboardCheck size={18} /> <span className="nav-label">{collectionNavigationLabels.phReport}</span>
         </NavLink>}
-        {canViewMappingProgress && <NavLink to="/collection/hapus-buku/progres-mapping" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phMappingProgress}>
+        {canViewMappingProgress && <NavLink to="/hapus-buku/progres-mapping" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phMappingProgress}>
           <UsersRound size={18} /> <span className="nav-label">{collectionNavigationLabels.phMappingProgress}</span>
         </NavLink>}
       </div>}
@@ -269,9 +296,9 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
           <span className="nav-group-count">{visibleCollectionLinks.length}</span>
         </div>
         {visibleCollectionLinks.map(({ line, icon: Icon }) => (
-          <NavLink key={line} to={`/collection/${line}`} onClick={onNavigate} data-grid-active={line === 'hapus-buku' ? String(pathname === '/collection/hapus-buku' || (pathname.startsWith('/collection/hapus-buku/') && !pathname.includes('/kunjungan') && !pathname.includes('/progres-mapping') && !pathname.includes('/laporan'))) : undefined} className={({ isActive }) => {
+          <NavLink key={line} to={line === 'hapus-buku' ? '/hapus-buku' : `/kredit/${line}`} onClick={onNavigate} data-grid-active={line === 'hapus-buku' ? String(pathname === '/hapus-buku' || (pathname.startsWith('/hapus-buku/') && !pathname.includes('/kunjungan') && !pathname.includes('/progres-mapping') && !pathname.includes('/laporan') && !pathname.includes('/janji-bayar') && !pathname.includes('/hapus-buku/account-handle'))) : undefined} className={({ isActive }) => {
             const lineActive = line === 'hapus-buku'
-              ? pathname === '/collection/hapus-buku' || (pathname.startsWith('/collection/hapus-buku/') && !pathname.includes('/kunjungan') && !pathname.includes('/progres-mapping') && !pathname.includes('/laporan'))
+              ? pathname === '/hapus-buku' || (pathname.startsWith('/hapus-buku/') && !pathname.includes('/kunjungan') && !pathname.includes('/progres-mapping') && !pathname.includes('/laporan') && !pathname.includes('/janji-bayar') && !pathname.includes('/hapus-buku/account-handle'))
               : isActive
             return `nav-link collection-nav-link${lineActive ? ' active' : ''}`
           }} title={lineInfo[line].label}>
@@ -281,21 +308,17 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
         ))}
       </div>}
 
-      {!auditLogOnly && workspace === 'collection' && (appContext?.canAccessRbacMatrix || canAccessPhClosingData()) && <div className="nav-group">
+      {!auditLogOnly && workspace === 'admin' && (appContext?.canAccessRbacMatrix || canAccessPhClosingData() || appContext?.canViewAuditLog) && <div className="nav-group">
         <span className="nav-group-label">Administrasi</span>
-        {appContext?.canAccessRbacMatrix && <a className="nav-link" href={`${(appContext.basePath || '').replace(/\/$/, '')}/setting_rbac`} onClick={onNavigate} title={collectionNavigationLabels.accessMatrix}>
+        {appContext?.canAccessRbacMatrix && <NavLink to="/setting_rbac" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.accessMatrix}>
           <Settings2 size={18} /> <span className="nav-label">{collectionNavigationLabels.accessMatrix}</span>
-        </a>}
+        </NavLink>}
         {canAccessPhClosingData() && <NavLink to="/admin/data-hapus-buku" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phClosingData}>
           <Database size={18} /> <span className="nav-label">{collectionNavigationLabels.phClosingData}</span>
         </NavLink>}
-      </div>}
-
-      {!auditLogOnly && workspace === 'collection' && appContext?.canViewAuditLog && <div className="nav-group">
-        <span className="nav-group-label">Keamanan</span>
-        <NavLink to="/audit-log" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.auditLog}>
+        {appContext?.canViewAuditLog && <NavLink to="/audit-log" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.auditLog}>
           <ScrollText size={18} /> <span className="nav-label">{collectionNavigationLabels.auditLog}</span>
-        </NavLink>
+        </NavLink>}
       </div>}
 
     </nav>
@@ -325,11 +348,11 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
 
 function pageLabel(pathname: string) {
   if (isCreditWorkspacePath(pathname)) {
-    if (pathname.startsWith('/collection/kredit/kunjungan')) {
+    if (pathname.startsWith('/collection/kredit/kunjungan') || pathname.startsWith('/kredit/kunjungan')) {
       const segments = pathname.split('/').filter(Boolean)
-      return { section: 'Kredit', title: segments[3] ? 'Detail Kunjungan Kredit' : collectionNavigationLabels.creditVisits }
+      return { section: 'Kredit', title: pathname.startsWith('/kredit/') ? (segments[2] ? 'Detail Kunjungan Kredit' : collectionNavigationLabels.creditVisits) : (segments[3] ? 'Detail Kunjungan Kredit' : collectionNavigationLabels.creditVisits) }
     }
-    const creditCollectionMatch = pathname.match(/^\/collection\/(be|fe|sc)(?:\/|$)/)
+    const creditCollectionMatch = pathname.match(/^\/(?:collection\/)?(be|fe|sc)(?:\/|$)/) || pathname.match(/^\/kredit\/(be|fe|sc)(?:\/|$)/)
     if (creditCollectionMatch) {
       const line = creditCollectionMatch[1] as 'be' | 'fe' | 'sc'
       return { section: 'Kredit', title: lineInfo[line].label }
@@ -337,10 +360,17 @@ function pageLabel(pathname: string) {
     const item = [...creditMenuItems].reverse().find(({ path }) => pathname === path || (path !== '/credit' && pathname.startsWith(`${path}/`)))
     return { section: 'Kredit', title: item?.label || creditMenuItems[0].label }
   }
-  if (pathname === '/audit-log') return { section: 'Keamanan', title: 'Audit Log' }
-  if (pathname === '/account-handle') return { section: 'Hapus Buku', title: 'Account Handle' }
-  if (pathname === '/') return { section: 'Hapus Buku', title: collectionNavigationLabels.dashboard }
-  const segments = pathname.split('/').filter(Boolean)
+  const resolvedPathname = pathname.startsWith('/hapus-buku/account-handle')
+    ? pathname.replace(/^\/hapus-buku/, '')
+    : pathname === '/hapus-buku/janji-bayar' || pathname.startsWith('/hapus-buku/janji-bayar/')
+      ? pathname.replace(/^\/hapus-buku\/janji-bayar/, '/collection/janji-bayar')
+      : pathname.startsWith('/hapus-buku')
+        ? pathname.replace(/^\/hapus-buku/, '/collection/hapus-buku')
+        : pathname
+  if (resolvedPathname === '/audit-log') return { section: 'Administrasi', title: 'Audit Log' }
+  if (resolvedPathname === '/account-handle') return { section: 'Hapus Buku', title: 'Account Handle' }
+  if (resolvedPathname === '/') return { section: 'Hapus Buku', title: collectionNavigationLabels.dashboard }
+  const segments = resolvedPathname.split('/').filter(Boolean)
   if (segments[0] === 'account-handle' && segments[1] === 'ph') {
     if (segments.includes('riwayat')) return { section: 'Hapus Buku', title: 'Riwayat kunjungan' }
     if (segments.includes('kunjungan')) return { section: 'Hapus Buku', title: segments.includes('new') ? 'Catat kunjungan' : 'Detail kunjungan' }
@@ -377,7 +407,7 @@ function pageLabel(pathname: string) {
 
 function Sidebar({ compact = false, onProfile, onToggleTheme, onReload, onLogout, themeIsDark, loggingOut, profileName, profileRole }: { compact?: boolean } & Omit<SidebarNavigationProps, 'onNavigate'>) {
   const { pathname } = useLocation()
-  const workspace = isCreditWorkspacePath(pathname) ? 'credit' : 'collection'
+  const workspace = isAdminWorkspacePath(pathname) ? 'admin' : isCreditWorkspacePath(pathname) ? 'credit' : 'collection'
   return (
     <aside className={`app-sidebar${compact ? ' mobile-sidebar' : ''}`}>
       <div className="sidebar-brand-row">
@@ -392,26 +422,32 @@ function WorkspaceRail({ compact = false, onNavigate }: { compact?: boolean; onN
   const { pathname } = useLocation()
   const { resolvedTheme } = useTheme()
   const creditActive = isCreditWorkspacePath(pathname)
+  const adminActive = isAdminWorkspacePath(pathname)
   const collectionAvailable = collectionPhWorkspaceAvailable()
   const creditAvailable = hasCreditWorkspaceAccess()
+  const adminAvailable = adminWorkspaceAvailable()
   const creditTarget = creditWorkspaceTarget()
   const collectionTarget = collectionPhWorkspaceTarget()
+  const adminTarget = adminWorkspaceTarget()
   const logo = resolvedTheme === 'dark' ? darkVisitinLogo : lightVisitinLogo
   return <nav className={`workspace-rail${compact ? ' workspace-rail-compact' : ''}`} aria-label="Area Visitin">
-      {!compact && <Link className="workspace-rail-brand" to={collectionTarget} aria-label="Visitin"><img src={logo} alt="" /></Link>}
+      {!compact && <Link className="workspace-rail-brand" to={collectionAvailable ? collectionTarget : adminTarget} aria-label="Visitin"><img src={logo} alt="" /></Link>}
     <div className="workspace-rail-items">
-      {collectionAvailable && <Link to={collectionTarget} onClick={onNavigate} className={`workspace-rail-item${!creditActive ? ' active' : ''}`} aria-current={!creditActive ? 'page' : undefined} title="Hapus Buku">
+      {collectionAvailable && <Link to={collectionTarget} onClick={onNavigate} className={`workspace-rail-item${!creditActive && !adminActive ? ' active' : ''}`} aria-current={!creditActive && !adminActive ? 'page' : undefined} title="Hapus Buku">
         <PanelsTopLeft size={19} /><span>Hapus Buku</span>
       </Link>}
       {creditAvailable && <Link to={creditTarget} onClick={onNavigate} className={`workspace-rail-item${creditActive ? ' active' : ''}`} aria-current={creditActive ? 'page' : undefined} title="Kredit">
         <Landmark size={19} /><span>Kredit</span>
+      </Link>}
+      {adminAvailable && <Link to={adminTarget} onClick={onNavigate} className={`workspace-rail-item${adminActive ? ' active' : ''}`} aria-current={adminActive ? 'page' : undefined} title="Administrasi">
+        <Settings2 size={19} /><span>Admin</span>
       </Link>}
     </div>
   </nav>
 }
 
 function shouldShowWorkspaceRail() {
-  return collectionPhWorkspaceAvailable() && hasCreditWorkspaceAccess()
+  return availableWorkspaceCount() > 1
 }
 
 export function AppShell() {
@@ -433,14 +469,20 @@ export function AppShell() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const isCreditWorkspace = isCreditWorkspacePath(pathname)
+  const isAdminWorkspace = isAdminWorkspacePath(pathname)
+  const activeWorkspace = isAdminWorkspace ? 'admin' : isCreditWorkspace ? 'credit' : 'collection'
   const collectionTarget = collectionPhWorkspaceTarget()
   const canOpenCredit = hasCreditWorkspaceAccess()
   const canOpenCollection = collectionPhWorkspaceAvailable()
+  const canOpenAdmin = adminWorkspaceAvailable()
   const showDemoNotice = demoIdentity.isPreview
     && !appContext?.auditLogOnly
-    && !pathname.startsWith('/collection/')
     && !pathname.startsWith('/credit')
-    && pathname !== '/account-handle'
+    && !pathname.startsWith('/admin/')
+    && !pathname.startsWith('/kredit/')
+    && !pathname.startsWith('/hapus-buku/')
+    && pathname !== '/hapus-buku'
+    && pathname !== '/hapus-buku/account-handle'
     && pathname !== '/setting_rbac'
     && pathname !== '/audit-log'
   const displayName = appContext?.user?.name || demoIdentity.name
@@ -572,19 +614,19 @@ export function AppShell() {
   ]
 
   return (
-    <div className={`app-frame${sidebarCollapsed ? ' sidebar-collapsed' : ''}${isCreditWorkspace ? ' workspace-credit' : appContext?.auditLogOnly ? ' workspace-audit-only' : ' workspace-collection'}${!appContext?.auditLogOnly && !shouldShowWorkspaceRail() ? ' workspace-rail-hidden' : ''}`}>
+    <div className={`app-frame${sidebarCollapsed ? ' sidebar-collapsed' : ''}${appContext?.auditLogOnly ? ' workspace-audit-only' : isAdminWorkspace ? ' workspace-admin' : isCreditWorkspace ? ' workspace-credit' : ' workspace-collection'}${!appContext?.auditLogOnly && !shouldShowWorkspaceRail() ? ' workspace-rail-hidden' : ''}`}>
       {!appContext?.auditLogOnly && shouldShowWorkspaceRail() && <WorkspaceRail />}
       <Sidebar profileName={displayName} profileRole={displayRole} onProfile={() => setProfileOpen(true)} onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} themeIsDark={resolvedTheme === 'dark'} onReload={() => window.location.reload()} onLogout={() => void logout()} loggingOut={loggingOut} />
       <div className="app-main-column">
         <header className="app-topbar">
           <div className="mobile-topbar">
             <div className="mobile-navigation-pill">
-              <Button type="button" variant="ghost" size="icon" className="mobile-back-button" aria-label="Kembali" onClick={() => window.history.length > 1 ? navigate(-1) : navigate(isCreditWorkspace ? creditWorkspaceTarget() : collectionTarget)}>
+              <Button type="button" variant="ghost" size="icon" className="mobile-back-button" aria-label="Kembali" onClick={() => window.history.length > 1 ? navigate(-1) : navigate(activeWorkspace === 'credit' ? creditWorkspaceTarget() : activeWorkspace === 'admin' ? adminWorkspaceTarget() : collectionTarget)}>
                 <ChevronLeft size={21} />
               </Button>
-              {(canOpenCollection || canOpenCredit) && <>
+              {!appContext?.auditLogOnly && availableWorkspaceCount() > 1 && <>
                 <span className="mobile-navigation-divider" aria-hidden="true" />
-                <Button type="button" variant="ghost" size="icon" className="mobile-area-switch" onClick={() => setAreaPickerOpen(true)} aria-haspopup="dialog" aria-label={`Pilih area. Saat ini ${isCreditWorkspace ? 'Kredit' : 'Hapus Buku'}`}>
+                <Button type="button" variant="ghost" size="icon" className="mobile-area-switch" onClick={() => setAreaPickerOpen(true)} aria-haspopup="dialog" aria-label={`Pilih area. Saat ini ${activeWorkspace === 'credit' ? 'Kredit' : activeWorkspace === 'admin' ? 'Administrasi' : 'Hapus Buku'}`}>
                   <ArrowLeftRight size={17} />
                 </Button>
               </>}
@@ -599,7 +641,7 @@ export function AppShell() {
                 <Button variant="outline" size="icon" className="mobile-menu-trigger" aria-label="Buka menu"><Menu size={18} /></Button>
               </SheetTrigger>
               <SheetContent side="bottom" className="mobile-nav-sheet mobile-menu-sheet" showCloseButton={false}>
-                <SheetTitle className="sr-only">Menu {isCreditWorkspace ? 'Kredit' : 'Hapus Buku'}</SheetTitle>
+                <SheetTitle className="sr-only">Menu {isCreditWorkspace ? 'Kredit' : isAdminWorkspace ? 'Administrasi' : 'Hapus Buku'}</SheetTitle>
                 <SidebarNavigation
                   onNavigate={() => setMobileOpen(false)}
                   onProfile={() => { setProfileOpen(true); setMobileOpen(false) }}
@@ -636,8 +678,8 @@ export function AppShell() {
                   const days = daysUntilDate(item.tanggal_janji, notificationToday)
                   const params = new URLSearchParams({ created: item.closing_date, actual_date: notificationToday })
                   const href = notificationAssignedOnly
-                    ? `/account-handle/ph/${encodeURIComponent(item.nomor_rekening)}?${params.toString()}`
-                    : `/collection/hapus-buku/${encodeURIComponent(item.nomor_rekening)}?${params.toString()}`
+                    ? `/hapus-buku/account-handle/ph/${encodeURIComponent(item.nomor_rekening)}?${params.toString()}`
+                    : `/hapus-buku/${encodeURIComponent(item.nomor_rekening)}?${params.toString()}`
                   return <Link key={`${item.visit_id}-${item.nomor_rekening}`} to={href} className="ptp-notification-item" onClick={() => setNotificationOpen(false)}>
                     <span className={`ptp-notification-due${days === 0 ? ' is-today' : ''}`}>{promiseDueLabel(days)}</span>
                     <span className="ptp-notification-copy"><strong>{item.nama_nasabah || item.nomor_rekening}</strong><small>{item.nomor_rekening} · {item.kode_kantor}{item.nama_kantor ? ` ${item.nama_kantor}` : ''}</small><small>Janji {formatPhDate(item.tanggal_janji)} · {formatPhCurrency(item.nominal_janji)}</small><small>Petugas: {item.employee_name || item.employee_id}</small></span>
@@ -664,29 +706,36 @@ export function AppShell() {
             <DialogDescription>Pindah ke ruang kerja yang ingin kamu buka.</DialogDescription>
           </DialogHeader>
           <div className="mobile-area-options">
-            {canOpenCollection && <Button asChild type="button" variant={!isCreditWorkspace ? 'secondary' : 'outline'} className="mobile-area-option" aria-current={!isCreditWorkspace ? 'page' : undefined}>
-              <Link to={collectionTarget} onClick={() => setAreaPickerOpen(false)}><PanelsTopLeft size={18} /><span>Hapus Buku</span>{!isCreditWorkspace && <span className="mobile-area-current">Aktif</span>}</Link>
+            {canOpenCollection && <Button asChild type="button" variant={activeWorkspace === 'collection' ? 'secondary' : 'outline'} className="mobile-area-option" aria-current={activeWorkspace === 'collection' ? 'page' : undefined}>
+              <Link to={collectionTarget} onClick={() => setAreaPickerOpen(false)}><PanelsTopLeft size={18} /><span>Hapus Buku</span>{activeWorkspace === 'collection' && <span className="mobile-area-current">Aktif</span>}</Link>
             </Button>}
-            {canOpenCredit && <Button asChild type="button" variant={isCreditWorkspace ? 'secondary' : 'outline'} className="mobile-area-option" aria-current={isCreditWorkspace ? 'page' : undefined}>
-              <Link to={creditWorkspaceTarget()} onClick={() => setAreaPickerOpen(false)}><Landmark size={18} /><span>Kredit</span>{isCreditWorkspace && <span className="mobile-area-current">Aktif</span>}</Link>
+            {canOpenCredit && <Button asChild type="button" variant={activeWorkspace === 'credit' ? 'secondary' : 'outline'} className="mobile-area-option" aria-current={activeWorkspace === 'credit' ? 'page' : undefined}>
+              <Link to={creditWorkspaceTarget()} onClick={() => setAreaPickerOpen(false)}><Landmark size={18} /><span>Kredit</span>{activeWorkspace === 'credit' && <span className="mobile-area-current">Aktif</span>}</Link>
+            </Button>}
+            {canOpenAdmin && <Button asChild type="button" variant={activeWorkspace === 'admin' ? 'secondary' : 'outline'} className="mobile-area-option" aria-current={activeWorkspace === 'admin' ? 'page' : undefined}>
+              <Link to={adminWorkspaceTarget()} onClick={() => setAreaPickerOpen(false)}><Settings2 size={18} /><span>Administrasi</span>{activeWorkspace === 'admin' && <span className="mobile-area-current">Aktif</span>}</Link>
             </Button>}
           </div>
         </DialogContent>
       </Dialog>
       {!appContext?.auditLogOnly && <nav className="mobile-bottom-nav" aria-label="Navigasi utama">
         <div className="mobile-bottom-nav-inner">
-          {isCreditWorkspace ? <>
+          {isAdminWorkspace ? <>
+            {appContext?.canAccessRbacMatrix && <NavLink to="/setting_rbac" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><Settings2 size={19} /><span>Akses Menu</span></NavLink>}
+            {canAccessPhClosingData() && <NavLink to="/admin/data-hapus-buku" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><Database size={19} /><span>Data PH</span></NavLink>}
+            {appContext?.canViewAuditLog && <NavLink to="/audit-log" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><ScrollText size={19} /><span>Audit Log</span></NavLink>}
+          </> : isCreditWorkspace ? <>
             {hasCreditWorkflowAccess() && <NavLink to="/credit" end className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><LayoutDashboard size={19} /><span>Ringkasan</span></NavLink>}
             {appContext?.creditAccess?.canViewReferrals && <NavLink to="/credit/referrals" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><BriefcaseBusiness size={19} /><span>Prospek</span></NavLink>}
             {appContext?.creditAccess?.canViewPipeline && <NavLink to="/credit/pipeline" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><Landmark size={19} /><span>Pipeline</span></NavLink>}
-            {!hasCreditWorkflowAccess() && canViewCreditCollectionVisit() && <NavLink to="/collection/kredit/kunjungan" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><ClipboardClock size={19} /><span>Rekap Kredit</span></NavLink>}
-            {!hasCreditWorkflowAccess() && !canViewCreditCollectionVisit() && visibleCreditCollectionLines()[0] && <NavLink to={`/collection/${visibleCreditCollectionLines()[0]}`} className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><Landmark size={19} /><span>{lineInfo[visibleCreditCollectionLines()[0]].short}</span></NavLink>}
+            {!hasCreditWorkflowAccess() && canViewCreditCollectionVisit() && <NavLink to="/kredit/kunjungan" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><ClipboardClock size={19} /><span>Rekap Kredit</span></NavLink>}
+            {!hasCreditWorkflowAccess() && !canViewCreditCollectionVisit() && visibleCreditCollectionLines()[0] && <NavLink to={`/kredit/${visibleCreditCollectionLines()[0]}`} className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><Landmark size={19} /><span>{lineInfo[visibleCreditCollectionLines()[0]].short}</span></NavLink>}
           </> : <>
             {appContext?.menuAccess?.dashboard !== false && <NavLink to="/" end className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><LayoutDashboard size={19} /><span>Dashboard</span></NavLink>}
-            {appContext?.menuAccess?.phVisits !== false && <NavLink to="/collection/hapus-buku/kunjungan" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><ClipboardClock size={19} /><span>Rekap kunjungan PH</span></NavLink>}
-            {appContext?.menuAccess?.phPromises === true && <NavLink to="/collection/janji-bayar" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><CalendarClock size={19} /><span>Janji Bayar</span></NavLink>}
-            {appContext?.menuAccess?.phMappingProgress !== false && <NavLink to="/collection/hapus-buku/progres-mapping" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><UsersRound size={19} /><span>Progres Mapping PH</span></NavLink>}
-            {appContext?.menuAccess?.collection?.['hapus-buku'] !== false && <NavLink to="/collection/hapus-buku" className={() => `mobile-bottom-link${pathname.startsWith('/collection/hapus-buku') && !pathname.includes('/kunjungan') && !pathname.includes('/progres-mapping') && !pathname.includes('/laporan') ? ' active' : ''}`}><HandCoins size={19} /><span>Hapus Buku</span></NavLink>}
+            {appContext?.menuAccess?.phVisits !== false && <NavLink to="/hapus-buku/kunjungan" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><ClipboardClock size={19} /><span>Rekap kunjungan PH</span></NavLink>}
+            {appContext?.menuAccess?.phPromises === true && <NavLink to="/hapus-buku/janji-bayar" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><CalendarClock size={19} /><span>Janji Bayar</span></NavLink>}
+            {appContext?.menuAccess?.phMappingProgress !== false && <NavLink to="/hapus-buku/progres-mapping" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><UsersRound size={19} /><span>Progres Mapping PH</span></NavLink>}
+            {appContext?.menuAccess?.collection?.['hapus-buku'] !== false && <NavLink to="/hapus-buku" className={() => `mobile-bottom-link${pathname === '/hapus-buku' || (pathname.startsWith('/hapus-buku/') && !pathname.includes('/kunjungan') && !pathname.includes('/progres-mapping') && !pathname.includes('/laporan') && !pathname.includes('/janji-bayar') && !pathname.includes('/hapus-buku/account-handle')) ? ' active' : ''}`}><HandCoins size={19} /><span>Hapus Buku</span></NavLink>}
           </>}
           <button type="button" className="mobile-bottom-link" onClick={() => setMobileOpen(true)} aria-label="Buka menu lainnya"><MoreHorizontal size={19} /><span>Lainnya</span></button>
         </div>

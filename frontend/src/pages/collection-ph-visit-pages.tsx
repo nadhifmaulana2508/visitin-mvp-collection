@@ -107,8 +107,8 @@ function parseIntegerAmountInput(value: string) {
 
 function accountPath(account: string, assignedOnly = false) {
   return assignedOnly
-    ? `/account-handle/ph/${encodeURIComponent(account)}`
-    : `/collection/hapus-buku/${encodeURIComponent(account)}`
+    ? `/hapus-buku/account-handle/ph/${encodeURIComponent(account)}`
+    : `/hapus-buku/${encodeURIComponent(account)}`
 }
 
 function withRangeQuery(path: string, rangeQuery: string) {
@@ -380,7 +380,7 @@ function AccountRequestState({ state, message, basePath, assignedOnly = false }:
     <strong>{title}</strong>
     <p>{message || 'Coba lagi atau kembali ke daftar PH.'}</p>
     {unauthorized && <Button variant="outline" onClick={() => window.location.assign(`${basePath}/login`)}>Login kembali</Button>}
-    <Button asChild variant="ghost"><Link to={assignedOnly ? '/account-handle' : '/collection/hapus-buku'}><ArrowLeft size={15} /> Kembali ke daftar PH</Link></Button>
+    <Button asChild variant="ghost"><Link to={assignedOnly ? '/hapus-buku/account-handle' : '/hapus-buku'}><ArrowLeft size={15} /> Kembali ke daftar PH</Link></Button>
   </CardContent></Card>
 }
 
@@ -520,7 +520,7 @@ function PhVisitRequestState({ state, message, basePath, title = 'Kunjungan tida
   return <Card className="ph-request-card"><CardContent className="ph-request-state" role="alert">
     <Icon size={20} aria-hidden="true" /><strong>{heading}</strong><p>{message || 'Coba lagi atau kembali ke daftar PH.'}</p>
     {unauthorized && <Button variant="outline" onClick={() => window.location.assign(`${basePath}/login`)}>Login kembali</Button>}
-    <Button asChild variant="ghost"><Link to={assignedOnly ? '/account-handle' : '/collection/hapus-buku'}><ArrowLeft size={15} /> Kembali ke daftar PH</Link></Button>
+    <Button asChild variant="ghost"><Link to={assignedOnly ? '/hapus-buku/account-handle' : '/hapus-buku'}><ArrowLeft size={15} /> Kembali ke daftar PH</Link></Button>
   </CardContent></Card>
 }
 
@@ -617,7 +617,7 @@ export function CollectionPhVisitDetailPage({ assignedOnly = false }: { assigned
   const { account = '', visitId = '' } = useParams()
   const [detailParams] = useSearchParams()
   const requestedReturnTo = detailParams.get('return_to') || ''
-  const recapReturnTo = requestedReturnTo.startsWith('/collection/hapus-buku/kunjungan?') ? requestedReturnTo : ''
+  const recapReturnTo = requestedReturnTo.startsWith('/hapus-buku/kunjungan?') ? requestedReturnTo : ''
   const { state, debtor, errorMessage, basePath, rangeQuery } = usePhDebtor(account, assignedOnly)
   const visitQuery = usePhVisitDetail(visitId, assignedOnly)
 
@@ -1367,7 +1367,7 @@ export function CollectionPhVisitRecapPage() {
   if (!data) return <PhPageLoading />
 
   const { items, summary, employees, offices, korwils, regions, pagination, amount_call: amountCall } = data
-  const recapReturnTo = `/collection/hapus-buku/kunjungan?${paramsKey}`
+  const recapReturnTo = `/hapus-buku/kunjungan?${paramsKey}`
   const visitDetailParams = new URLSearchParams(paramsKey)
   visitDetailParams.set('return_to', recapReturnTo)
   const visitDetailQuery = visitDetailParams.toString()
@@ -1519,7 +1519,7 @@ function PhPageLoading() {
 }
 
 function PhNotFound({ assignedOnly = false }: { assignedOnly?: boolean }) {
-  return <Card className="ph-request-card"><CardContent className="ph-request-state"><Search size={20} /><strong>Rekening PH tidak ditemukan</strong><p>Rekening mungkin tidak tersedia atau berada di luar cakupan akses akun.</p><Button asChild variant="outline"><Link to={assignedOnly ? '/account-handle' : '/collection/hapus-buku'}><ArrowLeft size={15} /> Kembali ke daftar PH</Link></Button></CardContent></Card>
+  return <Card className="ph-request-card"><CardContent className="ph-request-state"><Search size={20} /><strong>Rekening PH tidak ditemukan</strong><p>Rekening mungkin tidak tersedia atau berada di luar cakupan akses akun.</p><Button asChild variant="outline"><Link to={assignedOnly ? '/hapus-buku/account-handle' : '/hapus-buku'}><ArrowLeft size={15} /> Kembali ke daftar PH</Link></Button></CardContent></Card>
 }
 
 function PhVisitNotFound({ account, assignedOnly = false }: { account: string; assignedOnly?: boolean }) {

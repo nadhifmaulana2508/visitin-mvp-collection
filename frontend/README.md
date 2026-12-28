@@ -22,4 +22,4 @@ Dengan Apache/XAMPP dan Vite aktif, buka root aplikasi lokal. `index.php` menyaj
 
 Daftar Hapus Buku lokal memakai tabel `collection_ph_unhandled` melalui endpoint sesi PHP `collection_ph_list`. Endpoint hanya aktif untuk host loopback ketika `COLLECTION_PH_LOCAL_DATA_ENABLED=true`, dan tetap memeriksa izin menu Hapus Buku dari RBAC. Salin pengaturan ini hanya ke environment lokal; `.env.example` sengaja menonaktifkannya.
 
-Rute prototipe: `/collection/hapus-buku`, `/collection/be`, `/collection/fe`, dan `/collection/sc`. Detail, form aktivitas, serta riwayat dapat dibuka melalui tautan di daftar.
+Rute Hapus Buku: `/hapus-buku`, `/hapus-buku/kunjungan`, `/hapus-buku/janji-bayar`, `/hapus-buku/laporan`, `/hapus-buku/progres-mapping`, dan `/hapus-buku/account-handle`. Menu BE, FE, dan SC berada di area Kredit. Rute lama Hapus Buku tetap mengalihkan ke alamat baru.

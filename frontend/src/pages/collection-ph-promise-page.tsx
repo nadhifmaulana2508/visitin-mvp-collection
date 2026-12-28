@@ -125,7 +125,7 @@ export function CollectionPhPromisePage() {
       accessorKey: 'nama_nasabah',
       header: 'Debitur',
       meta: { mobileRole: 'title', mobileLabel: 'Debitur' },
-      cell: ({ row }) => <Link className="ph-promise-debtor" to={`/collection/hapus-buku/${encodeURIComponent(row.original.nomor_rekening)}`}><strong>{row.original.nama_nasabah || row.original.nomor_rekening}</strong><span>{row.original.nomor_rekening} · {row.original.nama_kantor || row.original.kode_kantor}</span></Link>,
+      cell: ({ row }) => <Link className="ph-promise-debtor" to={`/hapus-buku/${encodeURIComponent(row.original.nomor_rekening)}`}><strong>{row.original.nama_nasabah || row.original.nomor_rekening}</strong><span>{row.original.nomor_rekening} · {row.original.nama_kantor || row.original.kode_kantor}</span></Link>,
     },
     {
       id: 'due',
@@ -176,7 +176,7 @@ export function CollectionPhPromisePage() {
       header: 'Detail debitur',
       enableSorting: false,
       meta: { mobileRole: 'actions', mobileLabel: 'Sumber kunjungan' },
-      cell: ({ row }) => <Link className="ph-promise-open" to={`/collection/hapus-buku/${encodeURIComponent(row.original.nomor_rekening)}`} aria-label={`Buka detail debitur ${row.original.nama_nasabah}`}><ArrowUpRight size={17} /></Link>,
+      cell: ({ row }) => <Link className="ph-promise-open" to={`/hapus-buku/${encodeURIComponent(row.original.nomor_rekening)}`} aria-label={`Buka detail debitur ${row.original.nama_nasabah}`}><ArrowUpRight size={17} /></Link>,
     },
   ], [query.data?.amount_call_actual_date, today])
 

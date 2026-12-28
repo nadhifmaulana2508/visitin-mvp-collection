@@ -33,8 +33,6 @@ const CollectionCreditVisitDetailPage = lazy(() => import('@/pages/collection-cr
 const DebtorDetailPage = lazy(() => import('@/pages/collection-pages').then((module) => ({ default: module.DebtorDetailPage })))
 const CollectionHistoryPage = lazy(() => import('@/pages/collection-pages').then((module) => ({ default: module.CollectionHistoryPage })))
 const CollectionActivityPage = lazy(() => import('@/pages/collection-pages').then((module) => ({ default: module.CollectionActivityPage })))
-const VisitRecapPage = lazy(() => import('@/pages/visit-pages').then((module) => ({ default: module.VisitRecapPage })))
-const VisitDetailPage = lazy(() => import('@/pages/visit-pages').then((module) => ({ default: module.VisitDetailPage })))
 const VisitFormPage = lazy(() => import('@/pages/visit-pages').then((module) => ({ default: module.VisitFormPage })))
 const RbacAdminPage = lazy(() => import('@/pages/rbac-admin-page').then((module) => ({ default: module.RbacAdminPage })))
 const AuditLogPage = lazy(() => import('@/pages/audit-log-page').then((module) => ({ default: module.AuditLogPage })))
@@ -46,9 +44,9 @@ function AppRouteShell() {
   const location = useLocation()
   if (appContext?.auditLogOnly && location.pathname !== '/audit-log') return <Navigate to="/audit-log" replace />
   if (!appContext?.canViewAuditLog && location.pathname === '/audit-log') return <Navigate to={firstAccessiblePath()} replace />
-  const creditCollectionPath = /^\/collection\/(?:kredit\/kunjungan|be|fe|sc)(?:\/|$)/.test(location.pathname)
-  const collectionPath = (location.pathname === '/' || location.pathname.startsWith('/collection/') || location.pathname.startsWith('/account-handle')) && !creditCollectionPath
-  if (location.pathname.startsWith('/credit') && appContext?.menuAccess?.creditWorkspace === false) return <Navigate to={firstAccessiblePath()} replace />
+  const creditCollectionPath = location.pathname.startsWith('/kredit/') || /^\/collection\/(?:kredit\/kunjungan|be|fe|sc)(?:\/|$)/.test(location.pathname)
+  const collectionPath = (location.pathname === '/' || location.pathname.startsWith('/collection/') || location.pathname.startsWith('/account-handle') || location.pathname === '/hapus-buku' || location.pathname.startsWith('/hapus-buku/')) && !creditCollectionPath
+  if ((location.pathname.startsWith('/credit') || location.pathname.startsWith('/kredit/')) && appContext?.menuAccess?.creditWorkspace === false) return <Navigate to={firstAccessiblePath()} replace />
   if (collectionPath && appContext?.menuAccess?.collectionWorkspace === false) return <Navigate to={firstAccessiblePath()} replace />
   return <AppShell />
 }
@@ -82,6 +80,24 @@ function RouteLoading() {
   return <div className="route-loading" role="status">Memuat tampilan…</div>
 }
 
+function LegacyHapusBukuRedirect() {
+  const { pathname, search, hash } = useLocation()
+  const target = pathname
+    .replace(/^\/collection\/hapus-buku(?=\/|$)/, '/hapus-buku')
+    .replace(/^\/collection\/janji-bayar(?=\/|$)/, '/hapus-buku/janji-bayar')
+    .replace(/^\/collection\/visits(?=\/|$)/, '/hapus-buku/kunjungan')
+    .replace(/^\/account-handle(?=\/|$)/, '/hapus-buku/account-handle')
+  return <Navigate to={`${target}${search}${hash}`} replace />
+}
+
+function LegacyCreditCollectionRedirect() {
+  const { pathname, search, hash } = useLocation()
+  const target = pathname
+    .replace(/^\/collection\/kredit\/kunjungan(?=\/|$)/, '/kredit/kunjungan')
+    .replace(/^\/collection\/(be|fe|sc)(?=\/|$)/, '/kredit/$1')
+  return <Navigate to={`${target === pathname ? '/' : target}${search}${hash}`} replace />
+}
+
 type MenuKey = 'dashboard' | 'phVisits' | 'phPromises' | 'phReport' | 'phMappingProgress' | 'hapus-buku' | 'be' | 'fe' | 'sc'
 
 function canAccessMenu(menu: MenuKey) {
@@ -99,11 +115,11 @@ function canAccessMenu(menu: MenuKey) {
 
 function firstAccessiblePath() {
   if (appContext?.menuAccess?.collectionWorkspace !== false && canAccessMenu('dashboard')) return '/'
-  if (appContext?.menuAccess?.collectionWorkspace !== false && appContext?.accountHandle?.ph === true) return '/account-handle'
-  if (canAccessMenu('phVisits')) return '/collection/hapus-buku/kunjungan'
-  if (canAccessMenu('phPromises')) return '/collection/janji-bayar'
-  if (canAccessMenu('phReport')) return '/collection/hapus-buku/laporan'
-  if (canAccessMenu('phMappingProgress')) return '/collection/hapus-buku/progres-mapping'
+  if (appContext?.menuAccess?.collectionWorkspace !== false && appContext?.accountHandle?.ph === true) return '/hapus-buku/account-handle'
+  if (canAccessMenu('phVisits')) return '/hapus-buku/kunjungan'
+  if (canAccessMenu('phPromises')) return '/hapus-buku/janji-bayar'
+  if (canAccessMenu('phReport')) return '/hapus-buku/laporan'
+  if (canAccessMenu('phMappingProgress')) return '/hapus-buku/progres-mapping'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewReferrals) return '/credit/referrals'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewPipeline) return '/credit/pipeline'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewAgenda) return '/credit/agenda'
@@ -112,11 +128,13 @@ function firstAccessiblePath() {
   const creditLineAccess = appContext?.menuAccess?.collection
   const canViewCreditVisits = appContext?.menuAccess?.creditWorkspace !== false
     && (!creditLineAccess || ['be', 'fe', 'sc'].some((line) => creditLineAccess[line as 'be' | 'fe' | 'sc'] !== false))
-  if (canViewCreditVisits) return '/collection/kredit/kunjungan'
+  if (canViewCreditVisits) return '/kredit/kunjungan'
   for (const line of ['be', 'fe', 'sc'] as const) {
-    if (canAccessMenu(line)) return `/collection/${line}`
+    if (canAccessMenu(line)) return `/kredit/${line}`
   }
-  if (canAccessMenu('hapus-buku')) return '/collection/hapus-buku'
+  if (canAccessMenu('hapus-buku')) return '/hapus-buku'
+  if (appContext?.canAccessRbacMatrix) return '/setting_rbac'
+  if (canAccessPhClosingData()) return '/admin/data-hapus-buku'
   if (appContext?.canViewAuditLog) return '/audit-log'
   return '/no-menu'
 }
@@ -189,34 +207,40 @@ function App() {
               <Route path="home" element={<Navigate to="/" replace />} />
               <Route path="setting_rbac" element={appContext?.canAccessRbacMatrix ? <Suspense fallback={<RouteLoading />}><RbacAdminPage /></Suspense> : <Navigate to="/" replace />} />
               <Route path="admin/data-hapus-buku" element={canAccessPhClosingData() ? <Suspense fallback={<RouteLoading />}><CollectionPhClosingDataPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
-              <Route path="account-handle/ph/:account/kunjungan/new" element={<VisitCreateErrorBoundary><AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage assignedOnly /></Suspense></AccountHandleGuard></VisitCreateErrorBoundary>} />
-              <Route path="account-handle/ph/:account/kunjungan/:visitId" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />
-              <Route path="account-handle/ph/:account/riwayat" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitHistoryPage assignedOnly /></Suspense></AccountHandleGuard>} />
-              <Route path="account-handle/ph/:account" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhDebtorDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />
-              <Route path="account-handle" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><AccountHandlePage /></Suspense></AccountHandleGuard>} />
-              <Route path="collection/hapus-buku/kunjungan" element={<GuardedMenu menu="phVisits"><Suspense fallback={<RouteLoading />}><CollectionPhVisitRecapPage /></Suspense></GuardedMenu>} />
-              <Route path="collection/hapus-buku/laporan" element={<GuardedMenu menu="phReport"><Suspense fallback={<RouteLoading />}><CollectionPhReportPage /></Suspense></GuardedMenu>} />
-              <Route path="collection/janji-bayar" element={<GuardedMenu menu="phPromises"><Suspense fallback={<RouteLoading />}><CollectionPhPromisePage /></Suspense></GuardedMenu>} />
-              <Route path="collection/hapus-buku/progres-mapping/:employeeId" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingAccountsPage /></Suspense></GuardedMenu>} />
-              <Route path="collection/hapus-buku/progres-mapping" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingProgressPage /></Suspense></GuardedMenu>} />
-              <Route path="collection/hapus-buku/:account/kunjungan/new" element={<VisitCreateErrorBoundary><GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage /></Suspense></GuardedMenu></VisitCreateErrorBoundary>} />
-              <Route path="collection/hapus-buku/:account/kunjungan/:visitId" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitDetailPage /></Suspense></GuardedMenu>} />
-              <Route path="collection/hapus-buku/:account/riwayat" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitHistoryPage /></Suspense></GuardedMenu>} />
-              <Route path="collection/hapus-buku/:account" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhDebtorDetailPage /></Suspense></GuardedMenu>} />
-              <Route path="collection/visits" element={<Suspense fallback={<RouteLoading />}><VisitRecapPage /></Suspense>} />
-              <Route path="collection/visits/new" element={<Suspense fallback={<RouteLoading />}><VisitFormPage /></Suspense>} />
-              <Route path="collection/visits/:activityId" element={<Suspense fallback={<RouteLoading />}><VisitDetailPage /></Suspense>} />
-              <Route path="collection/hapus-buku" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhListPage /></Suspense></GuardedMenu>} />
-              <Route path="collection/kredit/kunjungan" element={<CreditVisitGuard><Suspense fallback={<RouteLoading />}><CollectionCreditVisitRecapPage /></Suspense></CreditVisitGuard>} />
-              <Route path="collection/kredit/kunjungan/:visitId" element={<CreditVisitGuard><Suspense fallback={<RouteLoading />}><CollectionCreditVisitDetailPage /></Suspense></CreditVisitGuard>} />
-              <Route path="collection/:lineId/:kodeKantor/:noRekening/kunjungan/new" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionSegmentVisitCreatePage /></Suspense></CollectionLineGuard>} />
-              <Route path="collection/:lineId/:kodeKantor/:noRekening/riwayat" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionSegmentVisitHistoryPage /></Suspense></CollectionLineGuard>} />
-              <Route path="collection/:lineId/:kodeKantor/:noRekening" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionSegmentDetailPage /></Suspense></CollectionLineGuard>} />
-              <Route path="collection/:lineId" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionSegmentListPage /></Suspense></CollectionLineGuard>} />
-              <Route path="collection/:lineId/:debtorId" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><DebtorDetailPage /></Suspense></CollectionLineGuard>} />
-              <Route path="collection/:lineId/:debtorId/history" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionHistoryPage /></Suspense></CollectionLineGuard>} />
-              <Route path="collection/:lineId/:debtorId/visit" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><VisitFormPage /></Suspense></CollectionLineGuard>} />
-              <Route path="collection/:lineId/:debtorId/activity" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionActivityPage /></Suspense></CollectionLineGuard>} />
+              <Route path="hapus-buku/account-handle/ph/:account/kunjungan/new" element={<VisitCreateErrorBoundary><AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage assignedOnly /></Suspense></AccountHandleGuard></VisitCreateErrorBoundary>} />
+              <Route path="hapus-buku/account-handle/ph/:account/kunjungan/:visitId" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />
+              <Route path="hapus-buku/account-handle/ph/:account/riwayat" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitHistoryPage assignedOnly /></Suspense></AccountHandleGuard>} />
+              <Route path="hapus-buku/account-handle/ph/:account" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhDebtorDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />
+              <Route path="hapus-buku/account-handle" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><AccountHandlePage /></Suspense></AccountHandleGuard>} />
+              <Route path="hapus-buku/kunjungan" element={<GuardedMenu menu="phVisits"><Suspense fallback={<RouteLoading />}><CollectionPhVisitRecapPage /></Suspense></GuardedMenu>} />
+              <Route path="hapus-buku/laporan" element={<GuardedMenu menu="phReport"><Suspense fallback={<RouteLoading />}><CollectionPhReportPage /></Suspense></GuardedMenu>} />
+              <Route path="hapus-buku/janji-bayar" element={<GuardedMenu menu="phPromises"><Suspense fallback={<RouteLoading />}><CollectionPhPromisePage /></Suspense></GuardedMenu>} />
+              <Route path="hapus-buku/progres-mapping/:employeeId" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingAccountsPage /></Suspense></GuardedMenu>} />
+              <Route path="hapus-buku/progres-mapping" element={<GuardedMenu menu="phMappingProgress"><Suspense fallback={<RouteLoading />}><CollectionPhMappingProgressPage /></Suspense></GuardedMenu>} />
+              <Route path="hapus-buku/:account/kunjungan/new" element={<VisitCreateErrorBoundary><GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage /></Suspense></GuardedMenu></VisitCreateErrorBoundary>} />
+              <Route path="hapus-buku/:account/kunjungan/:visitId" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitDetailPage /></Suspense></GuardedMenu>} />
+              <Route path="hapus-buku/:account/riwayat" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhVisitHistoryPage /></Suspense></GuardedMenu>} />
+              <Route path="hapus-buku/:account" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhDebtorDetailPage /></Suspense></GuardedMenu>} />
+              <Route path="hapus-buku" element={<GuardedMenu menu="hapus-buku"><Suspense fallback={<RouteLoading />}><CollectionPhListPage /></Suspense></GuardedMenu>} />
+              <Route path="account-handle/*" element={<LegacyHapusBukuRedirect />} />
+              <Route path="collection/hapus-buku/*" element={<LegacyHapusBukuRedirect />} />
+              <Route path="collection/janji-bayar/*" element={<LegacyHapusBukuRedirect />} />
+              <Route path="collection/visits/*" element={<LegacyHapusBukuRedirect />} />
+              <Route path="kredit/kunjungan" element={<CreditVisitGuard><Suspense fallback={<RouteLoading />}><CollectionCreditVisitRecapPage /></Suspense></CreditVisitGuard>} />
+              <Route path="kredit/kunjungan/:visitId" element={<CreditVisitGuard><Suspense fallback={<RouteLoading />}><CollectionCreditVisitDetailPage /></Suspense></CreditVisitGuard>} />
+              <Route path="kredit/:lineId/:kodeKantor/:noRekening/kunjungan/new" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionSegmentVisitCreatePage /></Suspense></CollectionLineGuard>} />
+              <Route path="kredit/:lineId/:kodeKantor/:noRekening/riwayat" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionSegmentVisitHistoryPage /></Suspense></CollectionLineGuard>} />
+              <Route path="kredit/:lineId/:kodeKantor/:noRekening" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionSegmentDetailPage /></Suspense></CollectionLineGuard>} />
+              <Route path="kredit/:lineId/:debtorId/history" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionHistoryPage /></Suspense></CollectionLineGuard>} />
+              <Route path="kredit/:lineId/:debtorId/visit" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><VisitFormPage /></Suspense></CollectionLineGuard>} />
+              <Route path="kredit/:lineId/:debtorId/activity" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionActivityPage /></Suspense></CollectionLineGuard>} />
+              <Route path="kredit/:lineId/:debtorId" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><DebtorDetailPage /></Suspense></CollectionLineGuard>} />
+              <Route path="kredit/:lineId" element={<CollectionLineGuard><Suspense fallback={<RouteLoading />}><CollectionSegmentListPage /></Suspense></CollectionLineGuard>} />
+              <Route path="collection/kredit/kunjungan/*" element={<LegacyCreditCollectionRedirect />} />
+              <Route path="collection/be/*" element={<LegacyCreditCollectionRedirect />} />
+              <Route path="collection/fe/*" element={<LegacyCreditCollectionRedirect />} />
+              <Route path="collection/sc/*" element={<LegacyCreditCollectionRedirect />} />
+              <Route path="collection/:lineId/*" element={<LegacyCreditCollectionRedirect />} />
               <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
               <Route path="login" element={appContext?.authenticated ? <Navigate to="/" replace /> : <LoginPage />} />

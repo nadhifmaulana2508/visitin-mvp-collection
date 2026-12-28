@@ -92,7 +92,7 @@ function accountHref(segment: CollectionSegment, item: CollectionAccount, query:
   if (!detailQuery.has('closing_date')) detailQuery.set('closing_date', defaultClosingDate())
   if (!detailQuery.has('actual_date')) detailQuery.set('actual_date', yesterday())
   detailQuery.set('hitung_berdasarkan', 'baki_debet')
-  return `/collection/${segment.toLowerCase()}/${encodeURIComponent(item.kode_kantor)}/${encodeURIComponent(item.no_rekening)}?${detailQuery.toString()}`
+  return `/kredit/${segment.toLowerCase()}/${encodeURIComponent(item.kode_kantor)}/${encodeURIComponent(item.no_rekening)}?${detailQuery.toString()}`
 }
 
 export function CollectionSegmentListPage() {
@@ -311,8 +311,8 @@ export function CollectionSegmentDetailPage() {
   }, [basePath, segment, kodeKantor, noRekening, closingDate, actualDate])
 
   if (!segment) return <SegmentState title="Segment tidak dikenal" message="Segment rekening tidak ditemukan." />
-  const listHref = `/collection/${segment.toLowerCase()}?${backQuery}`
-  const accountPath = `/collection/${segment.toLowerCase()}/${encodeURIComponent(kodeKantor)}/${encodeURIComponent(noRekening)}`
+  const listHref = `/kredit/${segment.toLowerCase()}?${backQuery}`
+  const accountPath = `/kredit/${segment.toLowerCase()}/${encodeURIComponent(kodeKantor)}/${encodeURIComponent(noRekening)}`
   const historyHref = `${accountPath}/riwayat?${backQuery}`
   const createVisitHref = `${accountPath}/kunjungan/new?${backQuery}`
   if (state === 'loading') return <div className="ph-page-state" role="status"><span className="ph-loading-pulse" /><span>Memuat detail rekening…</span></div>
@@ -341,7 +341,7 @@ export function CollectionSegmentDetailPage() {
         <Button asChild variant="outline" size="sm"><Link to={historyHref}>Lihat semua <ArrowRight size={14} /></Link></Button>
       </CardHeader>
       <CardContent>
-        {visitHistoryError ? <div className="ph-amount-call-notice" role="status">{visitHistoryError}</div> : recentVisits.length ? <div className="ph-visit-history-list">{recentVisits.map((visit) => <Link to={`/collection/kredit/kunjungan/${encodeURIComponent(visit.id)}?return_to=${encodeURIComponent(historyHref)}`} className="ph-visit-history-row" key={visit.id}><span className="ph-visit-history-icon"><MapPin size={16} /></span><span className="ph-visit-history-main"><strong>{visit.action_code || visit.action_type || 'Kunjungan'}</strong><span>{visit.note || 'Tidak ada keterangan.'}</span><small>{visit.author_id || 'Petugas'} · {visit.location || 'Lokasi tidak tersedia'} · {visit.created_at ? formatDateTime(visit.created_at) : 'Waktu tidak tersedia'}</small></span><ArrowRight size={16} className="ph-visit-history-arrow" /></Link>)}</div> : <div className="ph-visit-empty"><MapPin size={19} /><strong>Belum ada riwayat kunjungan</strong><p>Catatan kunjungan yang dapat Anda lihat akan muncul di sini.</p></div>}
+        {visitHistoryError ? <div className="ph-amount-call-notice" role="status">{visitHistoryError}</div> : recentVisits.length ? <div className="ph-visit-history-list">{recentVisits.map((visit) => <Link to={`/kredit/kunjungan/${encodeURIComponent(visit.id)}?return_to=${encodeURIComponent(historyHref)}`} className="ph-visit-history-row" key={visit.id}><span className="ph-visit-history-icon"><MapPin size={16} /></span><span className="ph-visit-history-main"><strong>{visit.action_code || visit.action_type || 'Kunjungan'}</strong><span>{visit.note || 'Tidak ada keterangan.'}</span><small>{visit.author_id || 'Petugas'} · {visit.location || 'Lokasi tidak tersedia'} · {visit.created_at ? formatDateTime(visit.created_at) : 'Waktu tidak tersedia'}</small></span><ArrowRight size={16} className="ph-visit-history-arrow" /></Link>)}</div> : <div className="ph-visit-empty"><MapPin size={19} /><strong>Belum ada riwayat kunjungan</strong><p>Catatan kunjungan yang dapat Anda lihat akan muncul di sini.</p></div>}
       </CardContent>
     </Card>
   </div>

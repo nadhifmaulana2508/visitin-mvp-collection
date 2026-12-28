@@ -99,7 +99,7 @@ function amountDigits(value: string) {
 }
 
 function accountPath(segment: CollectionSegment, office: string, account: string) {
-  return `/collection/${segment.toLowerCase()}/${encodeURIComponent(office)}/${encodeURIComponent(account)}`
+  return `/kredit/${segment.toLowerCase()}/${encodeURIComponent(office)}/${encodeURIComponent(account)}`
 }
 
 function withQuery(path: string, params: URLSearchParams) {
@@ -248,7 +248,7 @@ export function CollectionSegmentVisitCreatePage() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const cameraOpenRef = useRef(false)
   const cameraSessionRef = useRef(0)
-  const baseAccountPath = segment ? accountPath(segment, kodeKantor, noRekening) : '/collection'
+  const baseAccountPath = segment ? accountPath(segment, kodeKantor, noRekening) : '/kredit/kunjungan'
   const detailHref = withQuery(baseAccountPath, params)
   const historyHref = withQuery(`${baseAccountPath}/riwayat`, params)
   const needsPromise = promiseCodes.has(actionCode)
@@ -482,10 +482,10 @@ export function CollectionSegmentVisitCreatePage() {
   }
 
   if (state === 'loading') return <div className="ph-page-state" role="status"><span className="ph-loading-pulse" /><span>Memuat detail rekening…</span></div>
-  if (state !== 'ready' || !item || !segment) return <div className="page-stack"><RequestStateCard state={state} message={message} fallback="Detail rekening kredit gagal dimuat." /><Button asChild variant="outline"><Link to={segment ? `/collection/${segment.toLowerCase()}` : '/collection'}><ArrowLeft size={15} /> Kembali ke daftar</Link></Button></div>
+  if (state !== 'ready' || !item || !segment) return <div className="page-stack"><RequestStateCard state={state} message={message} fallback="Detail rekening kredit gagal dimuat." /><Button asChild variant="outline"><Link to={segment ? `/kredit/${segment.toLowerCase()}` : '/kredit/kunjungan'}><ArrowLeft size={15} /> Kembali ke daftar</Link></Button></div>
 
   return <div className="page-stack collection-segment-visit-page">
-    <div className="breadcrumbs"><Link to={`/collection/${segment.toLowerCase()}`}>{segment} · Collection</Link><ChevronRight size={14} /><Link to={detailHref}>{item.nama_nasabah || item.no_rekening}</Link><ChevronRight size={14} /><span>Catat kunjungan</span></div>
+    <div className="breadcrumbs"><Link to={`/kredit/${segment.toLowerCase()}`}>{segment} · Kredit</Link><ChevronRight size={14} /><Link to={detailHref}>{item.nama_nasabah || item.no_rekening}</Link><ChevronRight size={14} /><span>Catat kunjungan</span></div>
     <PageHeader className="history-intro ph-detail-intro" eyebrow={<div className="overline"><MapPinPlus size={13} /> Kunjungan kredit · {segment}</div>} title="Catat kunjungan" description={`${item.nama_nasabah || 'Nama tidak tersedia'} · ${item.no_rekening}`} actions={<Button asChild variant="outline"><Link to={detailHref}><ArrowLeft size={15} /> Batal</Link></Button>} />
     <CreditVisitMobileAccount item={item} segment={segment} />
     <Tabs defaultValue="form" className="ph-visit-create-tabs collection-credit-visit-tabs">
@@ -539,7 +539,7 @@ export function CollectionSegmentVisitHistoryPage() {
   const [historyMessage, setHistoryMessage] = useState('')
   const [page, setPage] = useState(1)
   const perPage = 25
-  const baseAccountPath = segment ? accountPath(segment, kodeKantor, noRekening) : '/collection'
+  const baseAccountPath = segment ? accountPath(segment, kodeKantor, noRekening) : '/kredit/kunjungan'
   const detailHref = withQuery(baseAccountPath, params)
   const createHref = withQuery(`${baseAccountPath}/kunjungan/new`, params)
 
@@ -568,14 +568,14 @@ export function CollectionSegmentVisitHistoryPage() {
   }, [basePath, segment, kodeKantor, noRekening, closingDate, actualDate, page])
 
   if (accountState === 'loading' || historyState === 'loading') return <div className="ph-page-state" role="status"><span className="ph-loading-pulse" /><span>Memuat riwayat kunjungan…</span></div>
-  if (accountState !== 'ready' || !item || !segment) return <div className="page-stack"><RequestStateCard state={accountState} message={accountMessage} fallback="Detail rekening kredit gagal dimuat." /><Button asChild variant="outline"><Link to={segment ? `/collection/${segment.toLowerCase()}` : '/collection'}><ArrowLeft size={15} /> Kembali ke daftar</Link></Button></div>
+  if (accountState !== 'ready' || !item || !segment) return <div className="page-stack"><RequestStateCard state={accountState} message={accountMessage} fallback="Detail rekening kredit gagal dimuat." /><Button asChild variant="outline"><Link to={segment ? `/kredit/${segment.toLowerCase()}` : '/kredit/kunjungan'}><ArrowLeft size={15} /> Kembali ke daftar</Link></Button></div>
   if (historyState !== 'ready' || !data) return <div className="page-stack"><RequestStateCard state={historyState} message={historyMessage} fallback="Riwayat kunjungan gagal dimuat." /><Button asChild variant="outline"><Link to={detailHref}><ArrowLeft size={15} /> Detail rekening</Link></Button></div>
 
   const pagination = data.pagination
-  const pageVisitHref = (visit: CreditVisit) => `/collection/kredit/kunjungan/${encodeURIComponent(visit.id)}?return_to=${encodeURIComponent(withQuery(`${baseAccountPath}/riwayat`, params))}`
+  const pageVisitHref = (visit: CreditVisit) => `/kredit/kunjungan/${encodeURIComponent(visit.id)}?return_to=${encodeURIComponent(withQuery(`${baseAccountPath}/riwayat`, params))}`
 
   return <div className="page-stack collection-segment-visit-page">
-    <div className="breadcrumbs"><Link to={`/collection/${segment.toLowerCase()}`}>{segment} · Collection</Link><ChevronRight size={14} /><Link to={detailHref}>{item.nama_nasabah || item.no_rekening}</Link><ChevronRight size={14} /><span>Riwayat kunjungan</span></div>
+    <div className="breadcrumbs"><Link to={`/kredit/${segment.toLowerCase()}`}>{segment} · Kredit</Link><ChevronRight size={14} /><Link to={detailHref}>{item.nama_nasabah || item.no_rekening}</Link><ChevronRight size={14} /><span>Riwayat kunjungan</span></div>
     <PageHeader className="history-intro ph-detail-intro" eyebrow={<div className="overline">Riwayat kunjungan kredit · {segment}</div>} title={item.nama_nasabah || 'Nama tidak tersedia'} description={`${item.no_rekening} · ${item.nama_kantor || `Kantor ${item.kode_kantor || kodeKantor}`}`} actions={<div className="ph-detail-actions"><Button asChild variant="outline"><Link to={detailHref}><ArrowLeft size={15} /> Detail rekening</Link></Button><Button asChild className="primary-action"><Link to={createHref}><Plus size={15} /> Catat kunjungan</Link></Button></div>} />
       <Card className="panel-card ph-visit-history-card"><CardHeader className="panel-heading"><div><CardTitle>Riwayat kunjungan</CardTitle><CardDescription>Catatan kunjungan yang dapat Anda lihat untuk rekening ini.</CardDescription></div><Badge variant="outline">{countFormatter.format(pagination.total_rows)} catatan</Badge></CardHeader><CardContent>
       {data.items.length ? <div className="ph-visit-history-list">{data.items.map((visit) => <Link to={pageVisitHref(visit)} className="ph-visit-history-row" key={visit.id}><span className="ph-visit-history-icon"><MapPin size={16} /></span><span className="ph-visit-history-main"><strong>{visit.action_code || visit.action_type || 'Kunjungan'}</strong><span>{visit.note || 'Tidak ada keterangan.'}</span><small>{visit.author_id || 'Petugas'} · {visit.location || 'Lokasi tidak tersedia'} · {formatDateTime(visit.created_at)}</small></span><ArrowRight size={16} className="ph-visit-history-arrow" /></Link>)}</div> : <div className="ph-visit-empty"><MapPin size={19} /><strong>Belum ada riwayat kunjungan</strong><p>Catatan kunjungan untuk rekening ini akan tampil di sini setelah disimpan.</p><Button asChild variant="outline"><Link to={createHref}><Plus size={15} /> Catat kunjungan pertama</Link></Button></div>}

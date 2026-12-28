@@ -37,7 +37,7 @@ export function CollectionSearchPopover({ value, onChange, label, placeholder }:
 export function CollectionReportToggle({ view }: { view: 'list' | 'recap' }) {
   const isList = view === 'list'
   const label = isList ? 'Buka rekap kunjungan PH' : 'Kembali ke daftar PH'
-  const href = isList ? '/collection/hapus-buku/kunjungan' : '/collection/hapus-buku'
+  const href = isList ? '/hapus-buku/kunjungan' : '/hapus-buku'
 
   return (
     <Button asChild type="button" variant="outline" size="icon" className="collection-toolbar-icon">

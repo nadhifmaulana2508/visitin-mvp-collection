@@ -179,7 +179,7 @@ UI MVP 1 juga menyiapkan alur kunjungan lintas empat lini Penagihan:
 - **Rekap kunjungan:** pencarian lokal dan filter lini/kode tindakan, daftar responsif, serta pintasan ke detail debitur dan kunjungan.
 - **Detail kunjungan:** identitas rekening, waktu, lini, kode tindakan, lokasi, orang yang ditemui, catatan, janji bayar, lokasi/GPS, dan lampiran bila tersedia.
 - **Form kunjungan:** pilih debitur, catat tindakan, lokasi/orang yang ditemui, keterangan, janji bayar kondisional, baca koordinat setelah tombol lokasi ditekan, dan pilih foto dari perangkat.
-- Rute pratinjau: `/collection/visits`, `/collection/visits/:activityId`, `/collection/visits/new`, dan `/collection/:lineId/:debtorId/visit`.
+- Rute pratinjau memakai `/kredit/kunjungan`, `/kredit/kunjungan/:activityId`, dan `/kredit/:lineId/:debtorId/visit`. Alamat lama `/collection/...` dialihkan ke rute Hapus Buku atau Kredit yang sesuai.
 - Rekap, detail, dan form hanya menggunakan data contoh/in-memory. Pemilihan foto hanya menampilkan nama file; tidak ada upload. Koordinat yang dibaca setelah pengguna menekan tombol juga hanya tinggal di sesi halaman.
 
 Pilihan kode tindakan, pilihan lokasi/orang ditemui, serta aturan janji bayar/RKS mengikuti prototipe halaman PHP lama sebagai bahan wireframe. Itu belum menjadi kontrak Collection atau aturan bisnis final. Sebelum API dihubungkan, pemilik API perlu mengonfirmasi field, pilihan nilai, syarat per kode, hak ubah, skema GPS/foto, dan format waktu. Lihat [Audit API Collection](API-COLLECTION-AUDIT.md).

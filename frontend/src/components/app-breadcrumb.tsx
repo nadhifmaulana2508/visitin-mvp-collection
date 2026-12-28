@@ -7,10 +7,15 @@ import { lineInfo, type CollectionLine } from '@/lib/demo-data'
 /** Breadcrumb derived from the current app route. */
 export function AppBreadcrumb() {
   const { pathname } = useLocation()
-  const legacyCreditCollectionPath = /^\/collection\/(?:kredit\/kunjungan|be|fe|sc)(?:\/|$)/.test(pathname)
-  if (legacyCreditCollectionPath || pathname === creditArea.path || pathname.startsWith(`${creditArea.path}/`)) {
-    if (legacyCreditCollectionPath) {
-      const segments = pathname.split('/').filter(Boolean)
+  const creditCollectionPath = /^\/(?:collection\/(?:kredit\/kunjungan|be|fe|sc)|kredit\/(?:kunjungan|be|fe|sc))(?:\/|$)/.test(pathname)
+  if (creditCollectionPath || pathname === creditArea.path || pathname.startsWith(`${creditArea.path}/`)) {
+    if (creditCollectionPath) {
+      const routePath = pathname.startsWith('/kredit/kunjungan')
+        ? pathname.replace(/^\/kredit\/kunjungan/, '/collection/kredit/kunjungan')
+        : pathname.startsWith('/kredit/')
+          ? pathname.replace(/^\/kredit/, '/collection')
+          : pathname
+      const segments = routePath.split('/').filter(Boolean)
       let label: string = collectionNavigationLabels.creditVisits
       const Icon = creditArea.icon
       if (segments[1] !== 'kredit') {
@@ -22,7 +27,7 @@ export function AppBreadcrumb() {
       const AreaIcon = creditArea.icon
       return <nav className="app-breadcrumb" aria-label="Breadcrumb">
         <ol>
-          <li><AreaIcon size={15} aria-hidden="true" /><Link to={creditArea.path}>{creditArea.label}</Link></li>
+          <li><AreaIcon size={15} aria-hidden="true" /><Link to="/kredit/kunjungan">{creditArea.label}</Link></li>
           <li><ChevronRight size={13} aria-hidden="true" /><Icon size={15} aria-hidden="true" /><span aria-current="page">{label}</span></li>
         </ol>
       </nav>
@@ -49,15 +54,16 @@ export function AppBreadcrumb() {
     </ol>
   </nav>
 
-  const isHapusBukuWorkspacePath = pathname.startsWith('/collection/') || pathname === '/account-handle' || pathname.startsWith('/account-handle/')
+  const isHapusBukuWorkspacePath = pathname === '/hapus-buku' || pathname.startsWith('/hapus-buku/') || pathname.startsWith('/collection/') || pathname === '/account-handle' || pathname.startsWith('/account-handle/')
   if (isHapusBukuWorkspacePath) {
     const parts = pathname.split('/').filter(Boolean)
-    const subPath = parts[0] === 'account-handle' ? parts : parts.slice(1)
+    const isAccountHandlePath = parts[0] === 'account-handle' || (parts[0] === 'hapus-buku' && parts[1] === 'account-handle')
+    const subPath = parts[0] === 'account-handle' ? parts : parts[0] === 'hapus-buku' ? parts.slice(1) : parts.slice(1)
     const cleanParts = subPath[0] === 'hapus-buku' ? subPath.slice(1) : subPath
-    const primaryPath = parts[0] === 'account-handle' ? '/account-handle' : '/collection/hapus-buku'
-    const crumbs = [{ label: 'Hapus Buku', Icon: PanelsTopLeft, to: '/collection/hapus-buku' }]
+    const primaryPath = '/hapus-buku/account-handle'
+    const crumbs = [{ label: 'Hapus Buku', Icon: PanelsTopLeft, to: '/hapus-buku' }]
 
-    if (parts[0] === 'account-handle') {
+    if (isAccountHandlePath) {
       crumbs.push({ label: 'Account Handle', Icon: LayoutDashboard, to: primaryPath })
       if (parts.length > 2) {
         const pageLabel = parts.includes('riwayat') ? 'Riwayat kunjungan' : parts.includes('kunjungan') ? (parts.includes('new') ? 'Catat kunjungan' : 'Detail kunjungan') : 'Detail debitur'
