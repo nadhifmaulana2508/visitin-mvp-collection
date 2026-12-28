@@ -53,14 +53,9 @@ $allowedMethods = match ($action) {
     'collection_ph_list', 'collection_ph_list_export', 'collection_ph_region_options', 'collection_ph_detail', 'collection_ph_my_accounts', 'collection_ph_my_account_detail', 'collection_ph_my_visit_list', 'collection_ph_my_visit_action_catalog', 'collection_ph_my_visit_history',
     'collection_ph_my_visit_detail', 'collection_ph_my_visit_photo', 'collection_visit_action_catalog', 'collection_ph_visit_list', 'collection_ph_visit_history',
     'collection_ph_visit_detail', 'collection_ph_visit_photo', 'collection_ph_pic_employees',
-<<<<<<< Updated upstream
-    'collection_ph_mapping_progress', 'collection_ph_mapping_progress_export', 'collection_ph_mapping_accounts', 'collection_ph_pic_export', 'collection_ph_promise_notifications' => ['GET'],
+    'collection_ph_mapping_progress', 'collection_ph_mapping_progress_export', 'collection_ph_mapping_accounts', 'collection_ph_pic_export', 'collection_ph_promise_notifications', 'collection_ph_promise_list' => ['GET'],
     'collection_ph_snapshot_export' => ['GET'],
     'collection_ph_visit_create', 'collection_ph_my_visit_create', 'collection_ph_pic_assign', 'collection_ph_pic_import', 'collection_ph_dpk_import', 'collection_ph_team_import', 'collection_ph_pic_delete', 'collection_ph_snapshot_import', 'collection_ph_report_docx' => ['POST'],
-=======
-    'collection_ph_mapping_progress', 'collection_ph_mapping_progress_export', 'collection_ph_mapping_accounts', 'collection_ph_pic_export', 'collection_ph_promise_notifications', 'collection_ph_promise_list' => ['GET'],
-    'collection_ph_visit_create', 'collection_ph_my_visit_create', 'collection_ph_pic_assign', 'collection_ph_pic_import', 'collection_ph_dpk_import', 'collection_ph_pic_delete', 'collection_ph_report_docx' => ['POST'],
->>>>>>> Stashed changes
     default => [],
 };
 if (!in_array($request_method, $allowedMethods, true)) {
@@ -100,11 +95,8 @@ if ($isAccountHandleAction && $actorEmployeeId === '') {
     sendResponse(401, 'Sesi pengguna tidak memiliki identitas pegawai.', null);
 }
 $requiredAccess = match ($action) {
-<<<<<<< Updated upstream
-    'collection_ph_snapshot_export', 'collection_ph_snapshot_import', 'collection_ph_team_import' => 'can_access_ph_closing_data',
-=======
     'collection_ph_promise_list' => 'can_access_janji_bayar',
->>>>>>> Stashed changes
+    'collection_ph_snapshot_export', 'collection_ph_snapshot_import', 'collection_ph_team_import' => 'can_access_ph_closing_data',
     'collection_ph_report_docx' => 'can_access_ph_report',
     'collection_ph_visit_list' => 'can_access_ph_visits',
     'collection_ph_mapping_progress', 'collection_ph_mapping_progress_export', 'collection_ph_mapping_accounts', 'collection_ph_pic_delete', 'collection_ph_dpk_import' => 'can_access_ph_mapping_progress',
@@ -125,14 +117,10 @@ foreach (visitinRbacCatalog() as $menu) {
 $globallyDeniedFeatures = visitinRbacGloballyDeniedFeatures(Database::getVisitin());
 $requiredFeatureGloballyDenied = $requiredFeatureKey !== null
     && in_array($requiredFeatureKey, $globallyDeniedFeatures, true);
-<<<<<<< Updated upstream
 if ($isPhClosingDataAction && empty($access['can_access_ph_closing_data'])) {
     sendResponse(403, 'Akun ini belum memiliki akses Data Hapus Buku.', null);
 }
-if ($isPtpNotificationAction && !$isAdmin
-=======
 if (($isPtpNotificationAction || $isPromiseListAction) && !$isAdmin
->>>>>>> Stashed changes
     && empty($access['can_access_hapus_buku'])) {
     if ($actorEmployeeId !== '') {
         try {
