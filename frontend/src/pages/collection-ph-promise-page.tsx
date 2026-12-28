@@ -57,13 +57,9 @@ export function CollectionPhPromisePage() {
   const filterOptions = useMemo(() => {
     const list = query.data?.items || []
     const byCode = [...new Set(list.map((item) => item.kode_tindakan))].sort()
-    const locationItems = list.filter((item) => {
-      const officeKorwil = query.data?.offices.find((option) => option.kode_kantor === item.kode_kantor)?.korwil
-      return (office === 'all' || item.kode_kantor === office) && (korwil === 'all' || officeKorwil === korwil)
-    })
-    const byEmployee = [...new Map(locationItems.map((item) => [item.employee_id, item.employee_name || item.employee_id])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'id'))
+    const byEmployee = [...new Map(items.map((item) => [item.employee_id, item.employee_name || item.employee_id])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'id'))
     return { byCode, byEmployee }
-  }, [query.data, office, korwil])
+  }, [query.data, items])
   const counts = useMemo(() => {
     const list = query.data?.items || []
     return {
@@ -156,6 +152,7 @@ export function CollectionPhPromisePage() {
         enableSorting
         toolbar={<div className="credit-search"><Search size={16} /><Input aria-label="Cari debitur, rekening, kantor, atau petugas" placeholder="Cari debitur, rekening, kantor…" value={search} onChange={(event) => setSearch(event.target.value)} /></div>}
         toolbarAfterDate={<CollectionFiltersPopover
+          key={`${korwil}:${office}`}
           standardTrigger
           korwils={query.data?.korwils || []}
           offices={query.data?.offices || []}
