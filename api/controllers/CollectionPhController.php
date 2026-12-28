@@ -1116,15 +1116,11 @@ class CollectionPhController
 
     private function promiseStatus(array $item, string $today): string
     {
-        $recordedDate = substr((string) ($item['recorded_at'] ?? ''), 0, 10);
-        $paymentDate = trim((string) ($item['last_payment_date'] ?? ''));
-        $paymentAmount = (float) ($item['last_payment_amount'] ?? 0);
-        if ($paymentDate !== '' && $recordedDate !== '' && $paymentDate >= $recordedDate && $paymentAmount > 0) {
-            $promiseAmount = (float) ($item['nominal_janji'] ?? 0);
-            return $promiseAmount > 0 && $paymentAmount >= $promiseAmount ? 'paid' : 'partial';
-        }
-        if ((string) ($item['tanggal_janji'] ?? '') < $today) return 'overdue';
-        if ((string) ($item['tanggal_janji'] ?? '') === $today) return 'due';
+        if ((int) ($item['promise_count'] ?? 0) > 0
+            && (int) ($item['fulfilled_count'] ?? 0) >= (int) $item['promise_count']) return 'paid';
+        if ((int) ($item['overdue_count'] ?? 0) > 0) return 'overdue';
+        if ((int) ($item['due_today_count'] ?? 0) > 0) return 'due';
+        if ((int) ($item['fulfilled_count'] ?? 0) > 0) return 'partial';
         return 'upcoming';
     }
 
@@ -1141,7 +1137,7 @@ class CollectionPhController
         $bindings = $officeFilters['bindings'];
         $promiseCode = strtoupper(trim((string) ($query['promise_action'] ?? '')));
         if ($promiseCode !== '' && $promiseCode !== 'ALL') {
-            if (!in_array($promiseCode, ['PTP', 'PET', 'PPK', 'LNS', 'RES'], true)) sendResponse(422, 'Jenis janji bayar tidak valid.', null);
+            if (!in_array($promiseCode, ['PTP', 'PET', 'RES'], true)) sendResponse(422, 'Jenis janji bayar tidak valid.', null);
             $conditions[] = 'v.kode_tindakan = :promise_action';
             $bindings[':promise_action'] = $promiseCode;
         }
@@ -1191,7 +1187,7 @@ class CollectionPhController
             $latestPromiseJoin = $account === '' ? 'INNER JOIN (
                     SELECT ph_account_id, MAX(id) AS latest_promise_id
                     FROM collection_ph_visits
-                    WHERE kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
+                    WHERE kode_tindakan IN (\'PTP\', \'PET\', \'RES\')
                       AND tanggal_janji IS NOT NULL
                     GROUP BY ph_account_id
                  ) latest_promise ON latest_promise.latest_promise_id = v.id' : '';
@@ -1204,7 +1200,7 @@ class CollectionPhController
                         v.keterangan,
                         (SELECT COUNT(*) FROM collection_ph_visits promise_count
                          WHERE promise_count.ph_account_id = p.id
-                           AND promise_count.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
+                           AND promise_count.kode_tindakan IN (\'PTP\', \'PET\', \'RES\')
                            AND promise_count.tanggal_janji IS NOT NULL) AS promise_count
                  FROM collection_ph_unhandled p
                  INNER JOIN collection_ph_visits v ON v.ph_account_id = p.id
@@ -1230,6 +1226,11 @@ class CollectionPhController
                     'employee_name' => (string) $row['created_by_name'],
                     'note' => (string) ($row['keterangan'] ?? ''),
                     'promise_count' => (int) ($row['promise_count'] ?? 0),
+                    'fulfilled_count' => 0,
+                    'overdue_count' => 0,
+                    'due_today_count' => 0,
+                    'upcoming_count' => 0,
+                    'outstanding_due_date' => null,
                     'closing_date' => (string) ($row['closing_date'] ?? ''),
                     'amount_call' => null,
                     'last_payment_date' => null,
@@ -1238,6 +1239,48 @@ class CollectionPhController
                 ];
             }, $statement->fetchAll(PDO::FETCH_ASSOC));
             $actualDate = (new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
+            $accountIds = array_values(array_unique(array_map(static fn(array $item): int => (int) $item['ph_account_id'], $items)));
+            if ($accountIds !== []) {
+                $placeholders = implode(',', array_fill(0, count($accountIds), '?'));
+                $historyStatement = $this->db->prepare(
+                    'SELECT ph_account_id, kode_tindakan, tanggal_janji
+                     FROM collection_ph_visits
+                     WHERE ph_account_id IN (' . $placeholders . ')
+                       AND ((kode_tindakan IN (\'PTP\', \'PET\', \'RES\') AND tanggal_janji IS NOT NULL)
+                            OR kode_tindakan IN (\'PPK\', \'LNS\'))
+                     ORDER BY ph_account_id ASC, created_at ASC, id ASC'
+                );
+                $historyStatement->execute($accountIds);
+                $historyByAccount = [];
+                foreach ($historyStatement->fetchAll(PDO::FETCH_ASSOC) as $historyRow) {
+                    $historyByAccount[(int) $historyRow['ph_account_id']][] = $historyRow;
+                }
+                foreach ($items as &$item) {
+                    $openPromises = [];
+                    $fulfilledCount = 0;
+                    foreach ($historyByAccount[(int) $item['ph_account_id']] ?? [] as $historyRow) {
+                        $historyCode = (string) $historyRow['kode_tindakan'];
+                        if ($historyCode === 'PPK' && $openPromises !== []) {
+                            array_shift($openPromises);
+                            $fulfilledCount++;
+                        } elseif ($historyCode === 'LNS' && $openPromises !== []) {
+                            $fulfilledCount += count($openPromises);
+                            $openPromises = [];
+                        } elseif (in_array($historyCode, ['PTP', 'PET', 'RES'], true) && !empty($historyRow['tanggal_janji'])) {
+                            $openPromises[] = (string) $historyRow['tanggal_janji'];
+                        }
+                    }
+                    $item['promise_count'] = $fulfilledCount + count($openPromises);
+                    $item['fulfilled_count'] = $fulfilledCount;
+                    $item['outstanding_due_date'] = $openPromises[0] ?? null;
+                    foreach ($openPromises as $openDueDate) {
+                        if ($openDueDate < $actualDate) $item['overdue_count']++;
+                        elseif ($openDueDate === $actualDate) $item['due_today_count']++;
+                        else $item['upcoming_count']++;
+                    }
+                }
+                unset($item);
+            }
             $officeCodes = array_column($officeFilters['offices'], 'kode_kantor');
             $cacheByClosingDate = [];
             foreach (array_unique(array_column($items, 'closing_date')) as $closingDate) {
@@ -1266,13 +1309,19 @@ class CollectionPhController
             if ($promiseStatus !== 'all') {
                 $items = array_values(array_filter(
                     $items,
-                    fn (array $item): bool => $promiseStatus === 'has_payment'
-                        ? in_array($this->promiseStatus($item, $actualDate), ['partial', 'paid'], true)
-                        : $this->promiseStatus($item, $actualDate) === $promiseStatus
+                    fn (array $item): bool => match ($promiseStatus) {
+                        'has_payment' => (int) ($item['fulfilled_count'] ?? 0) > 0,
+                        'partial' => (int) ($item['fulfilled_count'] ?? 0) > 0
+                            && (int) ($item['fulfilled_count'] ?? 0) < (int) ($item['promise_count'] ?? 0),
+                        'upcoming' => (int) ($item['upcoming_count'] ?? 0) > 0
+                            && (int) ($item['overdue_count'] ?? 0) === 0
+                            && (int) ($item['due_today_count'] ?? 0) === 0,
+                        default => $this->promiseStatus($item, $actualDate) === $promiseStatus,
+                    }
                 ));
             }
             if (($query['export_xlsx'] ?? '') === '1') {
-                $headings = ['Nama debitur', 'Nomor rekening', 'Kode kantor', 'Nama kantor', 'Jumlah janji', 'Jenis janji terakhir', 'Tanggal janji terakhir', 'Nominal janji terakhir', 'Status pemantauan', 'Amount Collect', 'Tanggal pembayaran terakhir', 'Nominal pembayaran terakhir', 'Petugas', 'Tanggal dicatat'];
+                $headings = ['Nama debitur', 'Nomor rekening', 'Kode kantor', 'Nama kantor', 'Jumlah janji', 'Janji ditepati', 'Jenis janji terakhir', 'Tanggal janji terakhir', 'Nominal janji terakhir', 'Status pemantauan', 'Amount Collect', 'Tanggal pembayaran terakhir', 'Nominal pembayaran terakhir', 'Petugas', 'Tanggal dicatat'];
                 $worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                     . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>'
                     . $this->visitRecapXlsxRow(1, $headings, true);
@@ -1280,16 +1329,21 @@ class CollectionPhController
                 foreach ($items as $item) {
                     $rowNumber++;
                     $statusCode = $this->promiseStatus($item, $actualDate);
-                    $statusLabel = match ($statusCode) {
-                        'partial' => 'Dibayar sebagian',
-                        'paid' => 'Dibayar lunas',
-                        'due' => 'Jatuh tempo hari ini',
-                        'overdue' => 'Terlewat',
-                        default => 'Akan datang',
-                    };
+                    $progressLabel = (int) $item['fulfilled_count'] > 0
+                        ? 'Sudah bayar ' . $item['fulfilled_count'] . '/' . $item['promise_count']
+                        : '';
+                    $statusLabel = $statusCode === 'paid'
+                        ? $progressLabel
+                        : trim($progressLabel . ($progressLabel !== '' ? ' · ' : '') . match ($statusCode) {
+                            'due' => 'Hari ini',
+                            'overdue' => 'Terlewat',
+                            default => 'Belum bayar',
+                        });
                     $worksheet .= $this->visitRecapXlsxRow($rowNumber, [
                         $item['nama_nasabah'], $item['nomor_rekening'], $item['kode_kantor'], $item['nama_kantor'],
-                        ['value' => $item['promise_count'], 'numeric' => true], $item['kode_tindakan'], $item['tanggal_janji'],
+                        ['value' => $item['promise_count'], 'numeric' => true],
+                        ['value' => $item['fulfilled_count'] . '/' . $item['promise_count']],
+                        $item['kode_tindakan'], $item['tanggal_janji'],
                         ['value' => $item['nominal_janji'], 'numeric' => true], $statusLabel,
                         ['value' => $item['amount_call'], 'numeric' => true], $item['last_payment_date'],
                         ['value' => $item['last_payment_amount'], 'numeric' => true], $item['employee_name'], $item['recorded_at'],
