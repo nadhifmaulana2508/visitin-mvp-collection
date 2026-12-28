@@ -184,7 +184,7 @@ a { color: inherit; text-decoration: none; }
 .ph-promise-debtor span, .ph-promise-code { display: block; margin-top: .22rem; color: var(--muted-foreground); font-size: .72rem; }
 .ph-promise-debtor { color: inherit; text-decoration: none; }
 .ph-promise-debtor:hover strong { color: var(--primary); }
-.ph-promise-due { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .55rem; }
+.ph-promise-due { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; }
 .ph-promise-badge { font-size: .66rem; }
 .ph-promise-badge.is-overdue { color: var(--destructive); border-color: color-mix(in oklab, var(--destructive) 30%, transparent); background: color-mix(in oklab, var(--destructive) 6%, transparent); }
 .ph-promise-badge.is-due { color: var(--primary); border-color: color-mix(in oklab, var(--primary) 30%, transparent); background: color-mix(in oklab, var(--primary) 6%, transparent); }
