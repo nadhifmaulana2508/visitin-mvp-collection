@@ -46,7 +46,8 @@ function AppRouteShell() {
   const location = useLocation()
   if (appContext?.auditLogOnly && location.pathname !== '/audit-log') return <Navigate to="/audit-log" replace />
   if (!appContext?.canViewAuditLog && location.pathname === '/audit-log') return <Navigate to={firstAccessiblePath()} replace />
-  const collectionPath = location.pathname === '/' || location.pathname.startsWith('/collection/') || location.pathname.startsWith('/account-handle')
+  const creditCollectionPath = /^\/collection\/(?:kredit\/kunjungan|be|fe|sc)(?:\/|$)/.test(location.pathname)
+  const collectionPath = (location.pathname === '/' || location.pathname.startsWith('/collection/') || location.pathname.startsWith('/account-handle')) && !creditCollectionPath
   if (location.pathname.startsWith('/credit') && appContext?.menuAccess?.creditWorkspace === false) return <Navigate to={firstAccessiblePath()} replace />
   if (collectionPath && appContext?.menuAccess?.collectionWorkspace === false) return <Navigate to={firstAccessiblePath()} replace />
   return <AppShell />
@@ -86,7 +87,8 @@ type MenuKey = 'dashboard' | 'phVisits' | 'phPromises' | 'phReport' | 'phMapping
 function canAccessMenu(menu: MenuKey) {
   const access = appContext?.menuAccess
   if (!access) return true
-  if (access.collectionWorkspace === false) return false
+  const creditLineMenu = menu === 'be' || menu === 'fe' || menu === 'sc'
+  if (creditLineMenu ? access.creditWorkspace === false : access.collectionWorkspace === false) return false
   if (menu === 'dashboard') return access.dashboard !== false
   if (menu === 'phVisits') return access.phVisits !== false
   if (menu === 'phPromises') return access.phPromises !== false
@@ -102,13 +104,19 @@ function firstAccessiblePath() {
   if (canAccessMenu('phPromises')) return '/collection/janji-bayar'
   if (canAccessMenu('phReport')) return '/collection/hapus-buku/laporan'
   if (canAccessMenu('phMappingProgress')) return '/collection/hapus-buku/progres-mapping'
-  for (const line of ['hapus-buku', 'be', 'fe', 'sc'] as const) {
-    if (canAccessMenu(line)) return `/collection/${line}`
-  }
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewReferrals) return '/credit/referrals'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewPipeline) return '/credit/pipeline'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewAgenda) return '/credit/agenda'
+  if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canAssign) return '/credit/assignment'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canManageProducts) return '/credit/products'
+  const creditLineAccess = appContext?.menuAccess?.collection
+  const canViewCreditVisits = appContext?.menuAccess?.creditWorkspace !== false
+    && (!creditLineAccess || ['be', 'fe', 'sc'].some((line) => creditLineAccess[line as 'be' | 'fe' | 'sc'] !== false))
+  if (canViewCreditVisits) return '/collection/kredit/kunjungan'
+  for (const line of ['be', 'fe', 'sc'] as const) {
+    if (canAccessMenu(line)) return `/collection/${line}`
+  }
+  if (canAccessMenu('hapus-buku')) return '/collection/hapus-buku'
   if (appContext?.canViewAuditLog) return '/audit-log'
   return '/no-menu'
 }
@@ -131,7 +139,7 @@ function CollectionLineGuard({ children }: { children: ReactNode }) {
 function CreditVisitGuard({ children }: { children: ReactNode }) {
   const access = appContext?.menuAccess?.collection
   const canView = !access || ['be', 'fe', 'sc'].some((line) => access[line as 'be' | 'fe' | 'sc'] !== false)
-  return canView ? children : <Navigate to={firstAccessiblePath()} replace />
+  return appContext?.menuAccess?.creditWorkspace !== false && canView ? children : <Navigate to={firstAccessiblePath()} replace />
 }
 
 function CreditReferralGuard({ children }: { children: ReactNode }) {
@@ -139,7 +147,7 @@ function CreditReferralGuard({ children }: { children: ReactNode }) {
 }
 
 function CreditWorkspaceGuard({ children }: { children: ReactNode }) {
-  return appContext?.menuAccess?.creditWorkspace !== false && (appContext?.creditAccess?.canViewReferrals === true || appContext?.creditAccess?.canViewPipeline === true || appContext?.creditAccess?.canViewAgenda === true || appContext?.creditAccess?.canManageProducts === true)
+  return appContext?.menuAccess?.creditWorkspace !== false && (appContext?.creditAccess?.canViewReferrals === true || appContext?.creditAccess?.canViewPipeline === true || appContext?.creditAccess?.canViewAgenda === true || appContext?.creditAccess?.canAssign === true || appContext?.creditAccess?.canManageProducts === true)
     ? children
     : <Navigate to={firstAccessiblePath()} replace />
 }
