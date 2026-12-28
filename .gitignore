@@ -14,3 +14,4 @@ uploads/
 /https_/
 *.pem
 *.key
+/database/seed_collection_ph_dpk.local.php
