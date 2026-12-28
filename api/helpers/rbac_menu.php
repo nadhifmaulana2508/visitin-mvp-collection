@@ -153,7 +153,7 @@ function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): arr
         // office or Korwil scope server-side.
         'can_access_hapus_buku' => $isDeveloper || $isLeader || $isAoRemedial,
         'can_access_rbac_matrix' => visitinRbacIsAdmin($profile),
-        'can_access_ph_closing_data' => trim((string) ($profile['employee_id'] ?? $profile['id_peg'] ?? '')) === '102-119',
+        'can_access_ph_closing_data' => false,
         'can_access_ph_visits' => $isDeveloper || $isLeader || $isAoRemedial,
         'can_access_ph_report' => $isDeveloper || $isLeader || $isAoRemedial,
         'can_access_ph_mapping_progress' => $isDeveloper || $isLeader || $isHeadOfficeScope || $isKorwilScope,
@@ -368,6 +368,41 @@ function visitinRbacEnsureSchema(PDO $pdo): void
 
     visitinRbacMigrateLegacyMenuAccess($pdo);
     visitinRbacMigratePhReportPermissions($pdo);
+    visitinRbacMigratePhClosingDataAccess($pdo);
+}
+
+function visitinRbacMigratePhClosingDataAccess(PDO $pdo): void
+{
+    $migrationKey = 'ph_closing_data_user_102119_v1';
+    $check = $pdo->prepare('SELECT 1 FROM visitin_rbac_migration WHERE migration_key = :migration_key LIMIT 1');
+    $check->execute(['migration_key' => $migrationKey]);
+    if ($check->fetchColumn()) return;
+
+    $pdo->beginTransaction();
+    try {
+        $claim = $pdo->prepare('INSERT IGNORE INTO visitin_rbac_migration (migration_key) VALUES (:migration_key)');
+        $claim->execute(['migration_key' => $migrationKey]);
+        if ($claim->rowCount() === 1) {
+            $menuId = $pdo->prepare('SELECT id FROM rbac_menu WHERE feature_key = :feature_key AND is_active = 1 LIMIT 1');
+            $menuId->execute(['feature_key' => 'visitin:page:ph_closing_data']);
+            $id = $menuId->fetchColumn();
+            if ($id !== false) {
+                $grant = $pdo->prepare('INSERT IGNORE INTO rbac_user_permission
+                    (employee_id, menu_id, can_view, can_create, can_update, can_delete, can_export, is_active, updated_by)
+                    VALUES (:employee_id, :menu_id, 1, 0, 0, 0, 0, 1, :updated_by)
+                    ON DUPLICATE KEY UPDATE can_view = 1, is_active = 1, updated_by = VALUES(updated_by)');
+                $grant->execute([
+                    'employee_id' => '102-119',
+                    'menu_id' => (int)$id,
+                    'updated_by' => 'system:rbac-initial-access',
+                ]);
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
 }
 
 function visitinRbacMigratePhReportPermissions(PDO $pdo): void
