@@ -503,7 +503,10 @@ export function DashboardPage() {
   return (
     <div className="page-stack dashboard-ph-page">
       <div className="dashboard-filter-toolbar">
-        <h1 className="dashboard-page-title">{collectionNavigationLabels.dashboard}</h1>
+        <div className="dashboard-title-copy">
+          <h1 className="dashboard-page-title">{collectionNavigationLabels.dashboard}</h1>
+          <p className="dashboard-page-description">Pantau saldo PH, amount collect, dan kunjungan sesuai cakupan Anda.</p>
+        </div>
       </div>
       <div className="dashboard-date-filter-bar">
         <VisitinDateRangeFilter

@@ -45,6 +45,12 @@ export function AppBreadcrumb() {
   }
 
   const segments = pathname.split('/').filter(Boolean)
+  if (pathname === '/') return <nav className="app-breadcrumb" aria-label="Breadcrumb">
+    <ol>
+      <li><PanelsTopLeft size={15} aria-hidden="true" /><Link to="/hapus-buku">Hapus Buku</Link></li>
+      <li><ChevronRight size={13} aria-hidden="true" /><LayoutDashboard size={15} aria-hidden="true" /><span aria-current="page">Ringkasan</span></li>
+    </ol>
+  </nav>
   if (!segments.length) return null
 
   if (pathname === '/admin/data-hapus-buku') return <nav className="app-breadcrumb" aria-label="Breadcrumb">

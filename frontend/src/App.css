@@ -2438,7 +2438,9 @@
 .page-header .overline svg { flex: 0 0 auto; }
 
 .dashboard-filter-toolbar { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; }
+.dashboard-title-copy { display: grid; min-width: 0; gap: 4px; }
 .dashboard-page-title { margin: 0; color: var(--foreground); font-size: 18px; font-weight: 650; letter-spacing: -.35px; line-height: 1.2; }
+.dashboard-page-description { margin: 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.4; }
 .dashboard-filter-panel.collection-office-filter-panel { width: min(480px, calc(100vw - 24px)); grid-template-columns: minmax(0, 1fr); }
 .dashboard-date-filter-bar { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: flex-end; gap: 8px; }
 .dashboard-filter-field { display: grid; min-width: 0; gap: 4px; }

@@ -1,7 +1,7 @@
 import { lineInfo } from '@/lib/demo-data'
 
 export const collectionNavigationLabels = {
-  dashboard: 'Ringkasan Hapus Buku',
+  dashboard: 'Ringkasan',
   accountHandle: 'Account Handle',
   phList: lineInfo['hapus-buku'].label,
   phVisits: 'Rekap kunjungan PH',

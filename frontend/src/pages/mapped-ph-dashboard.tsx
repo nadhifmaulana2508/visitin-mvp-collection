@@ -110,7 +110,10 @@ export function MappedPhDashboardPage() {
 
   return (
     <div className="page-stack mapped-ph-dashboard">
-      <h1 className="dashboard-page-title">{collectionNavigationLabels.dashboard}</h1>
+      <div className="dashboard-title-copy">
+        <h1 className="dashboard-page-title">{collectionNavigationLabels.dashboard}</h1>
+        <p className="dashboard-page-description">Pantau saldo PH dan aktivitas rekening yang dikelola Anda.</p>
+      </div>
       <div className="dashboard-date-filter-bar">
         <VisitinDateRangeFilter
           value={{ preset: dateRange.preset, from: dateRange.start, to: dateRange.end }}
