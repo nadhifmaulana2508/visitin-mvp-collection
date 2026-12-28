@@ -3755,7 +3755,9 @@ class CollectionPhController
                 $nominativePromiseConditions,
                 $nominativePromiseBindings,
                 $actualDate,
-                $promiseDateScope
+                $promiseDateScope,
+                null,
+                $visitPeriod === 'all' ? null : [$visitStart, $visitEnd]
             );
             $totalRows = (int) ($summary['visit_count'] ?? 0);
             $totalPages = max(1, intdiv($totalRows + $perPage - 1, $perPage));
@@ -4561,13 +4563,18 @@ class CollectionPhController
         array $accountBindings,
         string $actualDate,
         string $promiseDateScope,
-        ?array $promiseDueRange = null
+        ?array $promiseDueRange = null,
+        ?array $promiseCreatedRange = null
     ): string {
         $promiseDueCondition = '';
         if ($promiseDueRange !== null || $promiseDateScope === 'current_month') {
             $promiseDueCondition = ' AND promise_visit.tanggal_janji >= :ph_total_promise_due_start
               AND promise_visit.tanggal_janji < :ph_total_promise_due_end';
         }
+        $promiseCreatedCondition = $promiseCreatedRange !== null
+            ? ' AND promise_visit.created_at >= :ph_total_promise_created_from
+              AND promise_visit.created_at < :ph_total_promise_created_to'
+            : ' AND promise_visit.created_at < :ph_total_promise_created_before';
         $statement = $this->db->prepare(
             'SELECT COALESCE(SUM(COALESCE((
                 SELECT promise_visit.nominal_janji
@@ -4575,7 +4582,7 @@ class CollectionPhController
                 WHERE promise_visit.ph_account_id = p.id
                   AND promise_visit.kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
                   AND promise_visit.tanggal_janji IS NOT NULL
-                  AND promise_visit.created_at < :ph_total_promise_created_before
+                  ' . $promiseCreatedCondition . '
                   ' . $promiseDueCondition . '
                 ORDER BY promise_visit.created_at DESC, promise_visit.id DESC
                 LIMIT 1
@@ -4583,10 +4590,14 @@ class CollectionPhController
              FROM collection_ph_unhandled p
              WHERE ' . implode(' AND ', $accountConditions)
         );
-        $bindings = $accountBindings + [
-            ':ph_total_promise_created_before' => (new DateTimeImmutable($actualDate))
-                ->modify('+1 day')->format('Y-m-d') . ' 00:00:00',
-        ];
+        $bindings = $accountBindings;
+        if ($promiseCreatedRange !== null) {
+            $bindings[':ph_total_promise_created_from'] = $promiseCreatedRange[0];
+            $bindings[':ph_total_promise_created_to'] = $promiseCreatedRange[1];
+        } else {
+            $bindings[':ph_total_promise_created_before'] = (new DateTimeImmutable($actualDate))
+                ->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+        }
         if ($promiseDueRange !== null) {
             $bindings[':ph_total_promise_due_start'] = $promiseDueRange[0];
             $bindings[':ph_total_promise_due_end'] = $promiseDueRange[1];
