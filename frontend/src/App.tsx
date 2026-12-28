@@ -172,7 +172,7 @@ function App() {
               <Route path="credit/pipeline/:referralId" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditPipelineGuard>} />
               <Route path="credit/agenda" element={appContext?.creditAccess?.canViewAgenda ? <Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
               <Route path="home" element={<Navigate to="/" replace />} />
-              <Route path="setting_rbac" element={appContext?.canManageRbac ? <Suspense fallback={<RouteLoading />}><RbacAdminPage /></Suspense> : <Navigate to="/" replace />} />
+              <Route path="setting_rbac" element={appContext?.canAccessRbacMatrix ? <Suspense fallback={<RouteLoading />}><RbacAdminPage /></Suspense> : <Navigate to="/" replace />} />
               <Route path="admin/data-hapus-buku" element={canAccessPhClosingData() ? <Suspense fallback={<RouteLoading />}><CollectionPhClosingDataPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
               <Route path="account-handle/ph/:account/kunjungan/new" element={<VisitCreateErrorBoundary><AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage assignedOnly /></Suspense></AccountHandleGuard></VisitCreateErrorBoundary>} />
               <Route path="account-handle/ph/:account/kunjungan/:visitId" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />

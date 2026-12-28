@@ -2,6 +2,7 @@ export type VisitinAppContext = {
   basePath: string
   authenticated?: boolean
   canManageRbac?: boolean
+  canAccessRbacMatrix?: boolean
   canManagePhMapping?: boolean
   phMappingActions?: {
     canDelete?: boolean

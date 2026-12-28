@@ -205,9 +205,9 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
         ))}
       </div>}
 
-      {!auditLogOnly && workspace === 'collection' && (appContext?.canManageRbac || canAccessPhClosingData()) && <div className="nav-group">
+      {!auditLogOnly && workspace === 'collection' && (appContext?.canAccessRbacMatrix || canAccessPhClosingData()) && <div className="nav-group">
         <span className="nav-group-label">Administrasi</span>
-        {appContext?.canManageRbac && <a className="nav-link" href={`${(appContext.basePath || '').replace(/\/$/, '')}/setting_rbac`} onClick={onNavigate} title={collectionNavigationLabels.accessMatrix}>
+        {appContext?.canAccessRbacMatrix && <a className="nav-link" href={`${(appContext.basePath || '').replace(/\/$/, '')}/setting_rbac`} onClick={onNavigate} title={collectionNavigationLabels.accessMatrix}>
           <Settings2 size={18} /> <span className="nav-label">{collectionNavigationLabels.accessMatrix}</span>
         </a>}
         {canAccessPhClosingData() && <NavLink to="/admin/data-hapus-buku" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phClosingData}>

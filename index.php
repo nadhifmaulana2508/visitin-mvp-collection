@@ -205,6 +205,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
                 'can_access_ph_report' => false,
                 'can_access_ph_mapping_progress' => false,
                 'can_access_hapus_buku' => false,
+                'can_access_rbac_matrix' => false,
                 'can_access_ph_closing_data' => false,
                 'can_access_be' => false,
                 'can_access_fe' => false,
@@ -224,8 +225,10 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
     // Admins start with every menu enabled, but a saved per-user matrix is
     // authoritative so administrators can hide the menus they do not use.
     if (visitinRbacIsAdmin($sessionUser) && $userMenuOverride === null) {
+        $rbacMatrixAccess = !empty($menuAccess['can_access_rbac_matrix']);
         $phClosingDataAccess = !empty($menuAccess['can_access_ph_closing_data']);
         $menuAccess = visitinRbacGrantAllMenuAccess($menuAccess);
+        $menuAccess['can_access_rbac_matrix'] = $rbacMatrixAccess;
         $menuAccess['can_access_ph_closing_data'] = $phClosingDataAccess;
     }
     $hasAssignedPhAccounts = false;
@@ -253,6 +256,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
         'basePath' => $appBasePath,
         'authenticated' => !empty($_SESSION['user_data']),
         'canManageRbac' => !$isAuditLogRoute && visitinRbacIsAdmin($sessionUser),
+        'canAccessRbacMatrix' => !$isAuditLogRoute && !empty($menuAccess['can_access_rbac_matrix']),
         'canManagePhMapping' => !$isAuditLogRoute && visitinRbacCanManagePhMapping($sessionUser),
         'phMappingActions' => [
             'canDelete' => !$isAuditLogRoute && (visitinRbacIsAdmin($sessionUser) || !empty($menuAccess['can_delete_ph_mapping'])),

@@ -16,15 +16,22 @@ class RbacController
         $this->actor = $actor;
     }
 
-    private function requireAdmin(): void
+    private function requireMatrixAccess(): void
     {
         if (empty($this->actor['employee_id']) && empty($this->actor['id_peg'])) {
             sendResponse(401, 'Sesi pengguna tidak valid. Silakan login kembali.');
         }
-        if (!visitinRbacIsAdmin($this->actor)) {
-            sendResponse(403, 'Hanya developer yang dapat mengatur akses menu.');
+        $employeeId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
+        $access = visitinRbacMenuAccess(
+            $this->pdo,
+            (string)($this->actor['job_position'] ?? ''),
+            (string)($this->actor['unit_kerja'] ?? ''),
+            $employeeId,
+            $this->actor
+        );
+        if (empty($access['can_access_rbac_matrix'])) {
+            sendResponse(403, 'Akun ini belum memiliki akses Matrix Akses Menu.');
         }
-        visitinRbacEnsureSchema($this->pdo);
     }
 
     private function selectedValue(array $input, string $key, string $label, int $maxLength = 150): string
@@ -179,7 +186,7 @@ class RbacController
 
     public function bootstrap(): void
     {
-        $this->requireAdmin();
+        $this->requireMatrixAccess();
         $jobs = [];
         $divisions = [];
         $users = [];
@@ -258,6 +265,10 @@ class RbacController
             }
         }
         $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
+        if ($actorId !== '' && isset($usersById[$actorId])) {
+            $usersById[$actorId]['role'] = $this->actor['role'] ?? '';
+            $usersById[$actorId]['permissions'] = is_array($this->actor['permissions'] ?? null) ? $this->actor['permissions'] : [];
+        }
         if ($actorId !== '' && !isset($usersById[$actorId])) {
             $usersById[$actorId] = [
                 'employee_id' => $actorId,
@@ -292,7 +303,7 @@ class RbacController
 
     public function matrix(array $input): void
     {
-        $this->requireAdmin();
+        $this->requireMatrixAccess();
         $scope = strtolower(trim((string)($input['scope'] ?? 'role')));
         $source = 'default';
 
@@ -308,7 +319,12 @@ class RbacController
         if ($scope === 'user' || $scope === 'pegawai') {
             $employeeId = $this->selectedValue($input, 'employee_id', 'Pegawai', 50);
             $employee = $this->findEmployee($employeeId);
-            if (!$employee && $employeeId === trim((string)($this->actor['employee_id'] ?? ''))) {
+            $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
+            if ($employeeId === $actorId && $employee) {
+                $employee['role'] = $this->actor['role'] ?? '';
+                $employee['permissions'] = is_array($this->actor['permissions'] ?? null) ? $this->actor['permissions'] : [];
+            }
+            if (!$employee && $employeeId === $actorId) {
                 $employee = $this->actor;
             }
             if (!$employee) {
@@ -436,7 +452,7 @@ class RbacController
 
     public function save(array $input): void
     {
-        $this->requireAdmin();
+        $this->requireMatrixAccess();
         $selected = $this->featureKeys($input);
         $mappingActions = $this->mappingActionPermissions($input);
         $scope = strtolower(trim((string)($input['scope'] ?? 'role')));
@@ -516,7 +532,7 @@ class RbacController
 
     public function resetUsers(array $input): void
     {
-        $this->requireAdmin();
+        $this->requireMatrixAccess();
         $ids = $this->selectedEmployeeIds($input);
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $stmt = $this->pdo->prepare("DELETE FROM rbac_user_permission
@@ -532,7 +548,7 @@ class RbacController
 
     public function bulkDenyPermission(array $input): void
     {
-        $this->requireAdmin();
+        $this->requireMatrixAccess();
         $featureKey = trim((string)($input['feature_key'] ?? ''));
         $catalogKeys = array_column(visitinRbacCatalog(), 'feature_key');
         if (!in_array($featureKey, $catalogKeys, true)) {
