@@ -28,6 +28,7 @@ export type VisitinAppContext = {
     collectionSummaryDetail?: boolean
     phReport?: boolean
     phMappingProgress?: boolean
+    phClosingData?: boolean
     collection?: Partial<Record<'hapus-buku' | 'be' | 'fe' | 'sc', boolean>>
   }
   accountHandle?: {
@@ -60,10 +61,8 @@ declare global {
 
 export const appContext = typeof window === 'undefined' ? undefined : window.VISITIN_CONTEXT
 
-const phClosingDataAdminEmployeeIds = new Set(['102-119'])
-
-export function canManagePhClosingData() {
-  return phClosingDataAdminEmployeeIds.has(String(appContext?.user?.employeeId || '').trim())
+export function canAccessPhClosingData() {
+  return appContext?.menuAccess?.phClosingData === true
 }
 
 export const demoIdentity = {

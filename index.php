@@ -205,6 +205,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
                 'can_access_ph_report' => false,
                 'can_access_ph_mapping_progress' => false,
                 'can_access_hapus_buku' => false,
+                'can_access_ph_closing_data' => false,
                 'can_access_be' => false,
                 'can_access_fe' => false,
                 'can_access_sc' => false,
@@ -222,7 +223,9 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
     // Admins start with every menu enabled, but a saved per-user matrix is
     // authoritative so administrators can hide the menus they do not use.
     if (visitinRbacIsAdmin($sessionUser) && $userMenuOverride === null) {
+        $phClosingDataAccess = !empty($menuAccess['can_access_ph_closing_data']);
         $menuAccess = visitinRbacGrantAllMenuAccess($menuAccess);
+        $menuAccess['can_access_ph_closing_data'] = $phClosingDataAccess;
     }
     $hasAssignedPhAccounts = false;
     $sessionEmployeeId = trim((string) ($sessionUser['employee_id'] ?? $sessionUser['id_peg'] ?? ''));
@@ -278,6 +281,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
             'collectionSummaryDetail' => !$isAuditLogRoute && !empty($menuAccess['can_access_collection_summary_detail']),
             'phReport' => !$isAuditLogRoute && !empty($menuAccess['can_access_ph_report']),
             'phMappingProgress' => !$isAuditLogRoute && !empty($menuAccess['can_access_ph_mapping_progress']),
+            'phClosingData' => !$isAuditLogRoute && !empty($menuAccess['can_access_ph_closing_data']),
             'collection' => [
                 'hapus-buku' => !$isAuditLogRoute && !empty($menuAccess['can_access_hapus_buku']),
                 'be' => !$isAuditLogRoute && !empty($menuAccess['can_access_be']),

@@ -85,11 +85,7 @@ $accountHandleActions = [
 ];
 $isAccountHandleAction = in_array($action, $accountHandleActions, true);
 $actorEmployeeId = trim((string) ($actor['employee_id'] ?? $actor['id_peg'] ?? ''));
-$isRestrictedPhAdminAction = in_array($action, ['collection_ph_snapshot_export', 'collection_ph_snapshot_import', 'collection_ph_team_import'], true);
-$isRestrictedPhAdmin = $actorEmployeeId === '102-119';
-if ($isRestrictedPhAdminAction && !$isRestrictedPhAdmin) {
-    sendResponse(403, 'Pengelolaan data Hapus Buku hanya tersedia untuk pegawai 102-119.', null);
-}
+$isPhClosingDataAction = in_array($action, ['collection_ph_snapshot_export', 'collection_ph_snapshot_import', 'collection_ph_team_import'], true);
 $isAdmin = visitinRbacIsAdmin($actor);
 $isPtpNotificationAction = $action === 'collection_ph_promise_notifications';
 $notificationAssignedEmployeeId = null;
@@ -97,6 +93,7 @@ if ($isAccountHandleAction && $actorEmployeeId === '') {
     sendResponse(401, 'Sesi pengguna tidak memiliki identitas pegawai.', null);
 }
 $requiredAccess = match ($action) {
+    'collection_ph_snapshot_export', 'collection_ph_snapshot_import', 'collection_ph_team_import' => 'can_access_ph_closing_data',
     'collection_ph_report_docx' => 'can_access_ph_report',
     'collection_ph_visit_list' => 'can_access_ph_visits',
     'collection_ph_mapping_progress', 'collection_ph_mapping_progress_export', 'collection_ph_mapping_accounts', 'collection_ph_pic_delete', 'collection_ph_dpk_import' => 'can_access_ph_mapping_progress',
@@ -117,6 +114,9 @@ foreach (visitinRbacCatalog() as $menu) {
 $globallyDeniedFeatures = visitinRbacGloballyDeniedFeatures(Database::getVisitin());
 $requiredFeatureGloballyDenied = $requiredFeatureKey !== null
     && in_array($requiredFeatureKey, $globallyDeniedFeatures, true);
+if ($isPhClosingDataAction && empty($access['can_access_ph_closing_data'])) {
+    sendResponse(403, 'Akun ini belum memiliki akses Data Hapus Buku.', null);
+}
 if ($isPtpNotificationAction && !$isAdmin
     && empty($access['can_access_hapus_buku'])) {
     if ($actorEmployeeId !== '') {
@@ -138,7 +138,6 @@ if ($isPtpNotificationAction && !$isAdmin
 }
 if (!$isAccountHandleAction && !$isPtpNotificationAction && empty($access[$requiredAccess])
     && (!$isAdmin || $requiredFeatureGloballyDenied)
-    && !($isRestrictedPhAdminAction && $isRestrictedPhAdmin)
     && !($isReportDataReadAction && !empty($access['can_access_ph_report']))) {
     $message = match ($requiredAccess) {
         'can_access_ph_visits' => 'Akun ini belum memiliki akses Rekap Kunjungan PH.',

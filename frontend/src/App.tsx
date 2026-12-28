@@ -4,7 +4,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/sonner'
 import { Button } from '@/components/ui/button'
 import { AppShell } from '@/components/app-shell'
-import { appContext, canManagePhClosingData } from '@/lib/app-context'
+import { appContext, canAccessPhClosingData } from '@/lib/app-context'
 import { CollectionStoreProvider } from '@/lib/collection-store'
 import type { CollectionLine } from '@/lib/demo-data'
 import { LoginPage } from '@/pages/login-page'
@@ -169,7 +169,7 @@ function App() {
               <Route path="credit/agenda" element={appContext?.creditAccess?.isCreditAo && appContext?.creditAccess?.canViewPipeline ? <Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
               <Route path="home" element={<Navigate to="/" replace />} />
               <Route path="setting_rbac" element={appContext?.canManageRbac ? <Suspense fallback={<RouteLoading />}><RbacAdminPage /></Suspense> : <Navigate to="/" replace />} />
-              <Route path="admin/data-hapus-buku" element={canManagePhClosingData() ? <Suspense fallback={<RouteLoading />}><CollectionPhClosingDataPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
+              <Route path="admin/data-hapus-buku" element={canAccessPhClosingData() ? <Suspense fallback={<RouteLoading />}><CollectionPhClosingDataPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
               <Route path="account-handle/ph/:account/kunjungan/new" element={<VisitCreateErrorBoundary><AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage assignedOnly /></Suspense></AccountHandleGuard></VisitCreateErrorBoundary>} />
               <Route path="account-handle/ph/:account/kunjungan/:visitId" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />
               <Route path="account-handle/ph/:account/riwayat" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitHistoryPage assignedOnly /></Suspense></AccountHandleGuard>} />

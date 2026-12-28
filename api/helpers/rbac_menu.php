@@ -20,6 +20,7 @@ function visitinRbacCatalog(): array
         ['feature_key' => 'visitin:page:ph_report', 'feature_label' => 'Laporan PH per KC', 'page_slug' => 'collection/hapus-buku/laporan', 'module_name' => 'Aktivitas', 'sort_order' => 22, 'access_key' => 'can_access_ph_report'],
         ['feature_key' => 'visitin:page:ph_mapping_progress', 'feature_label' => 'Progres Mapping PH', 'page_slug' => 'collection/hapus-buku/progres-mapping', 'module_name' => 'Aktivitas', 'sort_order' => 25, 'access_key' => 'can_access_ph_mapping_progress'],
         ['feature_key' => 'visitin:page:hapus_buku', 'feature_label' => 'Hapus Buku', 'page_slug' => 'collection/hapus-buku', 'module_name' => 'Penagihan', 'sort_order' => 30, 'access_key' => 'can_access_hapus_buku'],
+        ['feature_key' => 'visitin:page:ph_closing_data', 'feature_label' => 'Data Hapus Buku', 'page_slug' => 'admin/data-hapus-buku', 'module_name' => 'Administrasi', 'sort_order' => 70, 'access_key' => 'can_access_ph_closing_data'],
         ['feature_key' => 'visitin:page:collection_be', 'feature_label' => 'BE · 180+ hari', 'page_slug' => 'collection/be', 'module_name' => 'Penagihan', 'sort_order' => 40, 'access_key' => 'can_access_be'],
         ['feature_key' => 'visitin:page:collection_fe', 'feature_label' => 'FE · >30 hari', 'page_slug' => 'collection/fe', 'module_name' => 'Penagihan', 'sort_order' => 50, 'access_key' => 'can_access_fe'],
         ['feature_key' => 'visitin:page:collection_sc', 'feature_label' => 'SC · 0–30 hari', 'page_slug' => 'collection/sc', 'module_name' => 'Penagihan', 'sort_order' => 60, 'access_key' => 'can_access_sc'],
@@ -149,6 +150,7 @@ function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): arr
         // AO Remedial. CollectionPhController still enforces each leader's
         // office or Korwil scope server-side.
         'can_access_hapus_buku' => $isDeveloper || $isLeader || $isAoRemedial,
+        'can_access_ph_closing_data' => trim((string) ($profile['employee_id'] ?? $profile['id_peg'] ?? '')) === '102-119',
         'can_access_ph_visits' => $isDeveloper || $isLeader || $isAoRemedial,
         'can_access_ph_report' => $isDeveloper || $isLeader || $isAoRemedial,
         'can_access_ph_mapping_progress' => $isDeveloper || $isLeader || $isHeadOfficeScope || $isKorwilScope,
@@ -324,7 +326,7 @@ function visitinRbacEnsureSchema(PDO $pdo): void
 
     // Bump this key when the static menu catalog changes; syncing it on every
     // API request creates needless writes and serializes otherwise independent reads.
-    $catalogVersion = 'visitin_menu_catalog_v6';
+    $catalogVersion = 'visitin_menu_catalog_v7';
     $catalogCheck = $pdo->prepare(
         'SELECT 1 FROM visitin_rbac_migration WHERE migration_key = :migration_key LIMIT 1'
     );

@@ -52,7 +52,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
-import { appContext, canManagePhClosingData, demoIdentity } from '@/lib/app-context'
+import { appContext, canAccessPhClosingData, demoIdentity } from '@/lib/app-context'
 import { formatPhCurrency, formatPhDate } from '@/lib/collection-ph-api'
 import { loadPhPtpNotifications, type PhPtpNotification } from '@/lib/collection-ph-notification-api'
 import { lineInfo, type CollectionLine } from '@/lib/demo-data'
@@ -201,12 +201,12 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
         ))}
       </div>}
 
-      {!auditLogOnly && workspace === 'collection' && (appContext?.canManageRbac || canManagePhClosingData()) && <div className="nav-group">
+      {!auditLogOnly && workspace === 'collection' && (appContext?.canManageRbac || canAccessPhClosingData()) && <div className="nav-group">
         <span className="nav-group-label">Administrasi</span>
         {appContext?.canManageRbac && <a className="nav-link" href={`${(appContext.basePath || '').replace(/\/$/, '')}/setting_rbac`} onClick={onNavigate} title={collectionNavigationLabels.accessMatrix}>
           <Settings2 size={18} /> <span className="nav-label">{collectionNavigationLabels.accessMatrix}</span>
         </a>}
-        {canManagePhClosingData() && <NavLink to="/admin/data-hapus-buku" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phClosingData}>
+        {canAccessPhClosingData() && <NavLink to="/admin/data-hapus-buku" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phClosingData}>
           <Database size={18} /> <span className="nav-label">{collectionNavigationLabels.phClosingData}</span>
         </NavLink>}
       </div>}
