@@ -1114,6 +1114,19 @@ class CollectionPhController
         }
     }
 
+    private function promiseStatus(array $item, string $today): string
+    {
+        $recordedDate = substr((string) ($item['recorded_at'] ?? ''), 0, 10);
+        $paymentDate = trim((string) ($item['last_payment_date'] ?? ''));
+        $paymentAmount = (float) ($item['last_payment_amount'] ?? 0);
+        if ($paymentDate !== '' && $recordedDate !== '' && $paymentDate >= $recordedDate && $paymentAmount > 0) {
+            return 'paid';
+        }
+        if ((string) ($item['tanggal_janji'] ?? '') < $today) return 'overdue';
+        if ((string) ($item['tanggal_janji'] ?? '') === $today) return 'due';
+        return 'upcoming';
+    }
+
     public function promiseList(array $query, array $scope, ?string $assignedEmployeeId = null): void
     {
         $officeFilters = $this->resolveOfficeFilters($query, $scope, 'p');
@@ -1149,18 +1162,8 @@ class CollectionPhController
             $bindings[':promise_to'] = $promiseTo;
         }
         $promiseStatus = strtolower(trim((string) ($query['promise_status'] ?? 'all')));
-        if (!in_array($promiseStatus, ['all', 'upcoming', 'due', 'overdue'], true)) sendResponse(422, 'Status jatuh tempo tidak valid.', null);
+        if (!in_array($promiseStatus, ['all', 'paid', 'upcoming', 'due', 'overdue'], true)) sendResponse(422, 'Status janji bayar tidak valid.', null);
         $today = (new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
-        if ($promiseStatus === 'upcoming') {
-            $conditions[] = 'v.tanggal_janji > :promise_today';
-            $bindings[':promise_today'] = $today;
-        } elseif ($promiseStatus === 'due') {
-            $conditions[] = 'v.tanggal_janji = :promise_today';
-            $bindings[':promise_today'] = $today;
-        } elseif ($promiseStatus === 'overdue') {
-            $conditions[] = 'v.tanggal_janji < :promise_today';
-            $bindings[':promise_today'] = $today;
-        }
         if ($account !== '') {
             $conditions[] = 'p.nomor_rekening = :promise_account';
             $bindings[':promise_account'] = $account;
@@ -1259,6 +1262,12 @@ class CollectionPhController
                 $item['amount_call_available'] = true;
             }
             unset($item);
+            if ($promiseStatus !== 'all') {
+                $items = array_values(array_filter(
+                    $items,
+                    fn (array $item): bool => $this->promiseStatus($item, $actualDate) === $promiseStatus
+                ));
+            }
             if (($query['export_xlsx'] ?? '') === '1') {
                 $headings = ['Nama debitur', 'Nomor rekening', 'Kode kantor', 'Nama kantor', 'Jumlah janji', 'Jenis janji terakhir', 'Tanggal janji terakhir', 'Nominal janji terakhir', 'Status pemantauan', 'Amount Collect', 'Tanggal pembayaran terakhir', 'Nominal pembayaran terakhir', 'Petugas', 'Tanggal dicatat'];
                 $worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -1267,7 +1276,13 @@ class CollectionPhController
                 $rowNumber = 1;
                 foreach ($items as $item) {
                     $rowNumber++;
-                    $statusLabel = $item['tanggal_janji'] < $actualDate ? 'Terlewat' : ($item['tanggal_janji'] === $actualDate ? 'Jatuh tempo hari ini' : 'Akan datang');
+                    $statusCode = $this->promiseStatus($item, $actualDate);
+                    $statusLabel = match ($statusCode) {
+                        'paid' => 'Sudah bayar',
+                        'due' => 'Jatuh tempo hari ini',
+                        'overdue' => 'Belum bayar - terlewat',
+                        default => 'Akan datang',
+                    };
                     $worksheet .= $this->visitRecapXlsxRow($rowNumber, [
                         $item['nama_nasabah'], $item['nomor_rekening'], $item['kode_kantor'], $item['nama_kantor'],
                         ['value' => $item['promise_count'], 'numeric' => true], $item['kode_tindakan'], $item['tanggal_janji'],
