@@ -663,6 +663,7 @@ export function CollectionPhVisitDetailPage({ assignedOnly = false }: { assigned
 export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assignedOnly?: boolean } = {}) {
   const { account = '' } = useParams()
   const { state, debtor, errorMessage, basePath, rangeQuery } = usePhDebtor(account, assignedOnly)
+  const promiseHistory = usePhPromiseHistory(account)
   const navigate = useNavigate()
   const [visitTab, setVisitTab] = useState('form')
   const [actionCatalog, setActionCatalog] = useState<PhVisitAction[]>([])
@@ -815,7 +816,7 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
         description={visitBlockedReason}
         actions={<Button asChild variant="outline"><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>Kembali ke rekening</Link></Button>}
       />
-      <PhDebtorSummary debtor={activeDebtor} />
+      <PhDebtorSummary debtor={activeDebtor} promiseHistory={promiseHistory} account={account} rangeQuery={rangeQuery} assignedOnly={assignedOnly} />
     </div>
   }
 
@@ -1091,11 +1092,11 @@ export function CollectionPhVisitCreatePage({ assignedOnly = false }: { assigned
               <div className="ph-visit-form-actions"><span><UserRound size={14} /> Petugas: {appContext?.user?.name || 'Pengguna aktif'}</span><div><Button asChild variant="outline"><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}>Batal</Link></Button><Button type="submit" className="primary-action" disabled={!!visitBlockedReason || saving || photoProcessing || actionCatalogLoading || !!actionCatalogError || !actionCode || !location || !person || (person !== 'Tidak Ada' && actionCode !== 'RKS' && !personName.trim()) || !note.trim() || !coordinates || !photoData || (needsPromise && (!promiseAmountDigits || !promiseDate || maxPromiseAmount === null || promiseAmountExceedsBalance))}>{saving ? 'Menyimpan…' : 'Simpan kunjungan'} <Check size={15} /></Button></div></div>
             </form></CardContent>
           </Card>
-          <aside className="ph-visit-form-aside"><PhDebtorSummary debtor={debtor} /></aside>
+          <aside className="ph-visit-form-aside"><PhDebtorSummary debtor={debtor} promiseHistory={promiseHistory} account={account} rangeQuery={rangeQuery} assignedOnly={assignedOnly} /></aside>
         </div>
       </TabsContent>
       <TabsContent value="account" className="ph-visit-create-tab-content ph-visit-account-tab">
-        <PhDebtorSummary debtor={debtor} />
+        <PhDebtorSummary debtor={debtor} promiseHistory={promiseHistory} account={account} rangeQuery={rangeQuery} assignedOnly={assignedOnly} />
       </TabsContent>
     </Tabs>
     <Dialog open={cameraOpen} onOpenChange={(open) => { if (!open) closeCamera() }}>
