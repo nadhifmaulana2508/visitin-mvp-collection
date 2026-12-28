@@ -497,7 +497,7 @@ export function CollectionPhMappingProgressPage() {
           </Button>
           {dpkImportFileName && <div className="rounded-md border p-3 text-sm">{dpkImportFileName}{dpkImportAccounts.length > 0 ? ` · ${countFormatter.format(dpkImportAccounts.length)} rekening siap dimuat` : ''}</div>}
           {dpkImportError && <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive" role="alert">{dpkImportError}</div>}
-          <div className="rounded-md bg-muted p-3 text-sm text-muted-foreground">Daftar DPK saat ini akan diganti setelah Anda menekan tombol impor. Rekening DPK tidak masuk hitungan saat checkbox DPK mati.</div>
+          <div className="rounded-md bg-muted p-3 text-sm text-muted-foreground">Daftar DPK saat ini akan diganti setelah impor. Atur cakupan DPK melalui Filter → Tim pengelolaan.</div>
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={dpkImportSaving} onClick={() => setDpkImportOpen(false)}>Batal</Button>
