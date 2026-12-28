@@ -1409,7 +1409,12 @@ class CollectionPhController
                     $dueDate = (string) $historyRow['tanggal_janji'];
                     $nominalCents = max(0, (int) round((float) $historyRow['nominal_janji'] * 100));
                     $recordedDate = substr((string) $historyRow['created_at'], 0, 10);
-                    $eligiblePayment = $lastPaymentDate !== '' && $lastPaymentDate >= $recordedDate;
+                    // PPK/LNS already confirm a collected payment. These can be
+                    // entered after the core payment date, so recorded_at must
+                    // not make the matching Amount Call look ineligible.
+                    $paymentConfirmedByAction = in_array((string) $historyRow['kode_tindakan'], ['PPK', 'LNS'], true);
+                    $eligiblePayment = $paymentConfirmedByAction
+                        || ($lastPaymentDate !== '' && $lastPaymentDate >= $recordedDate);
                     $paidForPromiseCents = $eligiblePayment ? min($nominalCents, $availablePaymentCents) : 0;
                     if ($eligiblePayment) $availablePaymentCents -= $paidForPromiseCents;
                     $remainingCents = max(0, $nominalCents - $paidForPromiseCents);
