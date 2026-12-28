@@ -183,19 +183,23 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
     $pwaAppleIconHref = htmlspecialchars(rtrim(BASE_APP, '/') . '/pwa-icons/visitin-180.png', ENT_QUOTES, 'UTF-8');
     $menuAccess = visitinRbacDefaultAccess((string)($sessionUser['job_position'] ?? ''), $sessionUser);
     $userMenuOverride = null;
-    if (!$isAuditLogRoute && !empty($sessionUser['employee_id'])) {
+    $sessionEmployeeId = trim((string)($sessionUser['employee_id'] ?? ''));
+    if ($sessionEmployeeId === '') {
+        $sessionEmployeeId = trim((string)($sessionUser['id_peg'] ?? ''));
+    }
+    if (!$isAuditLogRoute && $sessionEmployeeId !== '') {
         try {
             $menuPdo = Database::getVisitin();
             $menuAccess = visitinRbacMenuAccess(
                 $menuPdo,
                 (string)($sessionUser['job_position'] ?? ''),
                 (string)($sessionUser['unit_kerja'] ?? ''),
-                (string)($sessionUser['employee_id'] ?? $sessionUser['id_peg'] ?? ''),
+                $sessionEmployeeId,
                 $sessionUser
             );
             $userMenuOverride = visitinRbacReadUserAccess(
                 $menuPdo,
-                (string)($sessionUser['employee_id'] ?? $sessionUser['id_peg'] ?? '')
+                $sessionEmployeeId
             );
         } catch (Throwable $error) {
             error_log('Visitin React menu access lookup failed: ' . $error->getMessage());
@@ -232,7 +236,6 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
         $menuAccess['can_access_ph_closing_data'] = $phClosingDataAccess;
     }
     $hasAssignedPhAccounts = false;
-    $sessionEmployeeId = trim((string) ($sessionUser['employee_id'] ?? $sessionUser['id_peg'] ?? ''));
     $phDataEnabled = env_bool(
         'COLLECTION_PH_DATA_ENABLED',
         env_bool('COLLECTION_PH_LOCAL_DATA_ENABLED', false)
