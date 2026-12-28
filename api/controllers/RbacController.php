@@ -313,6 +313,7 @@ class RbacController
                 'permissions' => $this->permissionList($access),
                 'source' => 'global',
                 'global_denied_feature_keys' => visitinRbacGloballyDeniedFeatures($this->pdo),
+                'global_allowed_feature_keys' => visitinRbacGloballyAllowedFeatures($this->pdo),
             ]);
         }
 
@@ -358,6 +359,7 @@ class RbacController
                 'permissions' => $this->permissionList($access),
                 'source' => $source,
                 'global_denied_feature_keys' => visitinRbacGloballyDeniedFeatures($this->pdo),
+                'global_allowed_feature_keys' => visitinRbacGloballyAllowedFeatures($this->pdo),
             ]);
         }
 
@@ -373,6 +375,7 @@ class RbacController
                 'permissions' => $this->permissionList($access),
                 'source' => $source,
                 'global_denied_feature_keys' => visitinRbacGloballyDeniedFeatures($this->pdo),
+                'global_allowed_feature_keys' => visitinRbacGloballyAllowedFeatures($this->pdo),
             ]);
         }
 
@@ -389,6 +392,7 @@ class RbacController
             'permissions' => $this->permissionList($access),
             'source' => $source,
             'global_denied_feature_keys' => visitinRbacGloballyDeniedFeatures($this->pdo),
+            'global_allowed_feature_keys' => visitinRbacGloballyAllowedFeatures($this->pdo),
         ]);
     }
 
@@ -579,6 +583,8 @@ class RbacController
                 VALUES (:feature_key, 1, :updated_by)
                 ON DUPLICATE KEY UPDATE is_active = 1, updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP');
             $deny->execute(['feature_key' => $featureKey, 'updated_by' => $actorId]);
+            $clearAllow = $this->pdo->prepare('UPDATE rbac_permission_global_allow SET is_active = 0, updated_by = :updated_by WHERE feature_key = :feature_key');
+            $clearAllow->execute(['updated_by' => $actorId, 'feature_key' => $featureKey]);
             $this->pdo->commit();
         } catch (Throwable $error) {
             if ($this->pdo->inTransaction()) {
@@ -591,6 +597,51 @@ class RbacController
             'feature_key' => $featureKey,
         ]);
         sendResponse(200, 'Permission dihapus massal untuk semua pegawai.', ['feature_key' => $featureKey]);
+    }
+
+    public function bulkGrantPermission(array $input): void
+    {
+        $this->requireMatrixAccess();
+        $featureKey = trim((string)($input['feature_key'] ?? ''));
+        $catalogKeys = array_column(visitinRbacCatalog(), 'feature_key');
+        if (!in_array($featureKey, $catalogKeys, true)) {
+            sendResponse(422, 'Permission yang dipilih tidak valid.');
+        }
+        $menu = $this->pdo->prepare('SELECT id FROM rbac_menu WHERE feature_key = :feature_key LIMIT 1');
+        $menu->execute(['feature_key' => $featureKey]);
+        $menuId = $menu->fetchColumn();
+        if ($menuId === false) {
+            sendResponse(404, 'Permission tidak ditemukan.');
+        }
+
+        $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
+        $this->pdo->beginTransaction();
+        try {
+            $grantRole = $this->pdo->prepare('UPDATE rbac_jabatan_permission
+                SET can_view = 1, updated_by = :updated_by
+                WHERE menu_id = :menu_id');
+            $grantRole->execute(['updated_by' => $actorId, 'menu_id' => (int)$menuId]);
+            $grantUser = $this->pdo->prepare('UPDATE rbac_user_permission
+                SET can_view = 1, updated_by = :updated_by
+                WHERE menu_id = :menu_id');
+            $grantUser->execute(['updated_by' => $actorId, 'menu_id' => (int)$menuId]);
+
+            $deny = $this->pdo->prepare('UPDATE rbac_permission_global_deny SET is_active = 0, updated_by = :updated_by WHERE feature_key = :feature_key');
+            $deny->execute(['updated_by' => $actorId, 'feature_key' => $featureKey]);
+            $allow = $this->pdo->prepare('INSERT INTO rbac_permission_global_allow (feature_key, is_active, updated_by)
+                VALUES (:feature_key, 1, :updated_by)
+                ON DUPLICATE KEY UPDATE is_active = 1, updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP');
+            $allow->execute(['feature_key' => $featureKey, 'updated_by' => $actorId]);
+            $this->pdo->commit();
+        } catch (Throwable $error) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $error;
+        }
+
+        visitinAuditLogWrite($this->actor, 'rbac.permission_granted_bulk', 'rbac_permissions', 'all_employees', 'Permission diberikan massal untuk semua pegawai', [
+            'feature_key' => $featureKey,
+        ]);
+        sendResponse(200, 'Permission ditetapkan massal untuk semua pegawai.', ['feature_key' => $featureKey]);
     }
 
 }

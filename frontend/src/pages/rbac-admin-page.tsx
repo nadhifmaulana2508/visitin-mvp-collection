@@ -19,6 +19,7 @@ import {
   loadRbacBootstrap,
   loadRbacMatrix,
   bulkDenyRbacPermission,
+  bulkGrantRbacPermission,
   resetRbacUsers,
   saveRbacMatrix,
   type RbacBootstrap,
@@ -28,7 +29,7 @@ import {
 
 type ScopeMode = 'user' | 'role' | 'division' | 'global'
 type MatrixStatus = 'idle' | 'loading' | 'ready' | 'error'
-type RequestAction = 'save' | 'reset' | 'bulk-delete' | null
+type RequestAction = 'save' | 'reset' | 'bulk-delete' | 'bulk-grant' | null
 
 const scopeNotes: Record<Exclude<ScopeMode, 'global'>, string> = {
   user: 'Akses pegawai menampilkan aturan efektif. Simpan untuk membuat override; reset mengembalikan akses ke jabatan dan divisi. Jika beberapa pegawai dipilih, akses pegawai pertama menjadi acuan untuk semua.',
@@ -100,7 +101,9 @@ export function RbacAdminPage() {
   const [busy, setBusy] = useState<RequestAction>(null)
   const [matrixRevision, setMatrixRevision] = useState(0)
   const [bulkDenyTarget, setBulkDenyTarget] = useState<RbacMenu | null>(null)
+  const [bulkGrantTarget, setBulkGrantTarget] = useState<RbacMenu | null>(null)
   const [globalDeniedFeatures, setGlobalDeniedFeatures] = useState<string[]>([])
+  const [globalAllowedFeatures, setGlobalAllowedFeatures] = useState<string[]>([])
 
   const jobs = bootstrap?.jobs || []
   const divisions = bootstrap?.divisions || []
@@ -189,6 +192,7 @@ export function RbacAdminPage() {
         setMappingActions(nextActions)
         setPersistedMappingActions(nextActions)
         setGlobalDeniedFeatures(result.global_denied_feature_keys || [])
+        setGlobalAllowedFeatures(result.global_allowed_feature_keys || [])
         setSource(result.source || 'default')
         setDirty(false)
         setMatrixStatus('ready')
@@ -331,6 +335,23 @@ export function RbacAdminPage() {
     }
   }
 
+  async function bulkGrantPermission(menu: RbacMenu) {
+    setBusy('bulk-grant')
+    setStatusText(`Menetapkan permission ${menu.feature_label} massal...`)
+    try {
+      await bulkGrantRbacPermission(basePath, menu.feature_key)
+      setBulkGrantTarget(null)
+      setMatrixRevision((current) => current + 1)
+      setBootstrapRevision((current) => current + 1)
+      toast.success(`Permission ${menu.feature_label} ditetapkan massal`, { description: 'Semua pegawai mendapat akses. Akses per divisi, jabatan, atau pegawai tetap bisa disesuaikan.' })
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      toast.error('Permission gagal ditetapkan massal', { description: errorMessage(error) })
+    } finally {
+      setBusy(null)
+    }
+  }
+
   function retry() {
     if (bootstrapStatus === 'error') {
       setBootstrapStatus('loading')
@@ -420,11 +441,11 @@ export function RbacAdminPage() {
             </div>}
 
             {mode === 'user' && selectedUsers.length > 1 && <div className="rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">Matrix pegawai pertama menjadi acuan saat menyimpan ke semua pegawai terpilih.</div>}
-            <div className="rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">{mode === 'global' ? 'Hapus massal menonaktifkan permission yang sedang tersimpan di semua pegawai, jabatan, dan divisi. Setelah reset, akses bisa diberikan lagi dari scope mana pun.' : scopeNotes[mode]}</div>
+            <div className="rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">{mode === 'global' ? 'Tetapkan massal memberi akses ke semua pegawai. Akses khusus per divisi, jabatan, atau pegawai tetap bisa disesuaikan. Hapus massal mencabut akses dari semua scope.' : scopeNotes[mode]}</div>
 
             <div className="overflow-hidden rounded-lg border border-border/70 bg-card">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-2 text-xs text-muted-foreground">
-                <span>{matrixStatus === 'ready' ? mode === 'global' ? `${globalDeniedFeatures.length}/${menus.length} default permission direset` : `${enabledCount}/${menus.length} menu aktif` : matrixStatus === 'loading' ? 'Memuat akses...' : 'Akses menu'}</span>
+                <span>{matrixStatus === 'ready' ? mode === 'global' ? `${globalAllowedFeatures.length} ditetapkan · ${globalDeniedFeatures.length} direset` : `${enabledCount}/${menus.length} menu aktif` : matrixStatus === 'loading' ? 'Memuat akses...' : 'Akses menu'}</span>
                 <Badge variant="outline">{matrixStatus === 'ready' ? sourceLabel(source) : matrixStatus === 'error' ? 'Gagal dimuat' : ' '}</Badge>
               </div>
               <div className="max-h-[min(58vh,540px)] overflow-auto" aria-busy={matrixStatus === 'loading'}>
@@ -432,11 +453,11 @@ export function RbacAdminPage() {
                   <TableHeader className="sticky top-0 z-10 bg-muted/95 backdrop-blur [&_tr]:border-border/70">
                     <TableRow className="hover:bg-transparent">
                       {mode === 'global' ? <>
-                        <TableHead className="w-[39%] text-xs text-muted-foreground">Fitur / permission</TableHead>
-                        <TableHead className="w-[21%] text-xs text-muted-foreground">Kelompok</TableHead>
-                        <TableHead className="w-[16%] text-center text-xs text-muted-foreground">Status global</TableHead>
-                        <TableHead className="w-[14%] text-center text-xs text-muted-foreground">Aksi</TableHead>
-                        <TableHead className="w-[10%] text-center text-xs text-muted-foreground">Pegawai dapat akses</TableHead>
+                        <TableHead className="w-[34%] text-xs text-muted-foreground">Fitur / permission</TableHead>
+                        <TableHead className="w-[18%] text-xs text-muted-foreground">Kelompok</TableHead>
+                        <TableHead className="w-[15%] text-center text-xs text-muted-foreground">Status global</TableHead>
+                        <TableHead className="w-[22%] text-center text-xs text-muted-foreground">Aksi</TableHead>
+                        <TableHead className="w-[11%] text-center text-xs text-muted-foreground">Pegawai dapat akses</TableHead>
                       </> : <>
                         <TableHead className="w-[42%] text-xs text-muted-foreground">Fitur / tindakan</TableHead>
                         <TableHead className="w-[27%] text-xs text-muted-foreground">Kelompok</TableHead>
@@ -471,8 +492,8 @@ export function RbacAdminPage() {
                           <TableCell className="font-medium">{menu.feature_label}</TableCell>
                           <TableCell className="text-muted-foreground">{menu.module_name}</TableCell>
                           {mode === 'global' ? <>
-                            <TableCell className="text-center">{globalDeniedFeatures.includes(menu.feature_key) ? <Badge variant="secondary">Default direset</Badge> : <Badge variant="outline">Default awal</Badge>}</TableCell>
-                            <TableCell className="text-center"><Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[10px] text-destructive hover:bg-destructive/5 hover:text-destructive" disabled={isBusy || matrixStatus !== 'ready'} onClick={() => setBulkDenyTarget(menu)} title={`Reset permission ${menu.feature_label} di semua scope.`}><Trash2 size={12} /> Hapus massal</Button></TableCell>
+                            <TableCell className="text-center">{globalAllowedFeatures.includes(menu.feature_key) ? <Badge variant="default">Ditetapkan massal</Badge> : globalDeniedFeatures.includes(menu.feature_key) ? <Badge variant="secondary">Default direset</Badge> : <Badge variant="outline">Default awal</Badge>}</TableCell>
+                            <TableCell className="text-center"><div className="flex flex-wrap justify-center gap-1"><Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[10px] text-destructive hover:bg-destructive/5 hover:text-destructive" disabled={isBusy || matrixStatus !== 'ready'} onClick={() => setBulkDenyTarget(menu)} title={`Cabut permission ${menu.feature_label} secara massal.`}><Trash2 size={12} /> Hapus massal</Button><Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[10px]" disabled={isBusy || matrixStatus !== 'ready'} onClick={() => setBulkGrantTarget(menu)} title={`Tetapkan permission ${menu.feature_label} secara massal.`}><Check size={12} /> Tetapkan massal</Button></div></TableCell>
                             <TableCell className="text-center"><Badge variant="outline" title={bootstrap?.permission_counts ? `${bootstrap.permission_counts[menu.feature_key] ?? 0} dari ${users.length} pegawai aktif` : 'Hitungan belum dikirim oleh API server'}>{bootstrap?.permission_counts ? `${bootstrap.permission_counts[menu.feature_key] ?? 0} pegawai` : 'Belum tersedia'}</Badge></TableCell>
                           </> : <>
                             <TableCell className="text-center"><Checkbox checked={Boolean(permissions[menu.feature_key])} onCheckedChange={(checked) => updateFeature(menu.feature_key, checked === true)} aria-label={`Akses ${menu.feature_label}`} /></TableCell>
@@ -498,6 +519,21 @@ export function RbacAdminPage() {
                   <DialogClose asChild><Button type="button" variant="outline" disabled={isBusy}>Batal</Button></DialogClose>
                   <Button type="button" variant="destructive" disabled={isBusy || !bulkDenyTarget} onClick={() => bulkDenyTarget && void bulkDenyPermission(bulkDenyTarget)}>
                     {busy === 'bulk-delete' ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />} Hapus massal
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+
+            <Dialog open={bulkGrantTarget !== null} onOpenChange={(open) => !isBusy && !open && setBulkGrantTarget(null)}>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Tetapkan permission {bulkGrantTarget?.feature_label} untuk semua pegawai?</DialogTitle>
+                  <DialogDescription>Akses <strong>{bulkGrantTarget?.feature_label}</strong> akan diberikan ke semua pegawai, termasuk jabatan, divisi, dan pegawai yang belum punya pengaturan tersimpan. Setelahnya, akses khusus tetap bisa diubah dari tab masing-masing.</DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <DialogClose asChild><Button type="button" variant="outline" disabled={isBusy}>Batal</Button></DialogClose>
+                  <Button type="button" disabled={isBusy || !bulkGrantTarget} onClick={() => bulkGrantTarget && void bulkGrantPermission(bulkGrantTarget)}>
+                    {busy === 'bulk-grant' ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} />} Tetapkan massal
                   </Button>
                 </DialogFooter>
               </DialogContent>

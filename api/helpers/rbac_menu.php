@@ -226,7 +226,7 @@ function visitinRbacLegacyAccess(array $row): array
 
 function visitinRbacEnsureSchema(PDO $pdo): void
 {
-    $tableNames = ['rbac_menu', 'rbac_jabatan_permission', 'rbac_user_permission', 'rbac_permission_global_deny', 'visitin_rbac_migration'];
+    $tableNames = ['rbac_menu', 'rbac_jabatan_permission', 'rbac_user_permission', 'rbac_permission_global_deny', 'rbac_permission_global_allow', 'visitin_rbac_migration'];
     $tableParameters = [];
     $tableBindings = [];
     foreach ($tableNames as $index => $tableName) {
@@ -306,6 +306,16 @@ function visitinRbacEnsureSchema(PDO $pdo): void
         updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (feature_key),
         KEY idx_rbac_global_deny_active (is_active)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS rbac_permission_global_allow (
+        feature_key VARCHAR(120) NOT NULL,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        updated_by VARCHAR(50) NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (feature_key),
+        KEY idx_rbac_global_allow_active (is_active)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS visitin_rbac_migration (
@@ -585,6 +595,12 @@ function visitinRbacGloballyDeniedFeatures(PDO $pdo): array
     return array_values(array_unique(array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN))));
 }
 
+function visitinRbacGloballyAllowedFeatures(PDO $pdo): array
+{
+    $stmt = $pdo->query('SELECT feature_key FROM rbac_permission_global_allow WHERE is_active = 1');
+    return array_values(array_unique(array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN))));
+}
+
 function visitinRbacAccessKeyGloballyDenied(PDO $pdo, string $accessKey): bool
 {
     foreach (visitinRbacCatalog() as $menu) {
@@ -598,11 +614,12 @@ function visitinRbacAccessKeyGloballyDenied(PDO $pdo, string $accessKey): bool
 function visitinRbacApplyGlobalPermissionDenies(PDO $pdo, array $access): array
 {
     $deniedFeatures = array_fill_keys(visitinRbacGloballyDeniedFeatures($pdo), true);
-    if (!$deniedFeatures) return $access;
-
     foreach (visitinRbacCatalog() as $menu) {
-        if (!isset($deniedFeatures[$menu['feature_key']])) continue;
-        $access[$menu['access_key']] = false;
+        if (isset($deniedFeatures[$menu['feature_key']])) $access[$menu['access_key']] = false;
+    }
+    $allowedFeatures = array_fill_keys(visitinRbacGloballyAllowedFeatures($pdo), true);
+    foreach (visitinRbacCatalog() as $menu) {
+        if (isset($allowedFeatures[$menu['feature_key']])) $access[$menu['access_key']] = true;
     }
     return $access;
 }
