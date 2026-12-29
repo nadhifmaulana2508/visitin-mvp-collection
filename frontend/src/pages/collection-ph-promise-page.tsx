@@ -34,6 +34,11 @@ const stateLabels: Record<PromiseState, string> = { partial: 'Dibayar sebagian',
 const timingLabels: Record<Exclude<PhPromiseItem['settlement_timing'], null>, string> = { early: 'lebih awal', on_time: 'tepat waktu', late: 'terlambat' }
 const codeLabels: Record<string, string> = { PTP: 'Promise to Pay', PET: 'Pick up Promise Taken', PPK: 'Pick up Payment Collected', LNS: 'Pelunasan', RES: 'Restruktur' }
 
+function promiseStateLabel(item: PhPromiseItem, state: PromiseState) {
+  if (state === 'partial' && item.fulfilled_count > 0 && item.partial_count === 0) return 'Sebagian janji lunas'
+  return stateLabels[state]
+}
+
 export function CollectionPhPromisePage() {
   const [search, setSearch] = useState('')
   const [scope, setScope] = useState<Scope>('all')
@@ -141,7 +146,7 @@ export function CollectionPhPromisePage() {
           {progress && <Badge variant="outline" className="ph-promise-badge is-paid">{progress}</Badge>}
           {state === 'paid'
             ? <Badge variant="outline" className="ph-promise-badge is-paid">{paidLabel}</Badge>
-            : <Badge variant="outline" className={`ph-promise-badge is-${state === 'partial' ? 'partial' : state}`}>{stateLabels[state]}</Badge>}
+            : <Badge variant="outline" className={`ph-promise-badge is-${state === 'partial' ? 'partial' : state}`}>{promiseStateLabel(item, state)}</Badge>}
           {state === 'partial' && <Badge variant="outline" className={`ph-promise-badge is-${outstandingState}`}>{stateLabels[outstandingState]}</Badge>}
         </div>
       },
@@ -226,7 +231,7 @@ export function CollectionPhPromisePage() {
         emptyContent={query.isError ? <div className="ph-promise-empty is-error" role="alert"><strong>Daftar janji belum bisa dimuat.</strong><span>{query.error instanceof Error ? query.error.message : 'Periksa koneksi lalu coba lagi.'}</span><Button variant="outline" size="sm" onClick={() => void query.refetch()}>Coba lagi</Button></div> : <div className="ph-promise-empty"><CalendarClock size={20} /><strong>{query.isLoading ? 'Memuat janji bayar…' : search ? 'Tidak ada janji yang cocok' : 'Belum ada janji pada kategori ini'}</strong><span>{query.isLoading ? 'Data kunjungan sedang dimuat.' : 'Janji PTP, PET, PPK, LNS, dan RES dengan nominal di atas Rp0 akan muncul di sini.'}</span></div>}
         mobileCardMode="auto"
       />
-      <div className="ph-promise-footnote">Data mengikuti akses rekening pengguna{appContext?.accountHandle?.ph ? ' yang dipetakan kepadanya' : ' sesuai cakupan kantor'}. Status ditampilkan untuk janji terbaru per debitur; janji lama tetap tersedia di riwayat detail.</div>
+      <div className="ph-promise-footnote">Amount Call adalah total pembayaran rekening pada periode Closing–Actual, bukan nilai pembayaran yang terkait ke satu catatan PPK. Ringkasan mengalokasikan pembayaran ke janji dengan tanggal jatuh tempo paling awal. Data mengikuti akses rekening pengguna{appContext?.accountHandle?.ph ? ' yang dipetakan kepadanya' : ' sesuai cakupan kantor'}.</div>
     </section>
   </div>
 }

@@ -1346,7 +1346,7 @@ class CollectionPhController
                        AND kode_tindakan IN (\'PTP\', \'PET\', \'PPK\', \'LNS\', \'RES\')
                        AND tanggal_janji IS NOT NULL
                        AND COALESCE(nominal_janji, 0) > 0
-                     ORDER BY ph_account_id ASC, created_at ASC, id ASC'
+                     ORDER BY ph_account_id ASC, tanggal_janji ASC, created_at ASC, id ASC'
                 );
                 $historyStatement->execute($accountIds);
                 $historyByAccount = [];
@@ -1408,15 +1408,10 @@ class CollectionPhController
                 foreach ($history as $historyRow) {
                     $dueDate = (string) $historyRow['tanggal_janji'];
                     $nominalCents = max(0, (int) round((float) $historyRow['nominal_janji'] * 100));
-                    $recordedDate = substr((string) $historyRow['created_at'], 0, 10);
-                    // PPK/LNS already confirm a collected payment. These can be
-                    // entered after the core payment date, so recorded_at must
-                    // not make the matching Amount Call look ineligible.
-                    $paymentConfirmedByAction = in_array((string) $historyRow['kode_tindakan'], ['PPK', 'LNS'], true);
-                    $eligiblePayment = $paymentConfirmedByAction
-                        || ($lastPaymentDate !== '' && $lastPaymentDate >= $recordedDate);
-                    $paidForPromiseCents = $eligiblePayment ? min($nominalCents, $availablePaymentCents) : 0;
-                    if ($eligiblePayment) $availablePaymentCents -= $paidForPromiseCents;
+                    // Amount Call is the period total; allocate it by due date.
+                    // Visit records can be entered after the payment transaction.
+                    $paidForPromiseCents = min($nominalCents, $availablePaymentCents);
+                    $availablePaymentCents -= $paidForPromiseCents;
                     $remainingCents = max(0, $nominalCents - $paidForPromiseCents);
                     $paidAmountCents += $paidForPromiseCents;
                     $outstandingAmountCents += $remainingCents;
@@ -1478,7 +1473,10 @@ class CollectionPhController
                             default => '',
                         })
                         : ($statusCode === 'partial'
-                            ? 'Dibayar sebagian' . ((int) $item['overdue_count'] > 0 ? ' · Terlewat' : ((int) $item['due_today_count'] > 0 ? ' · Jatuh tempo hari ini' : ''))
+                            ? (((int) $item['fulfilled_count'] > 0 && (int) $item['partial_count'] === 0)
+                                ? 'Sebagian janji lunas'
+                                : 'Dibayar sebagian')
+                                . ((int) $item['overdue_count'] > 0 ? ' · Terlewat' : ((int) $item['due_today_count'] > 0 ? ' · Jatuh tempo hari ini' : ''))
                             : trim($progressLabel . ($progressLabel !== '' ? ' · ' : '') . match ($statusCode) {
                                 'due' => 'Hari ini',
                                 'overdue' => 'Terlewat',
