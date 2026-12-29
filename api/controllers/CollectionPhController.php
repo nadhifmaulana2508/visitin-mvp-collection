@@ -335,7 +335,7 @@ class CollectionPhController
         $mappingStatus = $this->queryString($query, 'mapping_status', 10);
         if ($mappingStatus === '') $mappingStatus = 'all';
         if (!in_array($mappingStatus, ['all', 'mapped', 'unmapped'], true)) {
-            sendResponse(422, 'Status mapping cabang tidak valid.', null);
+            sendResponse(422, 'Status mapping tidak valid.', null);
         }
         $teamType = strtolower($this->queryString($query, 'team_type', 16));
         if ($teamType === '') {
@@ -349,7 +349,6 @@ class CollectionPhController
         if (!in_array($teamType, ['all', 'dpk', 'task_force'], true)) {
             sendResponse(422, 'Filter tim pengelolaan tidak valid.', null);
         }
-        if ($employeeId !== '') $teamType = 'task_force';
         $includeTaskForce = $teamType !== 'dpk';
         $includeDpk = $teamType !== 'task_force' && $employeeId === '';
         $exportAllEmployees = $exportXlsx && $exportView === 'employee';
@@ -379,9 +378,15 @@ class CollectionPhController
         $visitStart = $visitFrom . ' 00:00:00';
         $visitEnd = (new DateTimeImmutable($actualDate))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
 
-        $conditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_closing_date', 'pic.employee_id IS NOT NULL', 'TRIM(pic.employee_id) <> \'\'',
-            'NOT EXISTS (SELECT 1 FROM collection_ph_dpk_accounts dpk_filter WHERE dpk_filter.kode_kantor = p.kode_kantor AND dpk_filter.nomor_rekening = p.nomor_rekening)'];
-        if (!$includeTaskForce) $conditions[] = '1 = 0';
+        $dpkMembershipCondition = 'EXISTS (SELECT 1 FROM collection_ph_dpk_accounts mapping_dpk WHERE mapping_dpk.kode_kantor = p.kode_kantor AND mapping_dpk.nomor_rekening = p.nomor_rekening)';
+        $taskForceMembershipCondition = 'NOT ' . $dpkMembershipCondition;
+        $teamAccountCondition = match ($teamType) {
+            'dpk' => $dpkMembershipCondition,
+            'task_force' => $taskForceMembershipCondition,
+            default => '1 = 1',
+        };
+        $conditions = [...$officeFilters['conditions'], 'p.is_current = 1', 'p.created = :mapping_closing_date', 'pic.employee_id IS NOT NULL', 'TRIM(pic.employee_id) <> \'\'', $teamAccountCondition];
+        if ($mappingStatus === 'unmapped') $conditions[] = '1 = 0';
         $bindings = $officeFilters['bindings'] + [':mapping_closing_date' => $closingDate];
         if ($search !== '') {
             $conditions[] = '(pic.employee_id LIKE :mapping_search_id OR pic.employee_name LIKE :mapping_search_name OR pic.employee_job_position LIKE :mapping_search_position OR p.kode_kantor LIKE :mapping_search_office_code OR p.nama_kantor LIKE :mapping_search_office_name)';
@@ -450,6 +455,11 @@ class CollectionPhController
         if ($balanceAmountCall['ready']) $queryBindings[':mapping_balance_amount_cache_key'] = $balanceAmountCall['cache_key'];
 
         try {
+            $employeeOptionsTeamCondition = match ($teamType) {
+                'dpk' => $dpkMembershipCondition,
+                'task_force' => $taskForceMembershipCondition,
+                default => '1 = 1',
+            };
             $employeeOptionsSql = $this->db->prepare(
                 'SELECT pic.employee_id AS id, MAX(pic.employee_name) AS name,
                         MAX(pic.employee_job_position) AS job_position
@@ -462,7 +472,7 @@ class CollectionPhController
                     'p.created = :mapping_options_closing',
                     'pic.employee_id IS NOT NULL',
                     'TRIM(pic.employee_id) <> \'\'',
-                    'NOT EXISTS (SELECT 1 FROM collection_ph_dpk_accounts dpk_filter WHERE dpk_filter.kode_kantor = p.kode_kantor AND dpk_filter.nomor_rekening = p.nomor_rekening)',
+                    $employeeOptionsTeamCondition,
                  ]) . '
                  GROUP BY pic.employee_id ORDER BY name ASC'
             );
@@ -505,6 +515,7 @@ class CollectionPhController
                 'total_promise_amount' => '0.00',
                 'office_count' => 0,
             ];
+            $dpkBreakdowns = ['mapped' => null, 'unmapped' => null];
             $dpkConditions = [];
             $dpkBindings = [];
             if ($includeDpk) {
@@ -540,7 +551,8 @@ class CollectionPhController
                 if ($amountCall['ready']) $dpkQueryBindings[':mapping_amount_cache_key'] = $amountCall['cache_key'];
                 if ($balanceAmountCall['ready']) $dpkQueryBindings[':mapping_balance_amount_cache_key'] = $balanceAmountCall['cache_key'];
                 $dpkSummarySql = $this->db->prepare(
-                    'SELECT COUNT(DISTINCT p.id) AS total_assigned_accounts,
+                    'SELECT CASE WHEN dpk_pic.employee_id IS NOT NULL AND TRIM(dpk_pic.employee_id) <> \'\' THEN \'mapped\' ELSE \'unmapped\' END AS mapping_status,
+                            COUNT(DISTINCT p.id) AS total_assigned_accounts,
                             COUNT(DISTINCT CASE WHEN COALESCE(pv.visit_count, 0) > 0 THEN p.id END) AS visited_accounts,
                             COALESCE(SUM(COALESCE(pv.visit_count, 0)), 0) AS visit_count,
                             ' . ($amountCall['ready']
@@ -566,10 +578,33 @@ class CollectionPhController
                      ) dpk_pic
                        ON dpk_pic.kode_kantor = p.kode_kantor AND dpk_pic.nomor_rekening = p.nomor_rekening'
                     . $amountJoin . $balanceAmountJoin . $visitJoin . '
-                     WHERE ' . implode(' AND ', $dpkConditions)
+                     WHERE ' . implode(' AND ', $dpkConditions) . '
+                     GROUP BY mapping_status'
                 );
                 $dpkSummarySql->execute($dpkQueryBindings);
-                $dpkSummary = $dpkSummarySql->fetch(PDO::FETCH_ASSOC) ?: $dpkSummary;
+                foreach ($dpkSummarySql->fetchAll(PDO::FETCH_ASSOC) as $dpkRow) {
+                    $status = ($dpkRow['mapping_status'] ?? '') === 'mapped' ? 'mapped' : 'unmapped';
+                    $dpkBreakdowns[$status] = $dpkRow;
+                    foreach (['total_assigned_accounts', 'visited_accounts', 'visit_count', 'office_count'] as $countField) {
+                        $dpkSummary[$countField] += (int) ($dpkRow[$countField] ?? 0);
+                    }
+                    foreach (['total_amount_call', 'total_saldo_ph'] as $amountField) {
+                        if ($dpkRow[$amountField] === null) {
+                            $dpkSummary[$amountField] = null;
+                        } elseif ($dpkSummary[$amountField] === null) {
+                            $dpkSummary[$amountField] = (string) $dpkRow[$amountField];
+                        } else {
+                            $dpkSummary[$amountField] = $this->addDecimalAmounts((string) $dpkSummary[$amountField], (string) $dpkRow[$amountField]);
+                        }
+                    }
+                    foreach (['total_closing_saldo_ph', 'total_promise_amount'] as $amountField) {
+                        $dpkSummary[$amountField] = $this->addDecimalAmounts((string) $dpkSummary[$amountField], (string) ($dpkRow[$amountField] ?? '0.00'));
+                    }
+                    $dpkSummary['office_names'] = trim(implode(', ', array_filter([
+                        (string) ($dpkSummary['office_names'] ?? ''),
+                        (string) ($dpkRow['office_names'] ?? ''),
+                    ])), ', ');
+                }
             }
 
             $unmappedTaskForceSummary = [
@@ -577,7 +612,7 @@ class CollectionPhController
                 'total_amount_call' => null, 'total_saldo_ph' => null, 'total_closing_saldo_ph' => '0.00',
                 'total_promise_amount' => '0.00', 'office_count' => 0, 'office_names' => '',
             ];
-            $showUnmappedTaskForce = $includeTaskForce && $employeeId === '';
+            $showUnmappedTaskForce = $includeTaskForce && $employeeId === '' && $mappingStatus !== 'mapped';
             if ($showUnmappedTaskForce) {
                 $unmappedConditions = [...$officeFilters['conditions'],
                     'p.is_current = 1',
@@ -628,9 +663,15 @@ class CollectionPhController
                 $unmappedTaskForceSummary = $unmappedSql->fetch(PDO::FETCH_ASSOC) ?: $unmappedTaskForceSummary;
             }
 
-            $dpkRowIncluded = $includeDpk && (int) ($dpkSummary['total_assigned_accounts'] ?? 0) > 0;
+            $dpkRows = [];
+            $unmappedDpkSummary = $dpkBreakdowns['unmapped'];
+            if ($includeDpk && $employeeId === '' && $mappingStatus !== 'mapped'
+                && $unmappedDpkSummary !== null
+                && (int) ($unmappedDpkSummary['total_assigned_accounts'] ?? 0) > 0) {
+                $dpkRows[] = $unmappedDpkSummary;
+            }
             $unmappedTaskForceRowIncluded = $showUnmappedTaskForce && (int) ($unmappedTaskForceSummary['total_assigned_accounts'] ?? 0) > 0;
-            $specialRowCount = (int) $dpkRowIncluded + (int) $unmappedTaskForceRowIncluded;
+            $specialRowCount = count($dpkRows) + (int) $unmappedTaskForceRowIncluded;
             $totalRows = $employeeTotalRows + $specialRowCount;
             $totalPages = max(1, intdiv($totalRows + $perPage - 1, $perPage));
             $page = min($page, $totalPages);
@@ -641,8 +682,14 @@ class CollectionPhController
                 ? 'COALESCE(SUM(CASE WHEN p.saldo_hapus_buku IS NULL THEN 0
                         ELSE p.saldo_hapus_buku - COALESCE(ac_balance.amount_call, 0.00) END), 0.00) AS total_saldo_ph,'
                 : 'NULL AS total_saldo_ph,');
+            $employeeTeamTypeSql = match ($teamType) {
+                'dpk' => '\'dpk\'',
+                'task_force' => '\'task_force\'',
+                default => '\'all\'',
+            };
             $rowsSql = $this->db->prepare(
-                'SELECT pic.employee_id, MAX(pic.employee_name) AS employee_name,
+                'SELECT pic.employee_id, ' . $employeeTeamTypeSql . ' AS team_type,
+                        MAX(pic.employee_name) AS employee_name,
                         MAX(pic.employee_job_position) AS employee_job_position,
                         COUNT(*) AS assigned_accounts,
                         COUNT(DISTINCT p.kode_kantor) AS office_count,
@@ -677,7 +724,8 @@ class CollectionPhController
                     'total_amount_call' => $row['total_amount_call'] === null ? null : (string) $row['total_amount_call'],
                     'total_promise_amount' => (string) ($row['total_promise_amount'] ?? '0.00'),
                     'total_saldo_ph' => $row['total_saldo_ph'] === null ? null : (string) $row['total_saldo_ph'],
-                    'team_type' => 'task_force',
+                    'team_type' => (string) ($row['team_type'] ?? 'task_force'),
+                    'mapping_status' => 'mapped',
                 ];
             }, $rowsSql->fetchAll(PDO::FETCH_ASSOC));
             $specialItems = [];
@@ -695,22 +743,25 @@ class CollectionPhController
                     'total_promise_amount' => (string) ($unmappedTaskForceSummary['total_promise_amount'] ?? '0.00'),
                     'total_saldo_ph' => $unmappedTaskForceSummary['total_saldo_ph'] === null ? null : (string) $unmappedTaskForceSummary['total_saldo_ph'],
                     'team_type' => 'unmapped',
+                    'mapping_status' => 'unmapped',
                 ];
             }
-            if ($dpkRowIncluded) {
+            foreach ($dpkRows as $dpkRow) {
+                $status = ($dpkRow['mapping_status'] ?? '') === 'mapped' ? 'mapped' : 'unmapped';
                 $specialItems[] = [
-                    'employee_id' => 'DPK',
-                    'employee_name' => 'Tim DPK',
-                    'employee_job_position' => 'Data DPK · mapping atau belum mapping',
-                    'assigned_accounts' => (int) ($dpkSummary['total_assigned_accounts'] ?? 0),
-                    'office_count' => (int) ($dpkSummary['office_count'] ?? 0),
-                    'office_names' => (string) ($dpkSummary['office_names'] ?? ''),
-                    'visited_accounts' => (int) ($dpkSummary['visited_accounts'] ?? 0),
-                    'visit_count' => (int) ($dpkSummary['visit_count'] ?? 0),
-                    'total_amount_call' => $dpkSummary['total_amount_call'] === null ? null : (string) $dpkSummary['total_amount_call'],
-                    'total_promise_amount' => (string) ($dpkSummary['total_promise_amount'] ?? '0.00'),
-                    'total_saldo_ph' => $dpkSummary['total_saldo_ph'] === null ? null : (string) $dpkSummary['total_saldo_ph'],
+                    'employee_id' => $status === 'mapped' ? 'DPK_MAPPED' : 'DPK_UNMAPPED',
+                    'employee_name' => $status === 'mapped' ? 'Tim DPK · Sudah mapping' : 'Tim DPK · Belum mapping',
+                    'employee_job_position' => $status === 'mapped' ? 'Rekening DPK sudah dipetakan' : 'Rekening DPK belum dipetakan',
+                    'assigned_accounts' => (int) ($dpkRow['total_assigned_accounts'] ?? 0),
+                    'office_count' => (int) ($dpkRow['office_count'] ?? 0),
+                    'office_names' => (string) ($dpkRow['office_names'] ?? ''),
+                    'visited_accounts' => (int) ($dpkRow['visited_accounts'] ?? 0),
+                    'visit_count' => (int) ($dpkRow['visit_count'] ?? 0),
+                    'total_amount_call' => $dpkRow['total_amount_call'] === null ? null : (string) $dpkRow['total_amount_call'],
+                    'total_promise_amount' => (string) ($dpkRow['total_promise_amount'] ?? '0.00'),
+                    'total_saldo_ph' => $dpkRow['total_saldo_ph'] === null ? null : (string) $dpkRow['total_saldo_ph'],
                     'team_type' => 'dpk',
+                    'mapping_status' => $status,
                 ];
             }
             if ($specialItems && ($exportAllEmployees || $page === 1)) $items = [...$specialItems, ...$items];
@@ -823,18 +874,21 @@ class CollectionPhController
             $summarySaldoPh = $summary['total_saldo_ph'] === null ? null : (string) $summary['total_saldo_ph'];
             $summaryClosingSaldoPh = (string) ($summary['total_closing_saldo_ph'] ?? '0.00');
             $summaryPromiseAmount = (string) ($summary['total_promise_amount'] ?? '0.00');
-            if ($includeDpk) {
-                $summaryAssignedAccounts += (int) ($dpkSummary['total_assigned_accounts'] ?? 0);
-                $summaryVisitedAccounts += (int) ($dpkSummary['visited_accounts'] ?? 0);
-                $summaryVisitCount += (int) ($dpkSummary['visit_count'] ?? 0);
-                if ($summaryAmountCall !== null && $dpkSummary['total_amount_call'] !== null) {
-                    $summaryAmountCall = $this->addDecimalAmounts($summaryAmountCall, (string) $dpkSummary['total_amount_call']);
+            $dpkSummaryForFilter = $mappingStatus === 'all'
+                ? $dpkSummary
+                : ($dpkBreakdowns[$mappingStatus] ?? null);
+            if ($includeDpk && $employeeId === '' && $mappingStatus !== 'mapped' && $unmappedDpkSummary !== null) {
+                $summaryAssignedAccounts += (int) ($unmappedDpkSummary['total_assigned_accounts'] ?? 0);
+                $summaryVisitedAccounts += (int) ($unmappedDpkSummary['visited_accounts'] ?? 0);
+                $summaryVisitCount += (int) ($unmappedDpkSummary['visit_count'] ?? 0);
+                if ($summaryAmountCall !== null && $unmappedDpkSummary['total_amount_call'] !== null) {
+                    $summaryAmountCall = $this->addDecimalAmounts($summaryAmountCall, (string) $unmappedDpkSummary['total_amount_call']);
                 }
-                if ($summarySaldoPh !== null && $dpkSummary['total_saldo_ph'] !== null) {
-                    $summarySaldoPh = $this->addDecimalAmounts($summarySaldoPh, (string) $dpkSummary['total_saldo_ph']);
+                if ($summarySaldoPh !== null && $unmappedDpkSummary['total_saldo_ph'] !== null) {
+                    $summarySaldoPh = $this->addDecimalAmounts($summarySaldoPh, (string) $unmappedDpkSummary['total_saldo_ph']);
                 }
-                $summaryClosingSaldoPh = $this->addDecimalAmounts($summaryClosingSaldoPh, (string) ($dpkSummary['total_closing_saldo_ph'] ?? '0.00'));
-                $summaryPromiseAmount = $this->addDecimalAmounts($summaryPromiseAmount, (string) ($dpkSummary['total_promise_amount'] ?? '0.00'));
+                $summaryClosingSaldoPh = $this->addDecimalAmounts($summaryClosingSaldoPh, (string) ($unmappedDpkSummary['total_closing_saldo_ph'] ?? '0.00'));
+                $summaryPromiseAmount = $this->addDecimalAmounts($summaryPromiseAmount, (string) ($unmappedDpkSummary['total_promise_amount'] ?? '0.00'));
             }
             if ($unmappedTaskForceRowIncluded) {
                 $summaryAssignedAccounts += (int) ($unmappedTaskForceSummary['total_assigned_accounts'] ?? 0);
@@ -849,6 +903,8 @@ class CollectionPhController
                 $summaryClosingSaldoPh = $this->addDecimalAmounts($summaryClosingSaldoPh, (string) ($unmappedTaskForceSummary['total_closing_saldo_ph'] ?? '0.00'));
                 $summaryPromiseAmount = $this->addDecimalAmounts($summaryPromiseAmount, (string) ($unmappedTaskForceSummary['total_promise_amount'] ?? '0.00'));
             }
+            if ($mappingStatus === 'unmapped') $summaryEmployeeCount = 0;
+            else $summaryEmployeeCount = $employeeTotalRows;
 
             if ($exportXlsx) {
                 $worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -887,7 +943,7 @@ class CollectionPhController
                         $rowNumber++;
                         $worksheet .= $this->visitRecapXlsxRow($rowNumber, [
                             $item['employee_id'], $item['employee_name'], $item['employee_job_position'],
-                            ($item['team_type'] ?? 'task_force') === 'unmapped' ? 'Belum mapping' : (($item['team_type'] ?? 'task_force') === 'dpk' ? 'DPK' : 'Sudah mapping'),
+                            ($item['mapping_status'] ?? (($item['team_type'] ?? 'task_force') === 'unmapped' ? 'unmapped' : 'mapped')) === 'unmapped' ? 'Belum mapping' : 'Sudah mapping',
                             $item['office_names'], ['value' => $item['office_count'], 'numeric' => true],
                             ['value' => $item['assigned_accounts'], 'numeric' => true],
                             ['value' => $item['visited_accounts'], 'numeric' => true],
@@ -932,7 +988,7 @@ class CollectionPhController
                 'office_items' => $officeItems,
                 'unmapped_office_count' => $unmappedOfficeCount,
                 'summary' => [
-                    'employee_count' => $employeeTotalRows,
+                    'employee_count' => $summaryEmployeeCount,
                     'total_assigned_accounts' => $summaryAssignedAccounts,
                     'total_amount_call' => $summaryAmountCall,
                     'total_promise_amount' => $summaryPromiseAmount,
@@ -941,7 +997,7 @@ class CollectionPhController
                     'total_closing_saldo_ph' => $summaryClosingSaldoPh,
                     'visited_accounts' => $summaryVisitedAccounts,
                     'visit_count' => $summaryVisitCount,
-                    'dpk_account_count' => (int) ($dpkSummary['total_assigned_accounts'] ?? 0),
+                    'dpk_account_count' => (int) ($dpkSummaryForFilter['total_assigned_accounts'] ?? 0),
                 ],
                 'employees' => array_map(static fn(array $row): array => [
                     'id' => (string) $row['id'],
@@ -960,6 +1016,7 @@ class CollectionPhController
                     'visit_from' => $visitFrom,
                     'promise_date_scope' => $promiseDateScope,
                     'team_type' => $teamType,
+                    'mapping_status' => $mappingStatus,
                     'q' => $search,
                 ],
                 'amount_call' => [
@@ -2816,6 +2873,16 @@ class CollectionPhController
         if (!in_array($promiseTargetsOnly, ['', '0', '1'], true)) {
             sendResponse(422, 'Parameter target janji bayar tidak valid.', null);
         }
+        $promiseOnlyInput = $this->queryString($query, 'promise_only', 1);
+        if (!in_array($promiseOnlyInput, ['', '0', '1'], true)) {
+            sendResponse(422, 'Parameter daftar janji bayar tidak valid.', null);
+        }
+        $promiseOnly = $promiseOnlyInput === '1';
+        $promiseOnlyScope = strtolower($this->queryString($query, 'promise_scope', 20));
+        if ($promiseOnlyScope === '') $promiseOnlyScope = 'all';
+        if (!in_array($promiseOnlyScope, ['all', 'current_month'], true)) {
+            sendResponse(422, 'Cakupan tanggal janji bayar tidak valid.', null);
+        }
         $promiseDueFrom = $this->queryString($query, 'promise_due_from', 10);
         $promiseDueTo = $this->queryString($query, 'promise_due_to', 10);
         $hasPromiseDueRange = $promiseDueFrom !== '' || $promiseDueTo !== '';
@@ -2918,6 +2985,25 @@ class CollectionPhController
                 AND vp.tanggal_janji IS NOT NULL
                 AND vp.created_at >= :ph_promise_filter_start AND vp.created_at < :ph_promise_filter_end
             ORDER BY vp.created_at DESC, vp.id DESC LIMIT 1)";
+        if ($promiseOnly) {
+            $promiseOnlyConditions = [
+                'promise_only_visit.ph_account_id = p.id',
+                "promise_only_visit.kode_tindakan IN ('PTP', 'PET', 'PPK', 'LNS', 'RES')",
+                'promise_only_visit.tanggal_janji IS NOT NULL',
+                'promise_only_visit.created_at >= :ph_promise_only_created_from',
+                'promise_only_visit.created_at < :ph_promise_only_created_before',
+            ];
+            $summaryBindings[':ph_promise_only_created_from'] = $visitStart;
+            $summaryBindings[':ph_promise_only_created_before'] = $visitEnd;
+            if ($promiseOnlyScope === 'current_month') {
+                $promiseOnlyConditions[] = 'promise_only_visit.tanggal_janji >= :ph_promise_only_due_from';
+                $promiseOnlyConditions[] = 'promise_only_visit.tanggal_janji < :ph_promise_only_due_before';
+                $summaryBindings[':ph_promise_only_due_from'] = (new DateTimeImmutable($actualDate))->modify('first day of this month')->format('Y-m-d');
+                $summaryBindings[':ph_promise_only_due_before'] = (new DateTimeImmutable($actualDate))->modify('first day of next month')->format('Y-m-d');
+            }
+            $summaryConditions[] = 'EXISTS (SELECT 1 FROM collection_ph_visits promise_only_visit WHERE '
+                . implode(' AND ', $promiseOnlyConditions) . ')';
+        }
         // The PTP scope controls promise values, not the nominative account list.
         // Keep all accounts in the closing snapshot visible when the month-only
         // promise option is active.
@@ -2968,12 +3054,14 @@ class CollectionPhController
                 SELECT 1 FROM collection_ph_debtor_pic mapped_pic
                 WHERE mapped_pic.kode_kantor = p.kode_kantor
                   AND mapped_pic.nomor_rekening = p.nomor_rekening
+                  AND TRIM(COALESCE(mapped_pic.employee_id, \'\')) <> \'\'
             )';
         } elseif ($picStatus === 'unmapped') {
             $summaryConditions[] = 'NOT EXISTS (
                 SELECT 1 FROM collection_ph_debtor_pic mapped_pic
                 WHERE mapped_pic.kode_kantor = p.kode_kantor
                   AND mapped_pic.nomor_rekening = p.nomor_rekening
+                  AND TRIM(COALESCE(mapped_pic.employee_id, \'\')) <> \'\'
             )';
         }
         if ($teamType === 'dpk') {
@@ -3343,6 +3431,8 @@ class CollectionPhController
                     'korwil' => $selectedKorwil,
                     'pic_employee_id' => $selectedPicEmployeeId,
                     'promise_action' => $promiseAction,
+                    'promise_only' => $promiseOnly ? '1' : '0',
+                    'promise_scope' => $promiseOnlyScope,
                     'visit_frequency' => $visitFrequency,
                     'payment_status' => $paymentStatus,
                     'pic_status' => $picStatus,

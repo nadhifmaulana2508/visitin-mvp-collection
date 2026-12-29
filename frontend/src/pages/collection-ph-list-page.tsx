@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { BadgeCheck, Building2, CalendarDays, Coins, Download, FileSpreadsheet, Footprints, FolderKanban, MapPin, Save, Search, ShieldCheck, ShieldX, TriangleAlert, Upload, UserRoundCog, Wallet, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { VisitinTable, type DataTableServerColumnFilter, type DataTableServerSorting } from '@/components/data-table'
@@ -255,18 +255,23 @@ function writeoffYearOptions() {
 }
 
 export function CollectionPhListPage() {
+  const [entrySearchParams] = useSearchParams()
+  const entryCreated = entrySearchParams.get('created') || '2026-11-30'
+  const entryActualDate = entrySearchParams.get('actual_date') || defaultActualDate(entryCreated)
+  const entryPicStatus = entrySearchParams.get('pic_status')
+  const entryTeamType = entrySearchParams.get('team_type')
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
-  const [korwilFilter, setKorwilFilter] = useState('all')
-  const [officeFilter, setOfficeFilter] = useState('all')
-  const [createdFilter, setCreatedFilter] = useState('2026-11-30')
-  const [actualDate, setActualDate] = useState(() => defaultActualDate('2026-11-30'))
+  const [korwilFilter, setKorwilFilter] = useState(entrySearchParams.get('korwil') || 'all')
+  const [officeFilter, setOfficeFilter] = useState(entrySearchParams.get('kode_kantor') || 'all')
+  const [createdFilter, setCreatedFilter] = useState(entryCreated)
+  const [actualDate, setActualDate] = useState(entryActualDate)
   const [writeoffYear, setWriteoffYear] = useState('all')
   const [paymentStatus, setPaymentStatus] = useState('all')
   const [visitStatus, setVisitStatus] = useState('all')
-  const [picStatus, setPicStatus] = useState<'all' | 'mapped' | 'unmapped'>('all')
-  const [teamType, setTeamType] = useState<'all' | 'task_force' | 'dpk'>('all')
+  const [picStatus, setPicStatus] = useState<'all' | 'mapped' | 'unmapped'>(entryPicStatus === 'mapped' || entryPicStatus === 'unmapped' ? entryPicStatus : 'all')
+  const [teamType, setTeamType] = useState<'all' | 'task_force' | 'dpk'>(entryTeamType === 'task_force' || entryTeamType === 'dpk' ? entryTeamType : 'all')
   const [promiseAction, setPromiseAction] = useState('all')
   const [allPtpPromises, setAllPtpPromises] = useState(false)
   const [visitFrequency, setVisitFrequency] = useState('all')

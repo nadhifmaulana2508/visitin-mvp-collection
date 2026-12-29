@@ -13,7 +13,8 @@ export type PhMappingProgressItem = {
   total_amount_call: string | null
   total_promise_amount: string
   total_saldo_ph: string | null
-  team_type?: 'task_force' | 'dpk' | 'unmapped'
+  team_type?: 'all' | 'task_force' | 'dpk' | 'unmapped'
+  mapping_status?: 'mapped' | 'unmapped'
 }
 
 export type PhMappingOfficeItem = {
@@ -48,7 +49,7 @@ export type PhMappingProgressResponse = {
   offices: PhOfficeOption[]
   korwils: PhKorwilOption[]
   scope: PhScope
-  filters: { kode_kantor: string; korwil: string; employee_id: string; team_type?: 'all' | 'dpk' | 'task_force'; created: string; actual_date: string }
+  filters: { kode_kantor: string; korwil: string; employee_id: string; team_type?: 'all' | 'dpk' | 'task_force'; mapping_status?: 'all' | 'mapped' | 'unmapped'; created: string; actual_date: string }
   amount_call: { available: boolean; stale: boolean; message: string | null }
   pagination: { page: number; per_page: number; total_rows: number; total_pages: number }
 }

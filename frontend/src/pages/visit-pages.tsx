@@ -26,6 +26,7 @@ import { PageHeader } from '@/components/page-header'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { handleTableArrowKey } from '@/lib/table-keyboard-navigation'
 import { Textarea } from '@/components/ui/textarea'
 import { demoDebtors, formatCurrency, formatDate, formatDateTime, lineInfo, lineOrder, type CollectionActivity, type CollectionLine, type Debtor } from '@/lib/demo-data'
 import { useCollectionStore } from '@/lib/collection-store'
@@ -124,7 +125,7 @@ export function VisitRecapPage() {
           <Button type="button" variant="outline" className="visit-today-filter" onClick={selectToday}><CalendarClock size={14} /> Hari ini</Button>
         </div>
         {filtered.length ? <>
-          <div className="visit-table-wrap">
+          <div className="table-keyboard-scroll visit-table-wrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset" role="region" aria-label="Tabel kunjungan. Gunakan tombol panah untuk menggeser isi tabel." tabIndex={0} onKeyDown={handleTableArrowKey}>
             <table className="visit-table"><thead><tr><th>Waktu</th><th>Debitur</th><th>Lini</th><th>Tindakan</th><th>Lokasi / ditemui</th><th>Petugas</th><th aria-label="Buka detail" /></tr></thead>
               <tbody>{filtered.map((activity) => {
                 const debtor = demoDebtors.find((item) => item.id === activity.debtorId)

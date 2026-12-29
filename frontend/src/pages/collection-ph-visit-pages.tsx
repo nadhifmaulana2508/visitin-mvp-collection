@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { CollectionFiltersPopover } from '@/components/collection-office-filter'
@@ -620,6 +620,45 @@ export function CollectionPhVisitDetailPage({ assignedOnly = false }: { assigned
   const recapReturnTo = requestedReturnTo.startsWith('/hapus-buku/kunjungan?') ? requestedReturnTo : ''
   const { state, debtor, errorMessage, basePath, rangeQuery } = usePhDebtor(account, assignedOnly)
   const visitQuery = usePhVisitDetail(visitId, assignedOnly)
+  const [photoZoomOpen, setPhotoZoomOpen] = useState(false)
+  const [photoZoom, setPhotoZoom] = useState(1)
+  const [photoPan, setPhotoPan] = useState({ x: 0, y: 0 })
+  const [photoPanning, setPhotoPanning] = useState(false)
+  const photoViewerRef = useRef<HTMLDivElement>(null)
+  const photoPanDragRef = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number } | null>(null)
+
+  function setPhotoZoomLevel(nextZoom: number) {
+    setPhotoZoom(nextZoom)
+    setPhotoPan({ x: 0, y: 0 })
+  }
+
+  function startPhotoPan(event: ReactPointerEvent<HTMLImageElement>) {
+    if (photoZoom <= 1) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    photoPanDragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: photoPan.x, originY: photoPan.y }
+    setPhotoPanning(true)
+  }
+
+  function movePhotoPan(event: ReactPointerEvent<HTMLImageElement>) {
+    const drag = photoPanDragRef.current
+    const viewer = photoViewerRef.current
+    if (!drag || drag.pointerId !== event.pointerId || !viewer) return
+    const imageWidth = event.currentTarget.offsetWidth * photoZoom
+    const imageHeight = event.currentTarget.offsetHeight * photoZoom
+    const maxX = Math.max(0, (imageWidth - viewer.clientWidth) / 2)
+    const maxY = Math.max(0, (imageHeight - viewer.clientHeight) / 2)
+    const x = Math.min(maxX, Math.max(-maxX, drag.originX + event.clientX - drag.startX))
+    const y = Math.min(maxY, Math.max(-maxY, drag.originY + event.clientY - drag.startY))
+    setPhotoPan({ x, y })
+  }
+
+  function stopPhotoPan(event: ReactPointerEvent<HTMLImageElement>) {
+    if (photoPanDragRef.current?.pointerId !== event.pointerId) return
+    photoPanDragRef.current = null
+    setPhotoPanning(false)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+  }
 
   if (state === 'loading' || visitQuery.state === 'loading') return <PhPageLoading />
   if (state === 'not-found') return <PhNotFound assignedOnly={assignedOnly} />
@@ -652,8 +691,24 @@ export function CollectionPhVisitDetailPage({ assignedOnly = false }: { assigned
       <div className="ph-visit-detail-aside">
         <Card className="panel-card"><CardHeader className="panel-heading"><div><CardTitle>Lokasi dan foto</CardTitle><CardDescription>Lokasi dan lampiran hasil kunjungan.</CardDescription></div><MapPin size={17} className="panel-icon" /></CardHeader><CardContent>
           {hasCoordinates ? <div className="ph-visit-coordinate"><MapPinned size={15} /><span>{visit.latitude}, {visit.longitude}</span></div> : <div className="ph-visit-placeholder"><Navigation size={16} /><span>Koordinat tidak dicatat.</span></div>}
-          {visit.hasPhoto ? <img className="ph-visit-photo-image" src={phVisitPhotoUrl(basePath, visit.id, assignedOnly)} alt={`Foto kunjungan ${visit.account}`} loading="lazy" /> : <div className="ph-visit-placeholder"><Camera size={16} /><span>Foto tidak dilampirkan.</span></div>}
+          {visit.hasPhoto ? <button type="button" className="ph-visit-photo-trigger" aria-label="Buka foto kunjungan dalam ukuran besar" onClick={() => { setPhotoZoom(1); setPhotoZoomOpen(true) }}><img className="ph-visit-photo-image" src={phVisitPhotoUrl(basePath, visit.id, assignedOnly)} alt={`Foto kunjungan ${visit.account}`} loading="lazy" /><span className="ph-visit-photo-zoom-hint">Klik foto untuk memperbesar</span></button> : <div className="ph-visit-placeholder"><Camera size={16} /><span>Foto tidak dilampirkan.</span></div>}
         </CardContent></Card>
+        {visit.hasPhoto && <Dialog open={photoZoomOpen} onOpenChange={(open) => { setPhotoZoomOpen(open); if (!open) { setPhotoZoomLevel(1); photoPanDragRef.current = null; setPhotoPanning(false) } }}>
+          <DialogContent className="ph-visit-photo-dialog">
+            <DialogHeader className="ph-visit-photo-dialog-header">
+              <DialogTitle>Foto kunjungan</DialogTitle>
+              <DialogDescription>{visit.account} · {formatDateTime(visit.createdAt)} · Seret foto saat diperbesar untuk melihat detail lain.</DialogDescription>
+            </DialogHeader>
+            <div ref={photoViewerRef} className="ph-visit-photo-viewer" aria-label="Pratinjau foto yang bisa diperbesar dan digeser">
+              <img className={`ph-visit-photo-zoom-image${photoZoom > 1 ? ' is-zoomed' : ''}${photoPanning ? ' is-panning' : ''}`} src={phVisitPhotoUrl(basePath, visit.id, assignedOnly)} alt={`Foto kunjungan ${visit.account}`} draggable={false} onPointerDown={startPhotoPan} onPointerMove={movePhotoPan} onPointerUp={stopPhotoPan} onPointerCancel={stopPhotoPan} style={{ transform: `translate3d(${photoPan.x}px, ${photoPan.y}px, 0) scale(${photoZoom})`, touchAction: photoZoom > 1 ? 'none' : 'auto' }} />
+            </div>
+            <DialogFooter className="ph-visit-photo-zoom-controls">
+              <Button type="button" variant="outline" size="icon-sm" aria-label="Perkecil foto" title="Perkecil" disabled={photoZoom <= 0.5} onClick={() => setPhotoZoomLevel(Math.max(0.5, Number((photoZoom - 0.25).toFixed(2))))}><Minus size={16} /></Button>
+              <Button type="button" variant="outline" size="sm" aria-label="Atur ulang pembesaran foto" title="Atur ulang" onClick={() => setPhotoZoomLevel(1)}>{Math.round(photoZoom * 100)}%</Button>
+              <Button type="button" variant="outline" size="icon-sm" aria-label="Perbesar foto" title="Perbesar" disabled={photoZoom >= 5} onClick={() => setPhotoZoomLevel(Math.min(5, Number((photoZoom + 0.25).toFixed(2))))}><Plus size={16} /></Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>}
         <Card className="panel-card ph-visit-debtor-card"><CardContent><div><span>Rekening terkait</span><strong>{debtor.nama_nasabah || 'Nama tidak tersedia'}</strong><small>{debtor.nomor_rekening} · Kantor {debtor.kode_kantor || '—'}</small></div><Button asChild variant="ghost" size="icon-sm" aria-label="Buka detail rekening"><Link to={withRangeQuery(accountPath(account, assignedOnly), rangeQuery)}><ArrowRight size={15} /></Link></Button></CardContent></Card>
       </div>
     </div>

@@ -10,6 +10,7 @@ import { appContext } from '@/lib/app-context'
 import { formatPhCurrency, loadPhList, type PhDebtor, type PhOfficeOption } from '@/lib/collection-ph-api'
 import { loadPhVisits, type PhVisit, type PhVisitListResponse } from '@/lib/collection-ph-visit-api'
 import { loadPhMappingProgress, type PhMappingProgressItem } from '@/lib/collection-ph-mapping-api'
+import { handleTableArrowKey } from '@/lib/table-keyboard-navigation'
 
 type ReportState = 'loading' | 'ready' | 'error'
 type ReportData = { visits: PhVisit[]; visitSummary: PhVisitListResponse['summary']; paid: PhDebtor[]; paymentReady: boolean; paymentSummary: { total_accounts: number; total_amount_call: string | null } | null; paymentMessage: string | null; mapped: PhMappingProgressItem[]; activePicIds: string[] | null }
@@ -31,7 +32,7 @@ function ReportSectionContent({ section }: { section: ReportSection }) {
     const columns = Math.max(...rows.map((row) => row.length))
     const headings = hasTemplateHeader ? rows[0] : columns === 2 ? ['Informasi', 'Rincian'] : Array.from({ length: columns }, (_, i) => `Kolom ${i + 1}`)
     const body = hasTemplateHeader ? rows.slice(1) : rows
-    return <div className="ph-report-table-wrap" key={`t-${index}`}><table className="ph-report-table"><thead><tr>{headings.map((cell, i) => <th key={i}>{cell}</th>)}</tr></thead><tbody>{body.map((row, ri) => <tr key={ri}>{Array.from({ length: columns }, (_, ci) => <td key={ci}>{(row[ci] || '').split(/[\n\u2028]/).map((part, pi) => <span className="ph-report-cell-line" key={pi}>{part || '\u00a0'}</span>)}</td>)}</tr>)}</tbody></table></div>
+    return <div className="table-keyboard-scroll ph-report-table-wrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset" key={`t-${index}`} role="region" aria-label="Tabel laporan. Gunakan tombol panah untuk menggeser isi tabel." tabIndex={0} onKeyDown={handleTableArrowKey}><table className="ph-report-table"><thead><tr>{headings.map((cell, i) => <th key={i}>{cell}</th>)}</tr></thead><tbody>{body.map((row, ri) => <tr key={ri}>{Array.from({ length: columns }, (_, ci) => <td key={ci}>{(row[ci] || '').split(/[\n\u2028]/).map((part, pi) => <span className="ph-report-cell-line" key={pi}>{part || '\u00a0'}</span>)}</td>)}</tr>)}</tbody></table></div>
   })}</div>
 }
 const defaultClosingDate = '2026-11-30'

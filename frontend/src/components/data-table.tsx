@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { handleTableArrowKey } from '@/lib/table-keyboard-navigation'
 import { VisitinDateRangeFilter, visitinDateRangeForPreset, type VisitinDateRange } from '@/components/visitin-date-range-filter'
 
 export type DataTableDateRange = VisitinDateRange
@@ -354,8 +355,8 @@ export function DataTable<TData>({
       {mobileCardsEnabled && <div className="data-table-mobile-cards" role="list" aria-label={ariaLabel}>
         {rows.length ? rows.map((row) => <div role="listitem" key={row.id}>{renderMobileRow ? renderMobileRow(row) : <DefaultMobileCard row={row} />}</div>) : <div className="data-table-mobile-empty">{emptyContent ?? emptyMessage}</div>}
       </div>}
-      <div ref={scrollElementRef} className={cn('data-table-standard-grid relative w-full overflow-x-auto', className)} role="region" aria-label={ariaLabel} tabIndex={0}>
-        <Table className={variant === 'standard' ? 'data-table-standard-table' : undefined}>
+      <div ref={scrollElementRef} className={cn('table-keyboard-scroll data-table-standard-grid relative w-full overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', className)} role="region" aria-label={`${ariaLabel}. Gunakan tombol panah untuk menggeser isi tabel.`} tabIndex={0} onKeyDown={handleTableArrowKey}>
+        <Table keyboardScroll={false} className={variant === 'standard' ? 'data-table-standard-table' : undefined}>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => <TableRow key={headerGroup.id}>
               {headerGroup.headers.map((header) => <TableHead key={header.id} data-column-id={header.column.id} className={headerClassNames?.[header.column.id]}>
