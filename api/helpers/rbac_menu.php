@@ -240,7 +240,7 @@ function visitinRbacLegacyAccess(array $row): array
 
 function visitinRbacEnsureSchema(PDO $pdo): void
 {
-    $tableNames = ['rbac_menu', 'rbac_jabatan_permission', 'rbac_user_permission', 'rbac_permission_global_deny', 'rbac_permission_global_allow', 'visitin_rbac_migration'];
+    $tableNames = ['rbac_menu', 'rbac_jabatan_permission', 'rbac_user_permission', 'rbac_permission_global_deny', 'rbac_permission_global_allow', 'rbac_permission_global_action', 'visitin_rbac_migration'];
     $tableParameters = [];
     $tableBindings = [];
     foreach ($tableNames as $index => $tableName) {
@@ -330,6 +330,18 @@ function visitinRbacEnsureSchema(PDO $pdo): void
         updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (feature_key),
         KEY idx_rbac_global_allow_active (is_active)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS rbac_permission_global_action (
+        feature_key VARCHAR(120) NOT NULL,
+        action_key VARCHAR(30) NOT NULL,
+        is_allowed TINYINT(1) NOT NULL DEFAULT 0,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        updated_by VARCHAR(50) NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (feature_key, action_key),
+        KEY idx_rbac_global_action_active (is_active)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS visitin_rbac_migration (
@@ -645,6 +657,16 @@ function visitinRbacApplyGlobalPermissionDenies(PDO $pdo, array $access): array
     $allowedFeatures = array_fill_keys(visitinRbacGloballyAllowedFeatures($pdo), true);
     foreach (visitinRbacCatalog() as $menu) {
         if (isset($allowedFeatures[$menu['feature_key']])) $access[$menu['access_key']] = true;
+    }
+    try {
+        $stmt = $pdo->query("SELECT feature_key, action_key, is_allowed FROM rbac_permission_global_action WHERE is_active = 1");
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ($row['feature_key'] !== 'visitin:page:ph_mapping_progress') continue;
+            if ($row['action_key'] === 'can_delete') $access['can_delete_ph_mapping'] = (int)$row['is_allowed'] === 1;
+            if ($row['action_key'] === 'can_export') $access['can_export_ph_mapping'] = (int)$row['is_allowed'] === 1;
+        }
+    } catch (Throwable $error) {
+        // Older installations may not have the global action table yet.
     }
     return $access;
 }

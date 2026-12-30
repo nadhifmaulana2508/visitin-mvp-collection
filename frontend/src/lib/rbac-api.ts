@@ -34,6 +34,7 @@ export type RbacMatrix = {
   source: string
   global_denied_feature_keys?: string[]
   global_allowed_feature_keys?: string[]
+  global_mapping_actions?: { can_delete: boolean | null; can_export: boolean | null }
 }
 
 type ApiEnvelope<T> = {
@@ -101,6 +102,7 @@ export type SaveRbacPayload =
   | { scope: 'role'; job_position: string; feature_keys: string[]; action_permissions: Record<string, { can_delete: boolean; can_export: boolean }> }
   | { scope: 'division'; unit_kerja: string; feature_keys: string[]; action_permissions: Record<string, { can_delete: boolean; can_export: boolean }> }
   | { scope: 'user'; employee_ids: string[]; feature_keys: string[]; action_permissions: Record<string, { can_delete: boolean; can_export: boolean }> }
+  | { scope: 'global'; global_action_permissions: Record<string, { can_delete?: boolean | null; can_export?: boolean | null }> }
 
 export function saveRbacMatrix(basePath: string, payload: SaveRbacPayload) {
   return request<null>(basePath, 'rbac_save', {

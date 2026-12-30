@@ -212,6 +212,36 @@ class RbacController
         return $permissions;
     }
 
+    private function globalMappingActionPermissions(array $input): array
+    {
+        $selected = $input['global_action_permissions'] ?? [];
+        if (!is_array($selected)) sendResponse(422, 'Hak akses global aksi tidak valid.');
+        $actions = $selected['visitin:page:ph_mapping_progress'] ?? [];
+        if (!is_array($actions)) sendResponse(422, 'Hak akses global mapping tidak valid.');
+        $permissions = [];
+        foreach (['can_delete', 'can_export'] as $key) {
+            if (!array_key_exists($key, $actions)) continue;
+            $value = $actions[$key];
+            if ($value === null) {
+                $permissions[$key] = null;
+                continue;
+            }
+            if (!in_array($value, [true, false, 1, 0, '1', '0'], true)) sendResponse(422, 'Hak akses global mapping tidak valid.');
+            $permissions[$key] = in_array($value, [true, 1, '1'], true) ? 1 : 0;
+        }
+        return $permissions;
+    }
+
+    private function globalMappingActionState(): array
+    {
+        $state = ['can_delete' => null, 'can_export' => null];
+        $stmt = $this->pdo->query("SELECT action_key, is_allowed FROM rbac_permission_global_action WHERE feature_key = 'visitin:page:ph_mapping_progress' AND is_active = 1");
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (array_key_exists((string)$row['action_key'], $state)) $state[$row['action_key']] = (int)$row['is_allowed'] === 1;
+        }
+        return $state;
+    }
+
     private function findEmployee(string $employeeId): ?array
     {
         try {
@@ -363,6 +393,7 @@ class RbacController
                 'source' => 'global',
                 'global_denied_feature_keys' => visitinRbacGloballyDeniedFeatures($this->pdo),
                 'global_allowed_feature_keys' => visitinRbacGloballyAllowedFeatures($this->pdo),
+                'global_mapping_actions' => $this->globalMappingActionState(),
             ]);
         }
 
@@ -409,6 +440,7 @@ class RbacController
                 'source' => $source,
                 'global_denied_feature_keys' => visitinRbacGloballyDeniedFeatures($this->pdo),
                 'global_allowed_feature_keys' => visitinRbacGloballyAllowedFeatures($this->pdo),
+                'global_mapping_actions' => $this->globalMappingActionState(),
             ]);
         }
 
@@ -425,6 +457,7 @@ class RbacController
                 'source' => $source,
                 'global_denied_feature_keys' => visitinRbacGloballyDeniedFeatures($this->pdo),
                 'global_allowed_feature_keys' => visitinRbacGloballyAllowedFeatures($this->pdo),
+                'global_mapping_actions' => $this->globalMappingActionState(),
             ]);
         }
 
@@ -442,6 +475,7 @@ class RbacController
             'source' => $source,
             'global_denied_feature_keys' => visitinRbacGloballyDeniedFeatures($this->pdo),
             'global_allowed_feature_keys' => visitinRbacGloballyAllowedFeatures($this->pdo),
+            'global_mapping_actions' => $this->globalMappingActionState(),
         ]);
     }
 
@@ -506,9 +540,20 @@ class RbacController
     public function save(array $input): void
     {
         $this->requireMatrixAccess();
+        $scope = strtolower(trim((string)($input['scope'] ?? 'role')));
+        if ($scope === 'global') {
+            $actions = $this->globalMappingActionPermissions($input);
+            if (!$actions) sendResponse(422, 'Tidak ada perubahan hak aksi global.');
+            $actorId = trim((string)($this->actor['employee_id'] ?? $this->actor['id_peg'] ?? ''));
+            $stmt = $this->pdo->prepare("INSERT INTO rbac_permission_global_action (feature_key, action_key, is_allowed, is_active, updated_by)
+                VALUES ('visitin:page:ph_mapping_progress', :action_key, :is_allowed, :is_active, :updated_by)
+                ON DUPLICATE KEY UPDATE is_allowed = VALUES(is_allowed), is_active = VALUES(is_active), updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP");
+            foreach ($actions as $key => $allowed) $stmt->execute(['action_key' => $key, 'is_allowed' => $allowed ?? 0, 'is_active' => $allowed === null ? 0 : 1, 'updated_by' => $actorId]);
+            visitinAuditLogWrite($this->actor, 'rbac.permissions_saved', 'rbac_permissions', 'global', 'Akses aksi mapping PH global diperbarui', ['scope' => 'global', 'actions' => $actions]);
+            sendResponse(200, 'Akses aksi mapping global berhasil disimpan.', ['global_mapping_actions' => $this->globalMappingActionState()]);
+        }
         $selected = $this->featureKeys($input);
         $mappingActions = $this->mappingActionPermissions($input);
-        $scope = strtolower(trim((string)($input['scope'] ?? 'role')));
 
         if ($scope === 'user' || $scope === 'pegawai') {
             $ids = $this->selectedEmployeeIds($input);

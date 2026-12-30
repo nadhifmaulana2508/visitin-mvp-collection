@@ -96,6 +96,8 @@ export function RbacAdminPage() {
   const [persistedPermissions, setPersistedPermissions] = useState<Record<string, boolean>>({})
   const [mappingActions, setMappingActions] = useState({ can_delete: false, can_export: false })
   const [persistedMappingActions, setPersistedMappingActions] = useState({ can_delete: false, can_export: false })
+  const [globalMappingActions, setGlobalMappingActions] = useState<{ can_delete: boolean | null; can_export: boolean | null }>({ can_delete: null, can_export: null })
+  const [persistedGlobalMappingActions, setPersistedGlobalMappingActions] = useState<{ can_delete: boolean | null; can_export: boolean | null }>({ can_delete: null, can_export: null })
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState<RequestAction>(null)
   const [matrixRevision, setMatrixRevision] = useState(0)
@@ -184,6 +186,9 @@ export function RbacAdminPage() {
         setPersistedMappingActions(nextActions)
         setGlobalDeniedFeatures(result.global_denied_feature_keys || [])
         setGlobalAllowedFeatures(result.global_allowed_feature_keys || [])
+      const nextGlobalActions = result.global_mapping_actions || { can_delete: null, can_export: null }
+      setGlobalMappingActions(nextGlobalActions)
+      setPersistedGlobalMappingActions(nextGlobalActions)
         setSource(result.source || 'default')
         setDirty(false)
         setMatrixStatus('ready')
@@ -229,6 +234,12 @@ export function RbacAdminPage() {
     setStatusText('Ada perubahan belum disimpan')
   }
 
+  function updateGlobalMappingAction(key: 'can_delete' | 'can_export', checked: boolean | null) {
+    setGlobalMappingActions((current) => ({ ...current, [key]: checked }))
+    setDirty(true)
+    setStatusText('Ada perubahan belum disimpan')
+  }
+
   function updateGroup(groupMenusList: RbacMenu[], checked: boolean) {
     setPermissions((current) => {
       const next = { ...current }
@@ -242,11 +253,19 @@ export function RbacAdminPage() {
   function discardChanges() {
     setPermissions(persistedPermissions)
     setMappingActions(persistedMappingActions)
+    setGlobalMappingActions(persistedGlobalMappingActions)
     setDirty(false)
     setStatusText(sourceLabel(source))
   }
 
   function buildSavePayload(): SaveRbacPayload | null {
+    if (mode === 'global') {
+      const changedActions: { can_delete?: boolean | null; can_export?: boolean | null } = {}
+      for (const key of ['can_delete', 'can_export'] as const) {
+        if (globalMappingActions[key] !== persistedGlobalMappingActions[key]) changedActions[key] = globalMappingActions[key]
+      }
+      return { scope: 'global', global_action_permissions: { [phMappingFeature]: changedActions } }
+    }
     const featureKeys = Object.entries(permissions).filter(([, allowed]) => allowed).map(([key]) => key)
     const action_permissions = { [phMappingFeature]: mappingActions }
     if (mode === 'role' && jobPosition) return { scope: 'role', job_position: jobPosition, feature_keys: featureKeys, action_permissions }
@@ -263,10 +282,14 @@ export function RbacAdminPage() {
     setStatusText('Menyimpan akses...')
     try {
       await saveRbacMatrix(basePath, payload)
+      if (mode === 'global') {
+        setPersistedGlobalMappingActions(globalMappingActions)
+        toast.success('Akses hapus dan ekspor mapping global tersimpan')
+      }
       setDirty(false)
       setMatrixRevision((current) => current + 1)
       setBootstrapRevision((current) => current + 1)
-      toast.success(mode === 'user'
+      if (mode !== 'global') toast.success(mode === 'user'
         ? 'Override pegawai tersimpan'
         : mode === 'division'
           ? division === allBranchScopeUnit ? 'Akses seluruh kantor cabang tersimpan' : 'Akses divisi tersimpan'
@@ -407,7 +430,7 @@ export function RbacAdminPage() {
             </div>}
 
             {mode === 'user' && selectedUsers.length > 1 && <div className="rbac-selection-warning rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">Matrix pegawai pertama menjadi acuan saat menyimpan ke semua pegawai terpilih.</div>}
-            <div className="rbac-scope-note"><Info size={15} aria-hidden="true" /><span>{mode === 'global' ? 'Tetapkan massal memberi akses ke semua pegawai. Akses khusus per divisi, jabatan, atau pegawai tetap bisa disesuaikan. Hapus massal mencabut akses dari semua scope.' : scopeNotes[mode]}</span></div>
+            <div className="rbac-scope-note"><Info size={15} aria-hidden="true" /><span>{mode === 'global' ? 'Tetapkan atau reset permission untuk semua pegawai. Akses khusus per divisi, jabatan, atau pegawai tetap bisa disesuaikan. Hak hapus dan ekspor mapping juga dapat diatur di sini.' : scopeNotes[mode]}</span></div>
 
             <div className="rbac-matrix overflow-hidden rounded-lg border border-border/70 bg-card">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-2 text-xs text-muted-foreground">
@@ -424,6 +447,8 @@ export function RbacAdminPage() {
                         <TableHead className="w-[15%] text-center text-xs text-muted-foreground">Status global</TableHead>
                         <TableHead className="w-[22%] text-center text-xs text-muted-foreground">Aksi</TableHead>
                         <TableHead className="w-[11%] text-center text-xs text-muted-foreground">Pegawai dapat akses</TableHead>
+                        <TableHead className="w-[10%] text-center text-xs text-muted-foreground">Hapus mapping</TableHead>
+                        <TableHead className="w-[10%] text-center text-xs text-muted-foreground">Ekspor mapping</TableHead>
                       </> : <>
                         <TableHead className="w-[42%] text-xs text-muted-foreground">Fitur / tindakan</TableHead>
                         <TableHead className="w-[20%] text-xs text-muted-foreground">Jenis</TableHead>
@@ -434,9 +459,9 @@ export function RbacAdminPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {matrixStatus === 'loading' && <TableRow><TableCell colSpan={5} className="h-28 text-center text-muted-foreground"><LoaderCircle size={16} className="mr-2 inline animate-spin" /> Memuat matrix akses...</TableCell></TableRow>}
-                    {matrixStatus === 'error' && <TableRow><TableCell colSpan={5} className="h-28 text-center"><div className="grid justify-items-center gap-2 text-sm text-muted-foreground"><span>{matrixError}</span><Button size="sm" variant="outline" onClick={retry}><RotateCcw size={13} /> Coba lagi</Button></div></TableCell></TableRow>}
-                    {matrixStatus === 'idle' && <TableRow><TableCell colSpan={5} className="h-28 text-center text-sm text-muted-foreground"><div className="rbac-empty-state"><div><ShieldCheck size={17} /></div><strong>{mode === 'user' && selectedUsers.length === 0 ? 'Pilih pegawai untuk melihat akses' : statusText}</strong><span>{mode === 'user' && selectedUsers.length === 0 ? 'Gunakan pencarian di atas, lalu pilih satu atau beberapa pegawai.' : 'Pilih cakupan yang ingin diatur.'}</span></div></TableCell></TableRow>}
+                    {matrixStatus === 'loading' && <TableRow><TableCell colSpan={mode === 'global' ? 7 : 5} className="h-28 text-center text-muted-foreground"><LoaderCircle size={16} className="mr-2 inline animate-spin" /> Memuat matrix akses...</TableCell></TableRow>}
+                    {matrixStatus === 'error' && <TableRow><TableCell colSpan={mode === 'global' ? 7 : 5} className="h-28 text-center"><div className="grid justify-items-center gap-2 text-sm text-muted-foreground"><span>{matrixError}</span><Button size="sm" variant="outline" onClick={retry}><RotateCcw size={13} /> Coba lagi</Button></div></TableCell></TableRow>}
+                    {matrixStatus === 'idle' && <TableRow><TableCell colSpan={mode === 'global' ? 7 : 5} className="h-28 text-center text-sm text-muted-foreground"><div className="rbac-empty-state"><div><ShieldCheck size={17} /></div><strong>{mode === 'user' && selectedUsers.length === 0 ? 'Pilih pegawai untuk melihat akses' : statusText}</strong><span>{mode === 'user' && selectedUsers.length === 0 ? 'Gunakan pencarian di atas, lalu pilih satu atau beberapa pegawai.' : 'Pilih cakupan yang ingin diatur.'}</span></div></TableCell></TableRow>}
                     {matrixStatus === 'ready' && groupedMenus.map(([group, groupItems]) => {
                       const availableGroupItems = groupItems
                       const enabledInGroup = availableGroupItems.filter((menu) => permissions[menu.feature_key]).length
@@ -445,7 +470,7 @@ export function RbacAdminPage() {
                         <TableRow key={`group-${group}`} className="border-border/60 bg-muted/45 hover:bg-muted/45">
                           {mode === 'global' ? <>
                             <TableCell><div className="grid"><strong className="text-xs">{group}</strong><small className="text-[10px] text-muted-foreground">{groupItems.length} permission</small></div></TableCell>
-                            <TableCell /><TableCell /><TableCell /><TableCell />
+                            <TableCell /><TableCell /><TableCell /><TableCell /><TableCell /><TableCell />
                           </> : <>
                             <TableCell><div className="flex items-center gap-2"><Checkbox checked={groupChecked} disabled={!availableGroupItems.length} onCheckedChange={(checked) => updateGroup(groupItems, checked === true)} aria-label={`Pilih semua fitur ${group}`} /><span className="grid"><strong className="text-xs">{group}</strong><small className="text-[10px] text-muted-foreground">{groupItems.length} fitur</small></span></div></TableCell>
                             <TableCell />
@@ -461,6 +486,8 @@ export function RbacAdminPage() {
                             <TableCell className="text-center">{globalAllowedFeatures.includes(menu.feature_key) ? <Badge variant="default">Ditetapkan massal</Badge> : globalDeniedFeatures.includes(menu.feature_key) ? <Badge variant="secondary">Default direset</Badge> : <Badge variant="outline">Default awal</Badge>}</TableCell>
                             <TableCell className="text-center"><div className="flex flex-wrap justify-center gap-1"><Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[10px] text-destructive hover:bg-destructive/5 hover:text-destructive" disabled={isBusy || matrixStatus !== 'ready'} onClick={() => setBulkDenyTarget(menu)} title={`Cabut permission ${menu.feature_label} secara massal.`}><Trash2 size={12} /> Hapus massal</Button><Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[10px]" disabled={isBusy || matrixStatus !== 'ready'} onClick={() => setBulkGrantTarget(menu)} title={`Tetapkan permission ${menu.feature_label} secara massal.`}><Check size={12} /> Tetapkan massal</Button></div></TableCell>
                             <TableCell className="text-center"><Badge variant="outline" title={bootstrap?.permission_counts ? `${bootstrap.permission_counts[menu.feature_key] ?? 0} dari ${users.length} pegawai aktif` : 'Hitungan belum dikirim oleh API server'}>{bootstrap?.permission_counts ? `${bootstrap.permission_counts[menu.feature_key] ?? 0} pegawai` : 'Belum tersedia'}</Badge></TableCell>
+                            <TableCell className="text-center">{menu.feature_key === phMappingFeature && <div className="flex flex-col items-center gap-1"><Checkbox checked={globalMappingActions.can_delete === true} onCheckedChange={(checked) => updateGlobalMappingAction('can_delete', checked === true)} aria-label="Hak global hapus mapping PH" /><small className="text-[10px] text-muted-foreground">{globalMappingActions.can_delete === null ? 'Default awal' : globalMappingActions.can_delete ? 'Ditetapkan' : 'Direset'}</small>{globalMappingActions.can_delete !== null && <Button type="button" size="icon-sm" variant="ghost" className="h-6 w-6" aria-label="Kembalikan hak hapus mapping ke default" title="Kembalikan ke default" onClick={() => updateGlobalMappingAction('can_delete', null)}><RotateCcw size={11} /></Button>}</div>}</TableCell>
+                            <TableCell className="text-center">{menu.feature_key === phMappingFeature && <div className="flex flex-col items-center gap-1"><Checkbox checked={globalMappingActions.can_export === true} onCheckedChange={(checked) => updateGlobalMappingAction('can_export', checked === true)} aria-label="Hak global ekspor mapping PH" /><small className="text-[10px] text-muted-foreground">{globalMappingActions.can_export === null ? 'Default awal' : globalMappingActions.can_export ? 'Ditetapkan' : 'Direset'}</small>{globalMappingActions.can_export !== null && <Button type="button" size="icon-sm" variant="ghost" className="h-6 w-6" aria-label="Kembalikan hak ekspor mapping ke default" title="Kembalikan ke default" onClick={() => updateGlobalMappingAction('can_export', null)}><RotateCcw size={11} /></Button>}</div>}</TableCell>
                           </> : <>
                             <TableCell className="text-center"><Checkbox checked={Boolean(permissions[menu.feature_key])} onCheckedChange={(checked) => updateFeature(menu.feature_key, checked === true)} aria-label={`Akses ${menu.feature_label}`} /></TableCell>
                             <TableCell className="text-center">{menu.feature_key === phMappingFeature && <Checkbox checked={mappingActions.can_delete} onCheckedChange={(checked) => updateMappingAction('can_delete', checked === true)} aria-label="Hak hapus mapping PH" />}</TableCell>
@@ -469,7 +496,7 @@ export function RbacAdminPage() {
                         </TableRow>)}
                       </Fragment>
                     })}
-                    {matrixStatus === 'ready' && !menus.length && <TableRow><TableCell colSpan={5} className="h-28 text-center text-sm text-muted-foreground">Belum ada menu yang dapat diatur.</TableCell></TableRow>}
+                    {matrixStatus === 'ready' && !menus.length && <TableRow><TableCell colSpan={mode === 'global' ? 7 : 5} className="h-28 text-center text-sm text-muted-foreground">Belum ada menu yang dapat diatur.</TableCell></TableRow>}
                   </TableBody>
                 </Table>
               </div>
@@ -509,11 +536,11 @@ export function RbacAdminPage() {
               <span className="text-xs text-muted-foreground">{menus.length} fitur · {matrixStatus === 'ready' ? sourceLabel(source) : statusText}</span>
               <div className="flex flex-wrap justify-end gap-2">
                 {mode === 'user' && <Button type="button" variant="destructive" disabled={!selectedUsers.length || isBusy} onClick={() => void resetUserOverrides()}><RotateCcw size={14} /> Reset override</Button>}
-                {mode !== 'global' && dirty && <Button type="button" variant="outline" disabled={isBusy} onClick={discardChanges}>Batalkan</Button>}
-                {mode !== 'global' && <Button type="button" disabled={!dirty || matrixStatus !== 'ready' || isBusy} onClick={() => void saveChanges()}>
+                {dirty && <Button type="button" variant="outline" disabled={isBusy} onClick={discardChanges}>Batalkan</Button>}
+                <Button type="button" disabled={!dirty || matrixStatus !== 'ready' || isBusy} onClick={() => void saveChanges()}>
                   {busy === 'save' ? <LoaderCircle size={14} className="animate-spin" /> : <Save size={14} />}
-                  {mode === 'user' ? 'Simpan override' : 'Simpan akses'}
-                </Button>}
+                  {mode === 'global' ? 'Simpan aksi global' : mode === 'user' ? 'Simpan override' : 'Simpan akses'}
+                </Button>
               </div>
             </div>
           </>}
