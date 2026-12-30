@@ -26,6 +26,7 @@ export type VisitinAppContext = {
   menuAccess?: {
     collectionWorkspace?: boolean
     creditWorkspace?: boolean
+    adminWorkspace?: boolean
     dashboard?: boolean
     phVisits?: boolean
     phPromises?: boolean

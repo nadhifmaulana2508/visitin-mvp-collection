@@ -20,6 +20,7 @@ export type CreditMenuItem = {
   path: string
   isVisible: (access: {
     canViewReferrals?: boolean
+    canInput?: boolean
     canViewPipeline?: boolean
     canViewAgenda?: boolean
     canAssign?: boolean

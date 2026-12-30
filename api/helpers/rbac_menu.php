@@ -12,30 +12,28 @@ declare(strict_types=1);
 function visitinRbacCatalog(): array
 {
     return [
-        ['feature_key' => 'visitin:workspace:collection', 'feature_label' => 'Hapus Buku', 'page_slug' => null, 'module_name' => 'Sidebar lvl 1', 'sort_order' => 1, 'access_key' => 'can_access_collection_workspace'],
-        ['feature_key' => 'visitin:workspace:credit', 'feature_label' => 'Kredit', 'page_slug' => null, 'module_name' => 'Sidebar lvl 1', 'sort_order' => 2, 'access_key' => 'can_access_credit_workspace'],
-        ['feature_key' => 'visitin:page:home', 'feature_label' => 'Ringkasan Hapus Buku', 'page_slug' => 'home', 'module_name' => 'Hapus Buku', 'sort_order' => 10, 'access_key' => 'can_access_home'],
-        ['feature_key' => 'visitin:page:collection_summary_detail', 'feature_label' => 'Detail Ringkasan Hapus Buku', 'page_slug' => null, 'module_name' => 'Hapus Buku', 'sort_order' => 11, 'access_key' => 'can_access_collection_summary_detail'],
-        ['feature_key' => 'visitin:page:ph_visits', 'feature_label' => 'Rekap Kunjungan PH', 'page_slug' => 'hapus-buku/kunjungan', 'module_name' => 'Hapus Buku', 'sort_order' => 20, 'access_key' => 'can_access_ph_visits'],
-        ['feature_key' => 'visitin:page:ph_promises', 'feature_label' => 'Janji Bayar', 'page_slug' => 'hapus-buku/janji-bayar', 'module_name' => 'Hapus Buku', 'sort_order' => 21, 'access_key' => 'can_access_janji_bayar'],
-        ['feature_key' => 'visitin:page:ph_report', 'feature_label' => 'Laporan PH per KC', 'page_slug' => 'hapus-buku/laporan', 'module_name' => 'Hapus Buku', 'sort_order' => 22, 'access_key' => 'can_access_ph_report'],
-        ['feature_key' => 'visitin:page:ph_mapping_progress', 'feature_label' => 'Progres Mapping PH', 'page_slug' => 'hapus-buku/progres-mapping', 'module_name' => 'Hapus Buku', 'sort_order' => 25, 'access_key' => 'can_access_ph_mapping_progress'],
-        ['feature_key' => 'visitin:page:hapus_buku', 'feature_label' => 'Hapus Buku', 'page_slug' => 'hapus-buku', 'module_name' => 'Hapus Buku', 'sort_order' => 30, 'access_key' => 'can_access_hapus_buku'],
-        ['feature_key' => 'visitin:page:rbac_matrix', 'feature_label' => 'Matrix Akses Menu', 'page_slug' => 'setting_rbac', 'module_name' => 'Administrasi', 'sort_order' => 60, 'access_key' => 'can_access_rbac_matrix'],
-        ['feature_key' => 'visitin:page:ph_closing_data', 'feature_label' => 'Data Hapus Buku', 'page_slug' => 'admin/data-hapus-buku', 'module_name' => 'Administrasi', 'sort_order' => 70, 'access_key' => 'can_access_ph_closing_data'],
-        ['feature_key' => 'visitin:page:collection_be', 'feature_label' => 'BE · 180+ hari', 'page_slug' => 'kredit/be', 'module_name' => 'Kredit', 'sort_order' => 40, 'access_key' => 'can_access_be'],
-        ['feature_key' => 'visitin:page:collection_fe', 'feature_label' => 'FE · >30 hari', 'page_slug' => 'kredit/fe', 'module_name' => 'Kredit', 'sort_order' => 50, 'access_key' => 'can_access_fe'],
-        ['feature_key' => 'visitin:page:collection_sc', 'feature_label' => 'SC · 0–30 hari', 'page_slug' => 'kredit/sc', 'module_name' => 'Kredit', 'sort_order' => 60, 'access_key' => 'can_access_sc'],
-        ['feature_key' => 'visitin:page:credit_referrals', 'feature_label' => 'Referal Prospek', 'page_slug' => 'credit/referrals', 'module_name' => 'Kredit', 'sort_order' => 10, 'access_key' => 'can_view_credit_referrals'],
-        ['feature_key' => 'visitin:action:credit_referral_create', 'feature_label' => 'Input referal prospek', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 11, 'access_key' => 'can_input_credit_referral'],
-        ['feature_key' => 'visitin:action:credit_referral_assign', 'feature_label' => 'Menugaskan prospek ke AO Kredit', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 12, 'access_key' => 'can_assign_credit_referral'],
-        ['feature_key' => 'visitin:action:credit_initial_follow_up', 'feature_label' => 'Mencatat follow-up awal', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 13, 'access_key' => 'can_follow_up_credit_initial'],
-        ['feature_key' => 'visitin:action:credit_rac_decision', 'feature_label' => 'Memutuskan RAC singkat', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 14, 'access_key' => 'can_decide_credit_rac'],
-        ['feature_key' => 'visitin:page:credit_pipeline', 'feature_label' => 'Pipeline Kredit', 'page_slug' => 'credit/pipeline', 'module_name' => 'Kredit', 'sort_order' => 15, 'access_key' => 'can_view_credit_pipeline'],
-        ['feature_key' => 'visitin:page:credit_agenda', 'feature_label' => 'Agenda AO', 'page_slug' => 'credit/agenda', 'module_name' => 'Kredit', 'sort_order' => 16, 'access_key' => 'can_view_credit_agenda'],
-        ['feature_key' => 'visitin:page:credit_products', 'feature_label' => 'Master Produk', 'page_slug' => 'credit/products', 'module_name' => 'Kredit', 'sort_order' => 17, 'access_key' => 'can_manage_credit_products'],
-        ['feature_key' => 'visitin:action:credit_pipeline_follow_up', 'feature_label' => 'Mencatat follow-up pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 16, 'access_key' => 'can_follow_up_credit_pipeline'],
-        ['feature_key' => 'visitin:action:credit_pipeline_finalize', 'feature_label' => 'Mencatat hasil akhir pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 17, 'access_key' => 'can_finalize_credit_pipeline'],
+        ['feature_key' => 'visitin:page:home', 'feature_label' => 'Ringkasan Hapus Buku', 'page_slug' => 'home', 'module_name' => 'Hapus Buku', 'sort_order' => 10, 'access_key' => 'can_access_home', 'area_key' => 'collection', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:collection_summary_detail', 'feature_label' => 'Detail Ringkasan Hapus Buku', 'page_slug' => null, 'module_name' => 'Hapus Buku', 'sort_order' => 11, 'access_key' => 'can_access_collection_summary_detail', 'area_key' => 'collection', 'area_entry' => false],
+        ['feature_key' => 'visitin:page:ph_visits', 'feature_label' => 'Rekap Kunjungan PH', 'page_slug' => 'hapus-buku/kunjungan', 'module_name' => 'Hapus Buku', 'sort_order' => 20, 'access_key' => 'can_access_ph_visits', 'area_key' => 'collection', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:ph_promises', 'feature_label' => 'Janji Bayar', 'page_slug' => 'hapus-buku/janji-bayar', 'module_name' => 'Hapus Buku', 'sort_order' => 21, 'access_key' => 'can_access_janji_bayar', 'area_key' => 'collection', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:ph_report', 'feature_label' => 'Laporan PH per KC', 'page_slug' => 'hapus-buku/laporan', 'module_name' => 'Hapus Buku', 'sort_order' => 22, 'access_key' => 'can_access_ph_report', 'area_key' => 'collection', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:ph_mapping_progress', 'feature_label' => 'Progres Mapping PH', 'page_slug' => 'hapus-buku/progres-mapping', 'module_name' => 'Hapus Buku', 'sort_order' => 25, 'access_key' => 'can_access_ph_mapping_progress', 'area_key' => 'collection', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:hapus_buku', 'feature_label' => 'Hapus Buku', 'page_slug' => 'hapus-buku', 'module_name' => 'Hapus Buku', 'sort_order' => 30, 'access_key' => 'can_access_hapus_buku', 'area_key' => 'collection', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:rbac_matrix', 'feature_label' => 'Matrix Akses Menu', 'page_slug' => 'setting_rbac', 'module_name' => 'Administrasi', 'sort_order' => 60, 'access_key' => 'can_access_rbac_matrix', 'area_key' => 'admin', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:ph_closing_data', 'feature_label' => 'Data Hapus Buku', 'page_slug' => 'admin/data-hapus-buku', 'module_name' => 'Administrasi', 'sort_order' => 70, 'access_key' => 'can_access_ph_closing_data', 'area_key' => 'admin', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:collection_be', 'feature_label' => 'BE · 180+ hari', 'page_slug' => 'kredit/be', 'module_name' => 'Kredit', 'sort_order' => 40, 'access_key' => 'can_access_be', 'area_key' => 'credit', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:collection_fe', 'feature_label' => 'FE · >30 hari', 'page_slug' => 'kredit/fe', 'module_name' => 'Kredit', 'sort_order' => 50, 'access_key' => 'can_access_fe', 'area_key' => 'credit', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:collection_sc', 'feature_label' => 'SC · 0–30 hari', 'page_slug' => 'kredit/sc', 'module_name' => 'Kredit', 'sort_order' => 60, 'access_key' => 'can_access_sc', 'area_key' => 'credit', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:credit_referrals', 'feature_label' => 'Referal Prospek', 'page_slug' => 'credit/referrals', 'module_name' => 'Kredit', 'sort_order' => 10, 'access_key' => 'can_view_credit_referrals', 'area_key' => 'credit', 'area_entry' => true],
+        ['feature_key' => 'visitin:action:credit_referral_create', 'feature_label' => 'Input Prospek', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 11, 'access_key' => 'can_input_credit_referral', 'area_key' => 'credit', 'area_entry' => true],
+        ['feature_key' => 'visitin:action:credit_referral_assign', 'feature_label' => 'Menugaskan prospek ke AO Kredit', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 12, 'access_key' => 'can_assign_credit_referral', 'area_key' => 'credit', 'area_entry' => true],
+        ['feature_key' => 'visitin:action:credit_initial_follow_up', 'feature_label' => 'Mencatat follow-up awal', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 13, 'access_key' => 'can_follow_up_credit_initial', 'area_key' => 'credit', 'area_entry' => false],
+        ['feature_key' => 'visitin:action:credit_rac_decision', 'feature_label' => 'Memutuskan RAC singkat', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 14, 'access_key' => 'can_decide_credit_rac', 'area_key' => 'credit', 'area_entry' => false],
+        ['feature_key' => 'visitin:page:credit_pipeline', 'feature_label' => 'Pipeline Kredit', 'page_slug' => 'credit/pipeline', 'module_name' => 'Kredit', 'sort_order' => 15, 'access_key' => 'can_view_credit_pipeline', 'area_key' => 'credit', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:credit_agenda', 'feature_label' => 'Agenda AO', 'page_slug' => 'credit/agenda', 'module_name' => 'Kredit', 'sort_order' => 16, 'access_key' => 'can_view_credit_agenda', 'area_key' => 'credit', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:credit_products', 'feature_label' => 'Master Produk', 'page_slug' => 'credit/products', 'module_name' => 'Kredit', 'sort_order' => 17, 'access_key' => 'can_manage_credit_products', 'area_key' => 'credit', 'area_entry' => true],
+        ['feature_key' => 'visitin:action:credit_pipeline_follow_up', 'feature_label' => 'Mencatat follow-up pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 16, 'access_key' => 'can_follow_up_credit_pipeline', 'area_key' => 'credit', 'area_entry' => false],
+        ['feature_key' => 'visitin:action:credit_pipeline_finalize', 'feature_label' => 'Mencatat hasil akhir pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 17, 'access_key' => 'can_finalize_credit_pipeline', 'area_key' => 'credit', 'area_entry' => false],
     ];
 }
 
@@ -142,8 +140,6 @@ function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): arr
     return [
         'can_access_home' => true,
         'can_access_collection_summary_detail' => false,
-        'can_access_collection_workspace' => true,
-        'can_access_credit_workspace' => true,
         'can_input_prospek' => true,
         'can_view_daftar_prospek' => $isDeveloper || $isLeader || $isAo,
         'can_access_pipeline_kredit' => $isDeveloper || $isLeader || $isAoKredit,
@@ -171,7 +167,9 @@ function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): arr
         'can_access_history' => $isDeveloper || $isLeader || $isAo,
         'can_access_ao_performance' => $hasMapping,
         'can_access_profile' => true,
-        'can_view_credit_referrals' => true,
+        // Semua pegawai dapat mengajukan prospek, tetapi daftar referral
+        // hanya tersedia secara default untuk pengguna workflow Kredit.
+        'can_view_credit_referrals' => $isDeveloper || $isCreditAo || $isCreditMarketingHead,
         'can_input_credit_referral' => true,
         'can_assign_credit_referral' => $isDeveloper || $isCreditMarketingHead,
         'can_follow_up_credit_initial' => $isDeveloper || $isCreditAo,
@@ -195,6 +193,20 @@ function visitinRbacDerivedMenuAccess(array $access): array
         || !empty($access['can_access_nominatif'])
         || !empty($access['can_access_kelolaan_ao_kredit'])
         || !empty($access['can_access_monitoring_mapping']);
+
+    $areaAccess = ['collection' => false, 'credit' => false, 'admin' => false];
+    foreach (visitinRbacCatalog() as $menu) {
+        $areaKey = (string)($menu['area_key'] ?? '');
+        $accessKey = (string)($menu['access_key'] ?? '');
+        if (!empty($menu['area_entry']) && isset($areaAccess[$areaKey]) && !empty($access[$accessKey])) {
+            $areaAccess[$areaKey] = true;
+        }
+    }
+    $areaAccess['collection'] = $areaAccess['collection'] || !empty($access['can_access_account_handle']);
+    $areaAccess['admin'] = $areaAccess['admin'] || !empty($access['can_view_audit_log']);
+    $access['can_access_collection_workspace'] = $areaAccess['collection'];
+    $access['can_access_credit_workspace'] = $areaAccess['credit'];
+    $access['can_access_admin_workspace'] = $areaAccess['admin'];
 
     return $access;
 }
@@ -343,7 +355,7 @@ function visitinRbacEnsureSchema(PDO $pdo): void
 
     // Bump this key when the static menu catalog changes; syncing it on every
     // API request creates needless writes and serializes otherwise independent reads.
-    $catalogVersion = 'visitin_menu_catalog_v10';
+    $catalogVersion = 'visitin_menu_catalog_v11';
     $catalogCheck = $pdo->prepare(
         'SELECT 1 FROM visitin_rbac_migration WHERE migration_key = :migration_key LIMIT 1'
     );
@@ -362,6 +374,17 @@ function visitinRbacEnsureSchema(PDO $pdo): void
                     ON DUPLICATE KEY UPDATE feature_label = VALUES(feature_label), page_slug = VALUES(page_slug),
                         module_name = VALUES(module_name), sort_order = VALUES(sort_order), is_active = 1");
                 $pdo->exec("UPDATE rbac_menu SET is_active = 0 WHERE feature_key LIKE 'visitin:%'");
+                $retiredAreaKeys = "'visitin:workspace:collection', 'visitin:workspace:credit'";
+                $pdo->exec("UPDATE rbac_jabatan_permission jp
+                    INNER JOIN rbac_menu m ON m.id = jp.menu_id
+                    SET jp.is_active = 0
+                    WHERE m.feature_key IN ({$retiredAreaKeys})");
+                $pdo->exec("UPDATE rbac_user_permission up
+                    INNER JOIN rbac_menu m ON m.id = up.menu_id
+                    SET up.is_active = 0
+                    WHERE m.feature_key IN ({$retiredAreaKeys})");
+                $pdo->exec("UPDATE rbac_permission_global_deny SET is_active = 0 WHERE feature_key IN ({$retiredAreaKeys})");
+                $pdo->exec("UPDATE rbac_permission_global_allow SET is_active = 0 WHERE feature_key IN ({$retiredAreaKeys})");
                 foreach (visitinRbacCatalog() as $menu) {
                     $insertMenu->execute([
                         'feature_key' => $menu['feature_key'],

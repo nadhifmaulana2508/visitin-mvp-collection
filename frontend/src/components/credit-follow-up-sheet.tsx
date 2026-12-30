@@ -67,6 +67,8 @@ export function CreditFollowUpSheet({ open, onOpenChange, customerName, phaseLab
     return options
   }, [draft.product_name, products])
 
+  function formatAmount(value: string) { return value.replace(/\B(?=(\d{3})+(?!\d))/g, '.') }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     void onSubmit({ ...draft, result: draft.result.trim(), product_name: draft.product_name.trim(), next_step: draft.next_step.trim() })
@@ -95,6 +97,11 @@ export function CreditFollowUpSheet({ open, onOpenChange, customerName, phaseLab
         </section>
         <section className="credit-followup-section">
           <div className="credit-followup-section-heading"><strong>Respons calon debitur</strong><span>Catat minat dan produk yang dibicarakan.</span></div>
+          <div className="credit-field">
+            <Label htmlFor="credit-follow-up-amount">Plafond kebutuhan <span>Opsional</span></Label>
+            <Input id="credit-follow-up-amount" inputMode="numeric" value={formatAmount(draft.requested_amount || '')} onChange={(event) => setDraft({ ...draft, requested_amount: event.target.value.replace(/\D/g, '') })} placeholder="Contoh: 50.000.000" />
+            <small>Perkiraan dari percakapan, bukan plafon yang disetujui bank.</small>
+          </div>
           <div className="credit-field">
             <Label htmlFor="credit-follow-up-interest">Minat saat ini</Label>
             <FilterMenuSelect id="credit-follow-up-interest" value={draft.interest_status} onValueChange={(interest_status) => setDraft({ ...draft, interest_status: interest_status as CreditFollowUpDraft['interest_status'] })} ariaLabel="Pilih tingkat minat calon debitur" searchable searchPlaceholder="Cari status minat…" className="credit-followup-select" options={interestOptions} />

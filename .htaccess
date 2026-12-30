@@ -1,4 +1,6 @@
 RewriteEngine On
+# Berkas pengumpulan kredit hanya dapat dibaca melalui endpoint yang memeriksa sesi dan akses referral.
+RewriteRule ^uploads/credit_collection/ - [F,L]
 # Jangan redirect kalau file atau folder aslinya beneran ada (misal folder img atau css)
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d

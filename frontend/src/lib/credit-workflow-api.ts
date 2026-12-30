@@ -23,14 +23,35 @@ export type CreditReferral = {
   final_outcome: 'KREDIT_TERJADI' | 'TIDAK_MENJADI_KREDIT' | null
   final_note: string | null
   finalized_at: string | null
-  workflow_status: 'MENUNGGU_PENUGASAN' | 'FOLLOW_UP_AWAL' | 'RAC_TIDAK_LOLOS' | 'PIPELINE' | 'KREDIT_TERJADI' | 'TIDAK_MENJADI_KREDIT'
+  workflow_status: 'MENUNGGU_PENUGASAN' | 'FOLLOW_UP_AWAL' | 'PENGUMPULAN_BERKAS' | 'BERKAS_DIREVIEW' | 'SIAP_RAC' | 'RAC_TIDAK_LOLOS' | 'PIPELINE' | 'KREDIT_TERJADI' | 'TIDAK_MENJADI_KREDIT'
   created_at: string
   updated_at: string | null
   agenda_date?: string | null
   agenda_step?: string | null
   agenda_method?: 'TELEPON' | 'WHATSAPP' | 'KUNJUNGAN' | 'LAINNYA' | null
   follow_ups?: CreditReferralFollowUp[]
+  collection_items?: CreditCollectionItem[]
+  collection_package?: CreditCollectionPackage | null
+  collection_item_count?: number
+  collection_submitted_at?: string | null
+  collection_approved_at?: string | null
 }
+export type CreditCollectionItem = {
+  id: number
+  requirement_name: string
+  requirement_type: 'BERKAS' | 'DATA'
+  guidance: string | null
+  is_required: number | boolean
+  item_status: 'BELUM_DIMINTA' | 'DIMINTA' | 'DITERIMA' | 'VALID' | 'PERLU_PERBAIKAN' | 'TIDAK_BERLAKU'
+  value_text: string | null
+  file_path: string | null
+  file_name: string | null
+  ao_note: string | null
+  review_note: string | null
+  reviewed_at?: string | null
+  reviewed_by_name?: string | null
+}
+export type CreditCollectionPackage = { product_name: string; requested_amount: string | null; submitted_at: string | null; submitted_by_name?: string | null; returned_at: string | null; return_note: string | null; approved_at: string | null; approved_by_name?: string | null }
 export type CreditReferralFollowUp = {
   id: number
   created_at: string
@@ -43,6 +64,7 @@ export type CreditReferralFollowUp = {
   interest_status?: CreditFollowUpInterestStatus | null
   product_name?: string | null
   agreement_status?: CreditFollowUpAgreementStatus | null
+  requested_amount?: string | null
   created_by: string
   created_by_name?: string | null
 }
@@ -54,6 +76,7 @@ export type CreditFollowUpDraft = {
   interest_status: CreditFollowUpInterestStatus
   product_name: string
   agreement_status: CreditFollowUpAgreementStatus
+  requested_amount: string
   next_step: string
   next_follow_up_date: string
 }
@@ -155,6 +178,14 @@ export const assignCreditReferral = (basePath: string, body: { referral_id: numb
   request<null>(basePath, 'assign', { body })
 export const addCreditReferralFollowUp = (basePath: string, body: CreditFollowUpDraft & { referral_id: number; follow_up_date?: string }) =>
   request<{ id: number }>(basePath, 'follow_up', { body })
+export const startCreditCollection = (basePath: string, referral_id: number) =>
+  request<CreditReferral>(basePath, 'collection_start', { body: { referral_id } })
+export const updateCreditCollectionItem = (basePath: string, body: { referral_id: number; item_id: number; action?: 'VALID' | 'PERLU_PERBAIKAN' | 'TIDAK_BERLAKU'; review_note?: string; item_status?: 'DIMINTA' | 'DITERIMA'; value_text?: string; ao_note?: string; file_base64?: string; file_name?: string; mime_type?: string }) =>
+  request<null>(basePath, 'collection_item', { body })
+export const submitCreditCollection = (basePath: string, referral_id: number) =>
+  request<null>(basePath, 'collection_submit', { body: { referral_id } })
+export const approveCreditCollection = (basePath: string, referral_id: number) =>
+  request<null>(basePath, 'collection_approve', { body: { referral_id } })
 export const saveCreditReferralRac = (basePath: string, body: { referral_id: number; rac_result: 'LOLOS' | 'TIDAK_LOLOS'; rac_note?: string }) =>
   request<null>(basePath, 'rac', { body })
 export const finalizeCreditReferral = (basePath: string, body: { referral_id: number; final_outcome: 'KREDIT_TERJADI' | 'TIDAK_MENJADI_KREDIT'; final_note?: string }) =>

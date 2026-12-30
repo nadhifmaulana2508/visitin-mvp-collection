@@ -104,6 +104,7 @@ function isAdminWorkspacePath(pathname: string) {
 function hasCreditWorkflowAccess() {
   const access = appContext?.creditAccess
   return access?.canViewReferrals === true
+    || access?.canInput === true
     || access?.canViewPipeline === true
     || access?.canViewAgenda === true
     || access?.canAssign === true
@@ -122,15 +123,25 @@ function visibleCreditCollectionLines() {
 }
 
 function hasCreditWorkspaceAccess() {
-  return appContext?.menuAccess?.creditWorkspace !== false
+  return (appContext?.menuAccess?.creditWorkspace !== false || appContext?.creditAccess?.canInput === true)
     && (hasCreditWorkflowAccess() || canViewCreditCollectionVisit() || visibleCreditCollectionLines().length > 0)
 }
 
 function creditWorkspaceTarget() {
+  if (appContext?.creditAccess?.canInput === true && !hasCreditWorkflowAccessExceptInput()) return '/credit/referrals?new=1'
   if (hasCreditWorkflowAccess()) return '/credit'
   if (canViewCreditCollectionVisit()) return '/kredit/kunjungan'
   const line = visibleCreditCollectionLines()[0]
   return line ? `/kredit/${line}` : '/no-menu'
+}
+
+function hasCreditWorkflowAccessExceptInput() {
+  const access = appContext?.creditAccess
+  return access?.canViewReferrals === true
+    || access?.canViewPipeline === true
+    || access?.canViewAgenda === true
+    || access?.canAssign === true
+    || access?.canManageProducts === true
 }
 
 function collectionPhWorkspaceAvailable() {
@@ -159,9 +170,10 @@ function collectionPhWorkspaceTarget() {
 }
 
 function adminWorkspaceAvailable() {
-  return appContext?.canAccessRbacMatrix === true
-    || canAccessPhClosingData()
-    || appContext?.canViewAuditLog === true
+  return appContext?.menuAccess?.adminWorkspace
+    ?? (appContext?.canAccessRbacMatrix === true
+      || canAccessPhClosingData()
+      || appContext?.canViewAuditLog === true)
 }
 
 function adminWorkspaceTarget() {
@@ -228,7 +240,7 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
   const visibleCreditLinks = collectionLinks.filter(({ line }) => line !== 'hapus-buku' && visibleCreditCollectionLines().includes(line as (typeof creditCollectionLines)[number]))
   const canViewCreditVisits = canViewCreditCollectionVisit()
   const visibleCreditMenuItems = creditMenuItems
-    .filter(({ isVisible, path }) => isVisible(creditAccess || {}) && (path !== '/credit' || hasCreditWorkflowAccess()))
+    .filter(({ isVisible, path }) => isVisible(creditAccess || {}) && (path !== '/credit' || hasCreditWorkflowAccessExceptInput()))
   const canViewPhReport = menuAccess?.phReport !== false
   const canViewMappingProgress = menuAccess?.phMappingProgress !== false
   return <>
@@ -250,6 +262,12 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
             <Icon size={18} /> <span className="nav-label">{label}</span>
           </NavLink>
         ))}
+      </div>}
+      {!auditLogOnly && workspace === 'credit' && creditAccess?.canInput === true && !hasCreditWorkflowAccessExceptInput() && <div className="nav-group">
+        <span className="nav-group-label">Kredit</span>
+        <NavLink to="/credit/referrals?new=1" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title="Input Prospek">
+          <BriefcaseBusiness size={18} /> <span className="nav-label">Input Prospek</span>
+        </NavLink>
       </div>}
 
       {!auditLogOnly && workspace === 'credit' && (canViewCreditVisits || visibleCreditLinks.length > 0) && <div className="nav-group">
@@ -663,8 +681,8 @@ export function AppShell() {
             <Button type="button" variant="ghost" size="sm" className="pwa-install-button" aria-label="Unduh PWA Visitin" title="Unduh PWA Visitin" onClick={() => void installVisitin()}>
               <Download size={15} /><span className="pwa-install-label">Unduh PWA</span>
             </Button>
-            {pathname.startsWith('/credit') && appContext?.creditAccess?.canInput && <Button asChild variant="ghost" size="sm" className="credit-global-create">
-              <Link to="/credit/referrals?new=1" aria-label="Input prospek kredit"><Plus size={15} /><span>Input Prospek</span></Link>
+            {appContext?.creditAccess?.canInput && <Button asChild variant="ghost" size="sm" className="credit-global-create">
+              <Link to="/credit/referrals?new=1" aria-label="Input prospek"><Plus size={15} /><span>Input Prospek</span></Link>
             </Button>}
             <Popover open={notificationOpen} onOpenChange={changeNotificationOpen}>
               <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="notification-button" aria-label={`Buka notifikasi${ptpNotifications.length ? `, ${ptpNotifications.length} janji PTP` : ''}`}><Bell size={17} />{ptpNotifications.length > 0 && <Badge variant="destructive" className="notification-count" aria-hidden="true">{ptpNotifications.length > 99 ? '99+' : ptpNotifications.length}</Badge>}</Button></PopoverTrigger>
@@ -725,8 +743,9 @@ export function AppShell() {
             {canAccessPhClosingData() && <NavLink to="/admin/data-hapus-buku" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><Database size={19} /><span>Data PH</span></NavLink>}
             {appContext?.canViewAuditLog && <NavLink to="/audit-log" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><ScrollText size={19} /><span>Audit Log</span></NavLink>}
           </> : isCreditWorkspace ? <>
-            {hasCreditWorkflowAccess() && <NavLink to="/credit" end className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><LayoutDashboard size={19} /><span>Ringkasan</span></NavLink>}
+            {hasCreditWorkflowAccessExceptInput() && <NavLink to="/credit" end className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><LayoutDashboard size={19} /><span>Ringkasan</span></NavLink>}
             {appContext?.creditAccess?.canViewReferrals && <NavLink to="/credit/referrals" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><BriefcaseBusiness size={19} /><span>Prospek</span></NavLink>}
+            {appContext?.creditAccess?.canInput && !hasCreditWorkflowAccessExceptInput() && <NavLink to="/credit/referrals?new=1" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><BriefcaseBusiness size={19} /><span>Input Prospek</span></NavLink>}
             {appContext?.creditAccess?.canViewPipeline && <NavLink to="/credit/pipeline" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><Landmark size={19} /><span>Pipeline</span></NavLink>}
             {!hasCreditWorkflowAccess() && canViewCreditCollectionVisit() && <NavLink to="/kredit/kunjungan" className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><ClipboardClock size={19} /><span>Rekap Kredit</span></NavLink>}
             {!hasCreditWorkflowAccess() && !canViewCreditCollectionVisit() && visibleCreditCollectionLines()[0] && <NavLink to={`/kredit/${visibleCreditCollectionLines()[0]}`} className={({ isActive }) => `mobile-bottom-link${isActive ? ' active' : ''}`}><Landmark size={19} /><span>{lineInfo[visibleCreditCollectionLines()[0]].short}</span></NavLink>}

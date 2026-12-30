@@ -9,11 +9,22 @@ export type CreditProduct = {
   created_at: string
   updated_at: string | null
 }
+export type CreditProductRequirement = {
+  id: number
+  product_id: number
+  requirement_name: string
+  requirement_type: 'BERKAS' | 'DATA'
+  guidance: string | null
+  is_required: number | boolean
+  sort_order: number
+  is_active: number | boolean
+}
 
 type Envelope<T> = { status: number; message?: string; data?: T | null }
 
-async function request<T>(basePath: string, action: string, body?: unknown): Promise<T> {
-  const response = await fetch(`${basePath.replace(/\/$/, '')}/index.php?url=api/index&action=credit_workflow_${action}`, {
+async function request<T>(basePath: string, action: string, body?: unknown, query?: Record<string, string>): Promise<T> {
+  const params = new URLSearchParams({ action: `credit_workflow_${action}`, ...(query || {}) })
+  const response = await fetch(`${basePath.replace(/\/$/, '')}/index.php?url=api/index&${params}`, {
     method: body ? 'POST' : 'GET',
     credentials: 'include',
     headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -34,4 +45,12 @@ export function loadCreditProducts(basePath: string) {
 
 export function saveCreditProduct(basePath: string, product: Pick<CreditProduct, 'product_code' | 'product_name' | 'description' | 'is_active'> & { id?: number }) {
   return request<CreditProduct>(basePath, 'product_save', product)
+}
+
+export function loadCreditProductRequirements(basePath: string, productId: number) {
+  return request<CreditProductRequirement[]>(basePath, 'product_requirements', undefined, { product_id: String(productId) })
+}
+
+export function saveCreditProductRequirement(basePath: string, requirement: Omit<CreditProductRequirement, 'id' | 'sort_order'> & { id?: number }) {
+  return request<CreditProductRequirement>(basePath, 'product_requirement_save', requirement)
 }

@@ -60,6 +60,13 @@ export function AppBreadcrumb() {
     </ol>
   </nav>
 
+  if (pathname === '/setting_rbac') return <nav className="app-breadcrumb" aria-label="Breadcrumb">
+    <ol>
+      <li><Settings2 size={15} aria-hidden="true" /><span>Administrasi</span></li>
+      <li><ChevronRight size={13} aria-hidden="true" /><Settings2 size={15} aria-hidden="true" /><span aria-current="page">Matrix Akses Menu</span></li>
+    </ol>
+  </nav>
+
   const isHapusBukuWorkspacePath = pathname === '/hapus-buku' || pathname.startsWith('/hapus-buku/') || pathname.startsWith('/collection/') || pathname === '/account-handle' || pathname.startsWith('/account-handle/')
   if (isHapusBukuWorkspacePath) {
     const parts = pathname.split('/').filter(Boolean)

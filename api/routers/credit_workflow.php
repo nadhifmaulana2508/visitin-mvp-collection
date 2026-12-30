@@ -21,6 +21,18 @@ switch ($action) {
         $creditWorkflow = new CreditWorkflowController();
         $creditWorkflow->saveProduct(readJsonBody());
         break;
+    case 'credit_workflow_product_requirements':
+        if ($request_method !== 'GET') sendResponse(405, 'Method harus GET.', null);
+        AuthMiddleware::require();
+        $creditWorkflow = new CreditWorkflowController();
+        $creditWorkflow->productRequirements($_GET);
+        break;
+    case 'credit_workflow_product_requirement_save':
+        if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
+        AuthMiddleware::require();
+        $creditWorkflow = new CreditWorkflowController();
+        $creditWorkflow->saveProductRequirement(readJsonBody());
+        break;
     case 'credit_workflow_create':
         if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
         AuthMiddleware::require();
@@ -56,6 +68,36 @@ switch ($action) {
         AuthMiddleware::require();
         $creditWorkflow = new CreditWorkflowController();
         $creditWorkflow->followUp(readJsonBody());
+        break;
+    case 'credit_workflow_collection_start':
+        if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
+        AuthMiddleware::require();
+        $creditWorkflow = new CreditWorkflowController();
+        $creditWorkflow->startCollection(readJsonBody());
+        break;
+    case 'credit_workflow_collection_item':
+        if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
+        AuthMiddleware::require();
+        $creditWorkflow = new CreditWorkflowController();
+        $creditWorkflow->updateCollectionItem(readJsonBody());
+        break;
+    case 'credit_workflow_collection_submit':
+        if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
+        AuthMiddleware::require();
+        $creditWorkflow = new CreditWorkflowController();
+        $creditWorkflow->submitCollection(readJsonBody());
+        break;
+    case 'credit_workflow_collection_approve':
+        if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
+        AuthMiddleware::require();
+        $creditWorkflow = new CreditWorkflowController();
+        $creditWorkflow->approveCollection(readJsonBody());
+        break;
+    case 'credit_workflow_collection_file':
+        if ($request_method !== 'GET') sendResponse(405, 'Method harus GET.', null);
+        AuthMiddleware::require();
+        $creditWorkflow = new CreditWorkflowController();
+        $creditWorkflow->collectionFile($_GET);
         break;
     case 'credit_workflow_rac':
         if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);

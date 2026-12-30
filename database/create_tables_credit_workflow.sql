@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS `credit_referral_followups` (
     `interest_status` VARCHAR(24) DEFAULT NULL,
     `product_name` VARCHAR(150) DEFAULT NULL,
     `agreement_status` VARCHAR(24) DEFAULT NULL,
+    `requested_amount` DECIMAL(20,2) DEFAULT NULL,
     `next_step` VARCHAR(255) DEFAULT NULL,
     `next_follow_up_date` DATE DEFAULT NULL,
     `created_by` VARCHAR(20) NOT NULL,

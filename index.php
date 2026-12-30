@@ -183,6 +183,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
     $pwaAppleIconHref = htmlspecialchars(rtrim(BASE_APP, '/') . '/pwa-icons/visitin-180.png', ENT_QUOTES, 'UTF-8');
     $menuAccess = visitinRbacDefaultAccess((string)($sessionUser['job_position'] ?? ''), $sessionUser);
     $userMenuOverride = null;
+    $menuAccessLookupFailed = false;
     $sessionEmployeeId = trim((string)($sessionUser['employee_id'] ?? ''));
     if ($sessionEmployeeId === '') {
         $sessionEmployeeId = trim((string)($sessionUser['id_peg'] ?? ''));
@@ -203,33 +204,17 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
             );
         } catch (Throwable $error) {
             error_log('Visitin React menu access lookup failed: ' . $error->getMessage());
-            $menuAccess = array_merge($menuAccess, [
-                'can_access_ph_visits' => false,
-                'can_access_janji_bayar' => false,
-                'can_access_collection_summary_detail' => false,
-                'can_access_ph_report' => false,
-                'can_access_ph_mapping_progress' => false,
-                'can_access_hapus_buku' => false,
-                'can_access_rbac_matrix' => false,
-                'can_access_ph_closing_data' => false,
-                'can_access_be' => false,
-                'can_access_fe' => false,
-                'can_access_sc' => false,
-                'can_view_credit_referrals' => false,
-                'can_input_credit_referral' => false,
-                'can_assign_credit_referral' => false,
-                'can_follow_up_credit_initial' => false,
-                'can_decide_credit_rac' => false,
-                'can_view_credit_pipeline' => false,
-                'can_view_credit_agenda' => false,
-                'can_follow_up_credit_pipeline' => false,
-                'can_finalize_credit_pipeline' => false,
-            ]);
+            $menuAccessLookupFailed = true;
+            foreach (visitinRbacCatalog() as $menu) {
+                $menuAccess[$menu['access_key']] = false;
+            }
+            $menuAccess['can_delete_ph_mapping'] = false;
+            $menuAccess['can_export_ph_mapping'] = false;
         }
     }
     // Admins start with every menu enabled, but a saved per-user matrix is
     // authoritative so administrators can hide the menus they do not use.
-    if (visitinRbacIsAdmin($sessionUser) && $userMenuOverride === null) {
+    if (visitinRbacIsAdmin($sessionUser) && $userMenuOverride === null && !$menuAccessLookupFailed) {
         $rbacMatrixAccess = !empty($menuAccess['can_access_rbac_matrix']);
         $phClosingDataAccess = !empty($menuAccess['can_access_ph_closing_data']);
         $menuAccess = visitinRbacGrantAllMenuAccess($menuAccess);
@@ -256,6 +241,9 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
     if (visitinRbacIsAdmin($sessionUser)) {
         $hasAssignedPhAccounts = true;
     }
+    $menuAccess['can_access_account_handle'] = !$isAuditLogRoute && $hasAssignedPhAccounts;
+    $menuAccess['can_view_audit_log'] = !$isAuditLogRoute && $canViewAuditLog;
+    $menuAccess = visitinRbacDerivedMenuAccess($menuAccess);
     $safeUiContext = [
         'basePath' => $appBasePath,
         'authenticated' => !empty($_SESSION['user_data']),
@@ -288,6 +276,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
         'menuAccess' => [
             'collectionWorkspace' => !$isAuditLogRoute && !empty($menuAccess['can_access_collection_workspace']),
             'creditWorkspace' => !$isAuditLogRoute && !empty($menuAccess['can_access_credit_workspace']),
+            'adminWorkspace' => !$isAuditLogRoute && !empty($menuAccess['can_access_admin_workspace']),
             'dashboard' => !$isAuditLogRoute && !empty($menuAccess['can_access_home']),
             'phVisits' => !$isAuditLogRoute && !empty($menuAccess['can_access_ph_visits']),
             'phPromises' => !$isAuditLogRoute && !empty($menuAccess['can_access_janji_bayar']),

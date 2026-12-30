@@ -1,11 +1,14 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Clock3, MapPin, Plus, Search, ShieldCheck, Wallet } from 'lucide-react'
+import type { ColumnDef } from '@tanstack/react-table'
+import { ArrowLeft, ArrowRight, CalendarDays, ChevronDown, ChevronRight, ChevronUp, CircleAlert, Clock3, MapPin, Plus, Search, ShieldCheck, Wallet } from 'lucide-react'
 import { CompactFilterPopover } from '@/components/collection-office-filter'
 import { CollectionReportToggle, CollectionSearchPopover } from '@/components/collection-toolbar-actions'
+import { VisitinTable } from '@/components/data-table'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
 import { PageHeader } from '@/components/page-header'
+import { VisitinKpis } from '@/components/visitin-kpis'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -166,8 +169,53 @@ export function CollectionSegmentListPage() {
   const listQuery = new URLSearchParams(paramsKey)
   const missingValues = Object.entries(summary || {}).filter(([key, value]) => key.endsWith('_missing_count') && value !== null && value !== undefined && Number(value) > 0)
   const scopeLabel = data?.scope?.region_name || [data?.scope?.type, data?.scope?.group_code].filter(Boolean).join(' · ') || 'Cakupan mengikuti akses akun'
+  const columns = useMemo<ColumnDef<CollectionAccount, any>[]>(() => [
+    {
+      id: 'customer', header: 'Debitur / rekening', accessorFn: (item) => item.nama_nasabah || '',
+      cell: ({ row }) => {
+        const item = row.original
+        const href = segment ? accountHref(segment, item, listQuery) : null
+        const content = <><strong>{item.nama_nasabah || 'Nama tidak tersedia'}</strong><small>{displayValue(item.no_rekening)}</small></>
+        return href ? <Link to={href} className="ph-visit-debtor-link">{content}</Link> : <span className="ph-visit-debtor-link">{content}</span>
+      },
+      meta: { mobileRole: 'title' },
+    },
+    {
+      id: 'office', header: 'Kantor / AO', accessorFn: (item) => item.nama_kantor || item.kode_kantor || '',
+      cell: ({ row }) => <span>{row.original.nama_kantor || row.original.kode_kantor || 'Kantor tidak tersedia'}<small>{row.original.nama_ao || row.original.kode_ao || 'AO tidak tersedia'}</small></span>,
+      meta: { mobileRole: 'detail' },
+    },
+    { id: 'dpd_closing', header: 'DPD closing', accessorFn: (item) => Number(item.hari_menunggak_closing ?? -1), cell: ({ row }) => <>{displayValue(row.original.hari_menunggak_closing)}{row.original.hari_menunggak_closing !== null && ' hari'}</>, meta: { mobileRole: 'detail' } },
+    { id: 'dpd_actual', header: 'DPD actual', accessorFn: (item) => Number(item.hari_menunggak_actual ?? -1), cell: ({ row }) => <>{displayValue(row.original.hari_menunggak_actual)}{row.original.hari_menunggak_actual !== null && ' hari'}</>, meta: { mobileRole: 'detail' } },
+    { id: 'nominal_closing', header: 'Nominal closing', accessorFn: (item) => Number(item.nominal_closing ?? 0), cell: ({ row }) => formatCurrency(row.original.nominal_closing), meta: { mobileRole: 'detail' } },
+    { id: 'nominal_actual', header: 'Nominal actual', accessorFn: (item) => Number(item.nominal_actual ?? 0), cell: ({ row }) => <strong>{formatCurrency(row.original.nominal_actual)}</strong>, meta: { mobileRole: 'detail' } },
+    { id: 'selisih', header: 'Selisih', accessorFn: (item) => Number(item.selisih_nominal ?? 0), cell: ({ row }) => formatCurrency(row.original.selisih_nominal), meta: { mobileRole: 'detail' } },
+    { id: 'payment_status', header: 'Status bayar', accessorFn: (item) => item.status_pembayaran || '', cell: ({ row }) => paymentBadge(row.original.status_pembayaran), meta: { mobileRole: 'detail' } },
+    {
+      id: 'actions', header: 'Aksi', accessorFn: () => '', enableSorting: false,
+      cell: ({ row }) => {
+        const item = row.original
+        const href = segment ? accountHref(segment, item, listQuery) : null
+        return href ? <Button asChild variant="outline" size="icon" aria-label={`Buka detail ${item.nama_nasabah || item.no_rekening}`}><Link to={href}><ArrowRight size={15} /></Link></Button> : null
+      },
+      meta: { mobileRole: 'actions' },
+    },
+  ], [segment, paramsKey])
 
-  return <div className="page-stack ph-list-page collection-segment-page">
+  return <div className="page-stack ph-list-page collection-segment-page credit-workflow-page">
+    <PageHeader
+      className="credit-workflow-header"
+      title={config.title}
+      description={`Pantau rekening ${segment} dan tindak lanjut collection sesuai cakupan akses Anda.`}
+    />
+    <VisitinKpis
+      ariaLabel={`Ringkasan Collection ${segment}`}
+      items={[
+        { label: 'Total rekening', value: summary ? formatCount(summary.total_noa) : '—', icon: <MapPin size={17} />, accent: 'blue' },
+        { label: 'Baki debet closing', value: summary ? formatCurrency(summary.total_nominal_closing) : '—', icon: <Wallet size={17} />, accent: 'violet' },
+        { label: 'Baki debet actual', value: summary ? formatCurrency(summary.total_nominal_actual) : '—', icon: <Wallet size={17} />, accent: 'teal' },
+      ]}
+    />
     <Card className="collection-list-card ph-list-card">
       <CardHeader className="ph-list-header">
         <div className="ph-list-context">
@@ -188,8 +236,28 @@ export function CollectionSegmentListPage() {
         </div>
       </CardHeader>
       <CardContent className="list-card-content ph-list-content" aria-busy={state === 'loading'}>
-        <div className="ph-list-toolbar">
-          <div className="collection-toolbar-actions">
+        {state !== 'loading' && state !== 'ready' && <SegmentState title={stateTitle(state)} message={errorMessage} />}
+        {state === 'ready' && missingValues.length > 0 && <div className="ph-amount-call-notice" role="status">Sebagian nilai sumber tidak tersedia: {missingValues.map(([key, value]) => `${key.replace('_missing_count', '')} (${displayValue(value)})`).join(' · ')}. Nilai tersebut tidak dihitung sebagai saldo nol.</div>}
+        {(state === 'loading' || state === 'ready') && <VisitinTable
+          columns={columns}
+          data={state === 'ready' ? data?.items ?? [] : []}
+          ariaLabel={`Daftar rekening ${segment}`}
+          className="collection-segment-visit-table"
+          variant="standard"
+          enableSorting
+          headerIcons={{ customer: MapPin, office: ShieldCheck, dpd_closing: CalendarDays, dpd_actual: CalendarDays, nominal_closing: Wallet, nominal_actual: Wallet, selisih: Wallet, payment_status: CircleAlert, actions: ArrowRight }}
+          pagination={pagination ? {
+            pageIndex: Math.max(0, (pagination.page || page) - 1),
+            pageSize: limit,
+            pageCount: Math.max(1, pagination.total_pages || 1),
+            totalRows: pagination.total || 0,
+            label: `Halaman ${pagination.page || page} dari ${pagination.total_pages || 1} · ${countFormatter.format(pagination.total || 0)} rekening`,
+            pageSizeOptions: [25, 50, 100],
+            statusText: segmentQuery.isFetching ? 'Memperbarui data' : 'Data dari server',
+            onPageChange: (nextPage) => setPage(nextPage + 1),
+            onPageSizeChange: (nextLimit) => { setLimit(nextLimit); setPage(1) },
+          } : undefined}
+          toolbar={<div className="collection-toolbar-actions">
             <CollectionSearchPopover value={search} onChange={(value) => { setSearch(value); setPage(1) }} label={`Cari data ${segment}`} placeholder="Nama, rekening, kantor, atau AO" />
             <CollectionReportToggle view="list" />
             <Button type="button" variant={summaryOpen ? 'secondary' : 'outline'} size="sm" className="collection-summary-toggle" aria-expanded={summaryOpen} aria-controls="collection-segment-summary" title={summaryOpen ? 'Sembunyikan ringkasan' : 'Tampilkan ringkasan'} onClick={() => setSummaryOpen((open) => !open)}>
@@ -205,38 +273,11 @@ export function CollectionSegmentListPage() {
                 <div className="collection-office-filter-field"><Label htmlFor="collection-limit">Jumlah baris</Label><FilterMenuSelect id="collection-limit" ariaLabel="Jumlah baris" value={String(limit)} onValueChange={(value) => { setLimit(Number(value)); setPage(1) }} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /></div>
               </div>
             </CompactFilterPopover>
-          </div>
-          <span className="ph-result-count" aria-live="polite">{state === 'ready' && pagination ? `${countFormatter.format(pagination.total || 0)} rekening` : state === 'loading' ? 'Memuat rekening…' : ''}</span>
-        </div>
-
-        {state === 'loading' && <div className="ph-page-state" role="status"><span className="ph-loading-pulse" /><span>Memuat daftar {segment}…</span></div>}
-        {state !== 'loading' && state !== 'ready' && <SegmentState title={stateTitle(state)} message={errorMessage} />}
-        {state === 'ready' && missingValues.length > 0 && <div className="ph-amount-call-notice" role="status">Sebagian nilai sumber tidak tersedia: {missingValues.map(([key, value]) => `${key.replace('_missing_count', '')} (${displayValue(value)})`).join(' · ')}. Nilai tersebut tidak dihitung sebagai saldo nol.</div>}
-        {state === 'ready' && data && data.items.length > 0 && <>
-          <div className="ph-desktop-table-wrap collection-segment-table-wrap" role="region" aria-label={`Daftar rekening ${segment}`} tabIndex={0}>
-            <table className="ph-visit-table"><thead><tr><th>Debitur / rekening</th><th>Kantor / AO</th><th>DPD closing</th><th>DPD actual</th><th>Nominal closing</th><th>Nominal actual</th><th>Selisih</th><th>Status bayar</th><th /></tr></thead><tbody>{data.items.map((item) => {
-              const href = accountHref(segment, item, listQuery)
-              return <tr key={`${item.kode_kantor}:${item.no_rekening}`}>
-                <td>{href ? <Link to={href} className="ph-visit-debtor-link"><strong>{item.nama_nasabah || 'Nama tidak tersedia'}</strong><small>{item.no_rekening}</small></Link> : <div className="ph-visit-debtor-link"><strong>{item.nama_nasabah || 'Nama tidak tersedia'}</strong><small>{displayValue(item.no_rekening)}</small></div>}</td>
-                <td>{item.nama_kantor || item.kode_kantor || 'Kantor tidak tersedia'}<small>{item.nama_ao || item.kode_ao || 'AO tidak tersedia'}</small></td>
-                <td>{displayValue(item.hari_menunggak_closing)}{item.hari_menunggak_closing !== null && ' hari'}</td>
-                <td>{displayValue(item.hari_menunggak_actual)}{item.hari_menunggak_actual !== null && ' hari'}</td>
-                <td>{formatCurrency(item.nominal_closing)}</td>
-                <td><strong>{formatCurrency(item.nominal_actual)}</strong></td>
-                <td>{formatCurrency(item.selisih_nominal)}</td>
-                <td>{paymentBadge(item.status_pembayaran)}</td>
-                <td>{href && <Button asChild variant="ghost" size="icon-sm" aria-label={`Detail ${item.nama_nasabah || item.no_rekening}`}><Link to={href}><ArrowRight size={15} /></Link></Button>}</td>
-              </tr>
-            })}</tbody></table>
-          </div>
-          <div className="ph-visit-mobile-list collection-segment-mobile-list">{data.items.map((item) => {
-            const href = accountHref(segment, item, listQuery)
-            const content = <><div><strong>{item.nama_nasabah || 'Nama tidak tersedia'}</strong><span>{displayValue(item.no_rekening)} · {item.nama_kantor || `Kantor ${item.kode_kantor || '—'}`}</span></div>{paymentBadge(item.status_pembayaran)}<small>{item.nama_ao || item.kode_ao || 'AO tidak tersedia'} · DPD actual {displayValue(item.hari_menunggak_actual)} hari</small><div className="ph-visit-mobile-values"><span>Closing<strong>{formatCurrency(item.nominal_closing)}</strong></span><span>Actual<strong>{formatCurrency(item.nominal_actual)}</strong></span><span>Selisih<strong>{formatCurrency(item.selisih_nominal)}</strong></span></div></>
-            return href ? <Link className="ph-visit-mobile-card" key={`${item.kode_kantor}:${item.no_rekening}`} to={href}>{content}</Link> : <article className="ph-visit-mobile-card" key={`${item.kode_kantor}:${item.no_rekening}`}>{content}</article>
-          })}</div>
-          <div className="ph-visit-pagination"><span>Halaman {pagination?.page || page} dari {pagination?.total_pages || 1} · {countFormatter.format(pagination?.total || 0)} rekening</span><div><Button variant="outline" size="sm" disabled={!pagination || (pagination.page || 1) <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}><ChevronLeft size={15} /> Sebelumnya</Button><Button variant="outline" size="sm" disabled={!pagination || (pagination.page || 1) >= (pagination.total_pages || 1)} onClick={() => setPage((current) => current + 1)}>Berikutnya <ChevronRight size={15} /></Button></div></div>
-        </>}
-        {state === 'ready' && data && data.items.length === 0 && <div className="ph-visit-empty"><Search size={19} /><strong>Tidak ada rekening {segment} untuk filter ini</strong><p>Ubah tanggal closing, tanggal actual, atau filter pencarian.</p></div>}
+          </div>}
+          emptyContent={state === 'loading'
+            ? <span className="credit-table-empty-loading">Memuat daftar {segment}…</span>
+            : <div className="credit-table-empty-content"><strong>Tidak ada rekening {segment} untuk filter ini</strong><span>Ubah tanggal closing, tanggal actual, atau filter pencarian.</span></div>}
+        />}
       </CardContent>
     </Card>
   </div>

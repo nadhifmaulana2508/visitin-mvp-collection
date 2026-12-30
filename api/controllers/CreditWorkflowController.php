@@ -101,7 +101,9 @@ class CreditWorkflowController
             return ($referral['assigned_to'] ?? '') === $employeeId
                 || ($referral['referrer_id'] ?? '') === $employeeId;
         }
-        return ($referral['referrer_id'] ?? '') === $employeeId;
+        return ($referral['referrer_id'] ?? '') === $employeeId
+            || (($this->hasAccess($user, 'can_assign_credit_referral') || $this->hasAccess($user, 'can_decide_credit_rac'))
+                && $this->canSeeBranch($user, (string)$referral['kode_kantor']));
     }
 
     private function getReferral(int $id): array
@@ -143,6 +145,16 @@ class CreditWorkflowController
                 $id = trim((string)($followUp['created_by'] ?? ''));
                 if ($id !== '') $ids[$id] = true;
             }
+            foreach (['submitted_by', 'approved_by'] as $field) {
+                $id = trim((string)($row['collection_package'][$field] ?? ''));
+                if ($id !== '') $ids[$id] = true;
+            }
+            foreach ($row['collection_items'] ?? [] as $item) {
+                foreach (['updated_by', 'reviewed_by'] as $field) {
+                    $id = trim((string)($item[$field] ?? ''));
+                    if ($id !== '') $ids[$id] = true;
+                }
+            }
         }
         $names = [];
         if ($ids) {
@@ -181,6 +193,17 @@ class CreditWorkflowController
                     $followUp['created_by_name'] = $names[$followUp['created_by'] ?? ''] ?? null;
                 }
                 unset($followUp);
+            }
+            if (isset($row['collection_package'])) {
+                $row['collection_package']['submitted_by_name'] = $names[$row['collection_package']['submitted_by'] ?? ''] ?? null;
+                $row['collection_package']['approved_by_name'] = $names[$row['collection_package']['approved_by'] ?? ''] ?? null;
+            }
+            if (isset($row['collection_items'])) {
+                foreach ($row['collection_items'] as &$item) {
+                    $item['updated_by_name'] = $names[$item['updated_by'] ?? ''] ?? null;
+                    $item['reviewed_by_name'] = $names[$item['reviewed_by'] ?? ''] ?? null;
+                }
+                unset($item);
             }
         }
         unset($row);
@@ -249,6 +272,47 @@ class CreditWorkflowController
         sendResponse(200, 'Produk berhasil disimpan.', $stmt->fetch(PDO::FETCH_ASSOC));
     }
 
+    public function productRequirements(array $params): void
+    {
+        $this->actor();
+        $productId = max(0, (int)($params['product_id'] ?? 0));
+        if ($productId < 1) sendResponse(400, 'Produk tidak valid.', null);
+        $stmt = $this->db->prepare('SELECT id, product_id, requirement_name, requirement_type, guidance, is_required, sort_order, is_active FROM credit_product_requirements WHERE product_id = :id ORDER BY sort_order, id');
+        $stmt->execute([':id' => $productId]);
+        sendResponse(200, 'Persyaratan produk berhasil dimuat.', $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    public function saveProductRequirement(array $input): void
+    {
+        $user = $this->actor();
+        if (!$this->hasAccess($user, 'can_manage_credit_products')) sendResponse(403, 'Anda tidak memiliki izin mengelola persyaratan produk.', null);
+        $id = filter_var($input['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+        $productId = max(0, (int)($input['product_id'] ?? 0));
+        $name = trim((string)($input['requirement_name'] ?? ''));
+        $type = strtoupper(trim((string)($input['requirement_type'] ?? 'BERKAS')));
+        $guidance = trim((string)($input['guidance'] ?? ''));
+        if ($productId < 1 || $name === '' || strlen($name) > 150 || !in_array($type, ['BERKAS', 'DATA'], true)) sendResponse(400, 'Nama, jenis, dan produk persyaratan wajib valid.', null);
+        $product = $this->db->prepare('SELECT id FROM credit_products WHERE id = :id');
+        $product->execute([':id' => $productId]);
+        if (!$product->fetchColumn()) sendResponse(404, 'Produk tidak ditemukan.', null);
+        $required = empty($input['is_required']) ? 0 : 1;
+        $active = empty($input['is_active']) ? 0 : 1;
+        if ($id) {
+            $stmt = $this->db->prepare('UPDATE credit_product_requirements SET requirement_name = :name, requirement_type = :type, guidance = :guidance, is_required = :required, is_active = :active, updated_at = NOW() WHERE id = :id AND product_id = :product');
+            $stmt->execute([':name' => $name, ':type' => $type, ':guidance' => $guidance ?: null, ':required' => $required, ':active' => $active, ':id' => $id, ':product' => $productId]);
+        } else {
+            $orderStmt = $this->db->prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM credit_product_requirements WHERE product_id = :product');
+            $orderStmt->execute([':product' => $productId]);
+            $sortOrder = (int)$orderStmt->fetchColumn();
+            $stmt = $this->db->prepare('INSERT INTO credit_product_requirements (product_id, requirement_name, requirement_type, guidance, is_required, sort_order, is_active, created_by) VALUES (:product, :name, :type, :guidance, :required, :sort, :active, :by)');
+            $stmt->execute([':product' => $productId, ':name' => $name, ':type' => $type, ':guidance' => $guidance ?: null, ':required' => $required, ':sort' => $sortOrder, ':active' => $active, ':by' => (string)$user['employee_id']]);
+            $id = (int)$this->db->lastInsertId();
+        }
+        $stmt = $this->db->prepare('SELECT id, product_id, requirement_name, requirement_type, guidance, is_required, sort_order, is_active FROM credit_product_requirements WHERE id = :id');
+        $stmt->execute([':id' => $id]);
+        sendResponse(200, 'Persyaratan produk disimpan.', $stmt->fetch(PDO::FETCH_ASSOC));
+    }
+
     public function create(array $input): void
     {
         $user = $this->actor();
@@ -313,7 +377,7 @@ class CreditWorkflowController
             sendResponse(403, 'Pipeline kredit belum tersedia untuk akun ini.', null);
         }
 
-        $sql = 'SELECT r.*, k.nama_kantor, rk.nama_kantor AS referrer_branch_name FROM credit_referrals r LEFT JOIN kode_kantor k ON k.kode_kantor COLLATE utf8mb4_unicode_ci = r.kode_kantor COLLATE utf8mb4_unicode_ci LEFT JOIN kode_kantor rk ON rk.kode_kantor COLLATE utf8mb4_unicode_ci = r.referrer_office_code COLLATE utf8mb4_unicode_ci WHERE 1=1';
+        $sql = 'SELECT r.*, k.nama_kantor, rk.nama_kantor AS referrer_branch_name, cp.product_name AS collection_product_name, cp.submitted_at AS collection_submitted_at, cp.approved_at AS collection_approved_at, (SELECT COUNT(*) FROM credit_referral_collection_items ci WHERE ci.referral_id = r.id) AS collection_item_count FROM credit_referrals r LEFT JOIN credit_referral_collection_packages cp ON cp.referral_id = r.id LEFT JOIN kode_kantor k ON k.kode_kantor COLLATE utf8mb4_unicode_ci = r.kode_kantor COLLATE utf8mb4_unicode_ci LEFT JOIN kode_kantor rk ON rk.kode_kantor COLLATE utf8mb4_unicode_ci = r.referrer_office_code COLLATE utf8mb4_unicode_ci WHERE 1=1';
         $bind = [];
         if ($view === 'pipeline') $sql .= " AND r.rac_result = 'LOLOS'";
         else $sql .= " AND (r.rac_result IS NULL OR r.rac_result <> 'LOLOS')";
@@ -338,6 +402,15 @@ class CreditWorkflowController
             $sql .= ' AND (r.assigned_to = :employee OR r.referrer_id = :employee_referrer)';
             $bind[':employee'] = $user['employee_id'];
             $bind[':employee_referrer'] = $user['employee_id'];
+        } elseif ($this->hasAccess($user, 'can_assign_credit_referral') || $this->hasAccess($user, 'can_decide_credit_rac')) {
+            $officeCode = trim((string)($user['kode_kantor'] ?? ''));
+            if ($officeCode !== '' && $officeCode !== '000') {
+                $sql .= ' AND r.kode_kantor = :review_office';
+                $bind[':review_office'] = $officeCode;
+            } else {
+                $sql .= ' AND r.referrer_id = :review_referrer';
+                $bind[':review_referrer'] = $user['employee_id'];
+            }
         } else {
             $sql .= ' AND r.referrer_id = :employee';
             $bind[':employee'] = $user['employee_id'];
@@ -407,6 +480,9 @@ class CreditWorkflowController
         if (($referral['final_outcome'] ?? '') === 'TIDAK_MENJADI_KREDIT') return 'TIDAK_MENJADI_KREDIT';
         if (($referral['rac_result'] ?? '') === 'TIDAK_LOLOS') return 'RAC_TIDAK_LOLOS';
         if (($referral['rac_result'] ?? '') === 'LOLOS') return 'PIPELINE';
+        if (!empty($referral['collection_approved_at'])) return 'SIAP_RAC';
+        if (!empty($referral['collection_submitted_at'])) return 'BERKAS_DIREVIEW';
+        if (!empty($referral['collection_product_name']) || !empty($referral['collection_item_count'])) return 'PENGUMPULAN_BERKAS';
         return empty($referral['assigned_to']) ? 'MENUNGGU_PENUGASAN' : 'FOLLOW_UP_AWAL';
     }
 
@@ -422,6 +498,22 @@ class CreditWorkflowController
         $followups = $this->db->prepare('SELECT * FROM credit_referral_followups WHERE referral_id = :id ORDER BY follow_up_date DESC, id DESC');
         $followups->execute([':id' => $id]);
         $referral['follow_ups'] = $followups->fetchAll(PDO::FETCH_ASSOC);
+        $package = $this->db->prepare('SELECT p.* FROM credit_referral_collection_packages p WHERE p.referral_id = :id LIMIT 1');
+        $package->execute([':id' => $id]);
+        $collection = $package->fetch(PDO::FETCH_ASSOC) ?: null;
+        if ($collection) {
+            $items = $this->db->prepare('SELECT * FROM credit_referral_collection_items WHERE referral_id = :id ORDER BY id');
+            $items->execute([':id' => $id]);
+            $referral['collection_items'] = $items->fetchAll(PDO::FETCH_ASSOC);
+            $referral['collection_package'] = $collection;
+            $referral['collection_item_count'] = count($referral['collection_items']);
+            $referral['collection_submitted_at'] = $collection['submitted_at'];
+            $referral['collection_approved_at'] = $collection['approved_at'];
+            $referral['collection_product_name'] = $collection['product_name'];
+        } else {
+            $referral['collection_items'] = [];
+            $referral['collection_package'] = null;
+        }
         $rows = [$referral];
         $this->namesFor($rows);
         $referral = $rows[0];
@@ -471,9 +563,16 @@ class CreditWorkflowController
         $productName = trim((string)($input['product_name'] ?? ''));
         $productNameLength = function_exists('mb_strlen') ? mb_strlen($productName, 'UTF-8') : strlen($productName);
         if ($productNameLength > 150) sendResponse(400, 'Nama produk maksimal 150 karakter.', null);
+        $amountInput = trim((string)($input['requested_amount'] ?? ''));
+        $requestedAmount = null;
+        if ($amountInput !== '') {
+            $normalizedAmount = preg_replace('/\D/', '', $amountInput) ?? '';
+            if ($normalizedAmount === '' || strlen($normalizedAmount) > 18) sendResponse(400, 'Plafond kebutuhan tidak valid.', null);
+            $requestedAmount = $normalizedAmount . '.00';
+        }
         $stmt = $this->db->prepare('INSERT INTO credit_referral_followups
-            (referral_id, follow_up_date, method, phase, result, interest_status, product_name, agreement_status, next_step, next_follow_up_date, created_by)
-            VALUES (:id, :date, :method, :phase, :result, :interest_status, :product_name, :agreement_status, :step, :next_date, :by)');
+            (referral_id, follow_up_date, method, phase, result, interest_status, product_name, agreement_status, requested_amount, next_step, next_follow_up_date, created_by)
+            VALUES (:id, :date, :method, :phase, :result, :interest_status, :product_name, :agreement_status, :requested_amount, :step, :next_date, :by)');
         $stmt->execute([
             ':id' => $id,
             ':date' => $input['follow_up_date'] ?? date('Y-m-d'),
@@ -483,11 +582,183 @@ class CreditWorkflowController
             ':interest_status' => $interestStatus,
             ':product_name' => $productName !== '' ? $productName : null,
             ':agreement_status' => $agreementStatus,
+            ':requested_amount' => $requestedAmount,
             ':step' => trim((string)($input['next_step'] ?? '')) ?: null,
             ':next_date' => trim((string)($input['next_follow_up_date'] ?? '')) ?: null,
             ':by' => $user['employee_id'],
         ]);
         sendResponse(201, 'Follow-up berhasil disimpan.', ['id' => (int)$this->db->lastInsertId()]);
+    }
+
+    private function ensureCollectionPackage(array $referral, array $user): void
+    {
+        $existing = $this->db->prepare('SELECT referral_id FROM credit_referral_collection_packages WHERE referral_id = :id');
+        $existing->execute([':id' => $referral['id']]);
+        if ($existing->fetchColumn()) return;
+        $followup = $this->db->prepare("SELECT product_name, requested_amount FROM credit_referral_followups WHERE referral_id = :id AND phase = 'SEBELUM_RAC' AND interest_status = 'BERMINAT' AND agreement_status = 'SEPAKAT' AND product_name IS NOT NULL AND product_name <> '' ORDER BY id DESC LIMIT 1");
+        $followup->execute([':id' => $referral['id']]);
+        $followupData = $followup->fetch(PDO::FETCH_ASSOC) ?: [];
+        $productName = trim((string)($followupData['product_name'] ?? ''));
+        if ($productName === '') sendResponse(400, 'Lengkapi minat, produk, dan keputusan sepakat pada follow-up sebelum membuka pengumpulan berkas.', null);
+        $product = $this->db->prepare('SELECT id, product_name FROM credit_products WHERE product_name = :name AND is_active = 1 LIMIT 1');
+        $product->execute([':name' => $productName]);
+        $productRow = $product->fetch(PDO::FETCH_ASSOC) ?: null;
+        if (!$productRow) sendResponse(400, 'Produk follow-up sudah tidak aktif atau tidak tersedia. Pilih produk aktif pada follow-up terbaru.', null);
+        $requirementCount = $this->db->prepare('SELECT COUNT(*) FROM credit_product_requirements WHERE product_id = :product AND is_active = 1');
+        $requirementCount->execute([':product' => $productRow['id']]);
+        if ((int)$requirementCount->fetchColumn() < 1) sendResponse(400, 'Master produk belum memiliki checklist persyaratan. Tambahkan berkas atau data wajib terlebih dahulu.', null);
+        $amount = $followupData['requested_amount'] ?: $referral['estimated_loan_amount'];
+        if (!$amount || (float)$amount <= 0) sendResponse(400, 'Catat plafond kebutuhan pada follow-up sebelum mulai mengumpulkan berkas.', null);
+        $this->db->beginTransaction();
+        try {
+            $insert = $this->db->prepare('INSERT INTO credit_referral_collection_packages (referral_id, product_id, product_name, requested_amount) VALUES (:id, :product_id, :product_name, :amount)');
+            $insert->execute([':id' => $referral['id'], ':product_id' => $productRow['id'], ':product_name' => $productRow['product_name'], ':amount' => $amount]);
+            $requirements = $this->db->prepare('SELECT id, requirement_name, requirement_type, guidance, is_required FROM credit_product_requirements WHERE product_id = :product AND is_active = 1 ORDER BY sort_order, id');
+            $requirements->execute([':product' => $productRow['id']]);
+            $addItem = $this->db->prepare('INSERT INTO credit_referral_collection_items (referral_id, source_requirement_id, requirement_name, requirement_type, guidance, is_required) VALUES (:referral, :source, :name, :type, :guidance, :required)');
+            foreach ($requirements->fetchAll(PDO::FETCH_ASSOC) as $requirement) {
+                $addItem->execute([':referral' => $referral['id'], ':source' => $requirement['id'], ':name' => $requirement['requirement_name'], ':type' => $requirement['requirement_type'], ':guidance' => $requirement['guidance'], ':required' => $requirement['is_required']]);
+            }
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+    }
+
+    public function startCollection(array $input): void
+    {
+        $user = $this->actor();
+        $id = (int)($input['referral_id'] ?? 0);
+        $referral = $this->requireReferralAccess($id, $user);
+        $this->requireAssignedAo($referral, $user, 'can_follow_up_credit_initial');
+        if (!empty($referral['rac_result']) || !empty($referral['final_outcome'])) sendResponse(400, 'Pengumpulan tidak dapat dimulai pada prospek yang sudah diputuskan.', null);
+        $latest = $this->db->prepare("SELECT interest_status, product_name, agreement_status, requested_amount FROM credit_referral_followups WHERE referral_id = :id AND phase = 'SEBELUM_RAC' ORDER BY id DESC LIMIT 1");
+        $latest->execute([':id' => $id]);
+        $followUp = $latest->fetch(PDO::FETCH_ASSOC) ?: [];
+        if (($followUp['interest_status'] ?? '') !== 'BERMINAT' || ($followUp['agreement_status'] ?? '') !== 'SEPAKAT' || trim((string)($followUp['product_name'] ?? '')) === '') {
+            sendResponse(400, 'Tahap berkas terbuka setelah follow-up terbaru mencatat Berminat, produk dipilih, dan Sepakat lanjut.', null);
+        }
+        if (empty($followUp['requested_amount']) && (empty($referral['estimated_loan_amount']) || (float)$referral['estimated_loan_amount'] <= 0)) sendResponse(400, 'Catat plafond kebutuhan pada follow-up atau data prospek sebelum mengumpulkan berkas.', null);
+        $this->ensureCollectionPackage($referral, $user);
+        $this->detail(['id' => $id]);
+    }
+
+    public function updateCollectionItem(array $input): void
+    {
+        $user = $this->actor();
+        $id = (int)($input['referral_id'] ?? 0);
+        $itemId = (int)($input['item_id'] ?? 0);
+        $referral = $this->requireReferralAccess($id, $user);
+        $review = in_array(strtoupper(trim((string)($input['action'] ?? ''))), ['VALID', 'PERLU_PERBAIKAN', 'TIDAK_BERLAKU'], true);
+        if ($review) {
+            if ($this->isCreditAo($user) || !$this->hasAccess($user, 'can_decide_credit_rac') || !$this->canSeeBranch($user, (string)$referral['kode_kantor'])) sendResponse(403, 'Hanya pejabat peninjau cabang yang dapat memeriksa berkas.', null);
+        } else {
+            $this->requireAssignedAo($referral, $user, 'can_follow_up_credit_initial');
+        }
+        $itemStmt = $this->db->prepare('SELECT * FROM credit_referral_collection_items WHERE id = :item AND referral_id = :referral LIMIT 1');
+        $itemStmt->execute([':item' => $itemId, ':referral' => $id]);
+        $item = $itemStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$item) sendResponse(404, 'Item persyaratan tidak ditemukan.', null);
+        $packageStmt = $this->db->prepare('SELECT submitted_at, approved_at FROM credit_referral_collection_packages WHERE referral_id = :id');
+        $packageStmt->execute([':id' => $id]);
+        $package = $packageStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        if (!$review && (!empty($package['approved_at']) || (!empty($package['submitted_at']) && empty($package['approved_at'])))) sendResponse(409, 'Paket berkas sedang atau sudah direview. Perubahan hanya dapat dilakukan setelah peninjau mengembalikan paket.', null);
+        if ($review) {
+            $action = strtoupper(trim((string)$input['action']));
+            $note = trim((string)($input['review_note'] ?? ''));
+            if (in_array($action, ['PERLU_PERBAIKAN', 'TIDAK_BERLAKU'], true) && $note === '') sendResponse(400, 'Alasan pengembalian atau tidak berlaku wajib ditulis.', null);
+            $update = $this->db->prepare('UPDATE credit_referral_collection_items SET item_status = :status, review_note = :note, reviewed_by = :by, reviewed_at = NOW() WHERE id = :id');
+            $update->execute([':status' => $action, ':note' => $note ?: null, ':by' => $user['employee_id'], ':id' => $itemId]);
+            $this->db->prepare('UPDATE credit_referral_collection_packages SET submitted_at = NULL, submitted_by = NULL, returned_at = NOW(), return_note = :note WHERE referral_id = :id AND :needs_return = 1')->execute([':note' => $note ?: 'Ada berkas yang perlu diperbaiki.', ':id' => $id, ':needs_return' => $action === 'PERLU_PERBAIKAN' ? 1 : 0]);
+        } else {
+            $status = strtoupper(trim((string)($input['item_status'] ?? 'DITERIMA')));
+            if (!in_array($status, ['DIMINTA', 'DITERIMA'], true)) sendResponse(400, 'Pilih status berkas yang valid.', null);
+            $value = trim((string)($input['value_text'] ?? ''));
+            $note = trim((string)($input['ao_note'] ?? ''));
+            $filePath = null;
+            $fileName = trim((string)($input['file_name'] ?? ''));
+            if (!empty($input['file_base64'])) {
+                $mime = strtolower(trim((string)($input['mime_type'] ?? '')));
+                $allowed = ['application/pdf', 'image/jpeg', 'image/png'];
+                if (!in_array($mime, $allowed, true)) sendResponse(400, 'Berkas harus berupa PDF, JPG, atau PNG.', null);
+                $base64 = (string)$input['file_base64'];
+                $payload = preg_replace('/^data:[^;]+;base64,/', '', $base64) ?? '';
+                $binary = base64_decode($payload, true);
+                if (!is_string($binary) || strlen($binary) > 8 * 1024 * 1024) sendResponse(400, 'Berkas maksimal 8 MB.', null);
+                $extension = match ($mime) { 'application/pdf' => 'pdf', 'image/jpeg' => 'jpg', default => 'png' };
+                $folder = __DIR__ . '/../../uploads/credit_collection';
+                if (!is_dir($folder) && !mkdir($folder, 0755, true) && !is_dir($folder)) sendResponse(500, 'Folder upload tidak dapat dibuat.', null);
+                $storedName = 'credit_' . $id . '_' . $itemId . '_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $extension;
+                if (file_put_contents($folder . '/' . $storedName, $binary) === false) sendResponse(500, 'Berkas gagal disimpan.', null);
+                $filePath = 'uploads/credit_collection/' . $storedName;
+            }
+            $update = $this->db->prepare('UPDATE credit_referral_collection_items SET item_status = :status, value_text = :value, file_path = COALESCE(:file_path, file_path), file_name = COALESCE(:file_name, file_name), ao_note = :note, review_note = NULL, reviewed_by = NULL, reviewed_at = NULL, updated_by = :by, updated_at = NOW() WHERE id = :id');
+            $update->execute([':status' => $status, ':value' => $value ?: null, ':file_path' => $filePath, ':file_name' => $filePath ? ($fileName ?: 'berkas.' . pathinfo($filePath, PATHINFO_EXTENSION)) : null, ':note' => $note ?: null, ':by' => $user['employee_id'], ':id' => $itemId]);
+        }
+        sendResponse(200, 'Item pengumpulan berhasil diperbarui.', null);
+    }
+
+    public function submitCollection(array $input): void
+    {
+        $user = $this->actor();
+        $id = (int)($input['referral_id'] ?? 0);
+        $referral = $this->requireReferralAccess($id, $user);
+        $this->requireAssignedAo($referral, $user, 'can_follow_up_credit_initial');
+        $package = $this->db->prepare('SELECT submitted_at, approved_at FROM credit_referral_collection_packages WHERE referral_id = :id');
+        $package->execute([':id' => $id]);
+        $current = $package->fetch(PDO::FETCH_ASSOC);
+        if (!$current) sendResponse(400, 'Mulai pengumpulan berkas terlebih dahulu.', null);
+        if (!empty($current['submitted_at']) && empty($current['approved_at'])) sendResponse(409, 'Paket berkas sedang direview.', null);
+        $missing = $this->db->prepare("SELECT COUNT(*) FROM credit_referral_collection_items WHERE referral_id = :id AND is_required = 1 AND item_status NOT IN ('DITERIMA','VALID')");
+        $missing->execute([':id' => $id]);
+        if ((int)$missing->fetchColumn() > 0) sendResponse(400, 'Lengkapi dan tandai semua berkas wajib sebagai diterima sebelum mengirim review.', null);
+        $update = $this->db->prepare('UPDATE credit_referral_collection_packages SET submitted_at = NOW(), submitted_by = :by, returned_at = NULL, return_note = NULL, approved_at = NULL, approved_by = NULL WHERE referral_id = :id');
+        $update->execute([':by' => $user['employee_id'], ':id' => $id]);
+        sendResponse(200, 'Paket berkas dikirim untuk direview.', null);
+    }
+
+    public function approveCollection(array $input): void
+    {
+        $user = $this->actor();
+        $id = (int)($input['referral_id'] ?? 0);
+        $referral = $this->requireReferralAccess($id, $user);
+        if ($this->isCreditAo($user) || !$this->hasAccess($user, 'can_decide_credit_rac') || !$this->canSeeBranch($user, (string)$referral['kode_kantor'])) sendResponse(403, 'Hanya pejabat peninjau cabang yang dapat menyetujui paket berkas.', null);
+        $package = $this->db->prepare('SELECT submitted_at FROM credit_referral_collection_packages WHERE referral_id = :id');
+        $package->execute([':id' => $id]);
+        if (!$package->fetchColumn()) sendResponse(400, 'Paket pengumpulan belum dibuat.', null);
+        $missing = $this->db->prepare("SELECT COUNT(*) FROM credit_referral_collection_items WHERE referral_id = :id AND is_required = 1 AND item_status NOT IN ('VALID','TIDAK_BERLAKU')");
+        $missing->execute([':id' => $id]);
+        if ((int)$missing->fetchColumn() > 0) sendResponse(400, 'Semua berkas wajib harus berstatus valid. Item tidak berlaku perlu diubah atau dibuat opsional oleh peninjau.', null);
+        $update = $this->db->prepare('UPDATE credit_referral_collection_packages SET submitted_at = NULL, approved_at = NOW(), approved_by = :by, return_note = NULL WHERE referral_id = :id');
+        $update->execute([':by' => $user['employee_id'], ':id' => $id]);
+        sendResponse(200, 'Paket berkas disetujui. Prospek siap dinilai RAC.', null);
+    }
+
+    public function collectionFile(array $params): void
+    {
+        $user = $this->actor();
+        $itemId = max(0, (int)($params['item_id'] ?? 0));
+        $stmt = $this->db->prepare('SELECT i.file_path, i.file_name, i.referral_id FROM credit_referral_collection_items i WHERE i.id = :id LIMIT 1');
+        $stmt->execute([':id' => $itemId]);
+        $item = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$item || empty($item['file_path'])) sendResponse(404, 'Berkas tidak ditemukan.', null);
+        $referral = $this->getReferral((int)$item['referral_id']);
+        if (!$this->canSeeReferral($referral, $user)) sendResponse(403, 'Anda tidak memiliki akses ke berkas ini.', null);
+        $expectedPrefix = 'uploads/credit_collection/';
+        if (!str_starts_with((string)$item['file_path'], $expectedPrefix)) sendResponse(400, 'Lokasi berkas tidak valid.', null);
+        $root = realpath(__DIR__ . '/../../uploads/credit_collection');
+        $path = realpath(__DIR__ . '/../../' . $item['file_path']);
+        if (!$root || !$path || !str_starts_with($path, $root . DIRECTORY_SEPARATOR) || !is_file($path)) sendResponse(404, 'Berkas tidak ditemukan.', null);
+        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        $mime = match ($extension) { 'pdf' => 'application/pdf', 'jpg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', default => 'application/octet-stream' };
+        header('Content-Type: ' . $mime);
+        header('Content-Length: ' . (string)filesize($path));
+        $downloadName = preg_replace('/[\r\n"\\\\]/', '_', basename((string)$item['file_name'])) ?: basename($path);
+        header('Content-Disposition: inline; filename="' . $downloadName . '"');
+        header('X-Content-Type-Options: nosniff');
+        readfile($path);
+        exit;
     }
 
     public function saveRac(array $input): void
@@ -496,7 +767,8 @@ class CreditWorkflowController
         if ($this->isCreditAo($user)) sendResponse(403, 'Keputusan RAC belum dapat dilakukan oleh AO Kredit. Menunggu arahan berikutnya.', null);
         $id = (int)($input['referral_id'] ?? 0);
         $referral = $this->requireReferralAccess($id, $user);
-        $this->requireAssignedAo($referral, $user, 'can_decide_credit_rac');
+        if (!$this->hasAccess($user, 'can_decide_credit_rac')) sendResponse(403, 'Akun ini tidak memiliki izin mencatat keputusan RAC.', null);
+        if (!$this->isDeveloper($user) && !$this->canSeeBranch($user, (string)$referral['kode_kantor'])) sendResponse(403, 'Keputusan hanya dapat dicatat untuk prospek di cabang dalam cakupan Anda.', null);
         if (empty($referral['assigned_to'])) sendResponse(400, 'Prospek harus diteruskan ke AO terlebih dahulu.', null);
         if (!empty($referral['final_outcome'])) sendResponse(400, 'Penilaian RAC tidak dapat diubah setelah hasil akhir dicatat.', null);
         $result = strtoupper(trim((string)($input['rac_result'] ?? '')));
@@ -504,9 +776,9 @@ class CreditWorkflowController
         if (!in_array($result, ['LOLOS', 'TIDAK_LOLOS'], true)) sendResponse(400, 'Pilih hasil RAC.', null);
         if ($result === 'TIDAK_LOLOS' && $note === '') sendResponse(400, 'Catatan alasan tidak lolos RAC wajib diisi.', null);
         if (!empty($referral['rac_result'])) sendResponse(409, 'Hasil RAC sudah dicatat.', null);
-        $followUpCount = $this->db->prepare("SELECT COUNT(*) FROM credit_referral_followups WHERE referral_id = :id AND phase = 'SEBELUM_RAC'");
-        $followUpCount->execute([':id' => $id]);
-        if ((int)$followUpCount->fetchColumn() < 1) sendResponse(400, 'Catat minimal satu follow-up awal sebelum menilai RAC.', null);
+        $packageReady = $this->db->prepare('SELECT approved_at FROM credit_referral_collection_packages WHERE referral_id = :id');
+        $packageReady->execute([':id' => $id]);
+        if (!$packageReady->fetchColumn()) sendResponse(400, 'RAC tersedia setelah paket berkas dikumpulkan dan disetujui.', null);
         $stmt = $this->db->prepare('UPDATE credit_referrals SET rac_result = :result, rac_note = :note, rac_at = NOW(), updated_at = NOW() WHERE id = :id AND rac_result IS NULL');
         $stmt->execute([':result' => $result, ':note' => $note ?: null, ':id' => $id]);
         if ($stmt->rowCount() !== 1) sendResponse(409, 'Hasil RAC sudah diperbarui oleh pengguna lain.', null);

@@ -46,7 +46,8 @@ function AppRouteShell() {
   if (!appContext?.canViewAuditLog && location.pathname === '/audit-log') return <Navigate to={firstAccessiblePath()} replace />
   const creditCollectionPath = location.pathname.startsWith('/kredit/') || /^\/collection\/(?:kredit\/kunjungan|be|fe|sc)(?:\/|$)/.test(location.pathname)
   const collectionPath = (location.pathname === '/' || location.pathname.startsWith('/collection/') || location.pathname.startsWith('/account-handle') || location.pathname === '/hapus-buku' || location.pathname.startsWith('/hapus-buku/')) && !creditCollectionPath
-  if ((location.pathname.startsWith('/credit') || location.pathname.startsWith('/kredit/')) && appContext?.menuAccess?.creditWorkspace === false) return <Navigate to={firstAccessiblePath()} replace />
+  const inputOnlyReferralRoute = /^\/credit\/referrals\/?$/.test(location.pathname) && appContext?.creditAccess?.canInput === true
+  if ((location.pathname.startsWith('/credit') || location.pathname.startsWith('/kredit/')) && appContext?.menuAccess?.creditWorkspace === false && !inputOnlyReferralRoute) return <Navigate to={firstAccessiblePath()} replace />
   if (collectionPath && appContext?.menuAccess?.collectionWorkspace === false) return <Navigate to={firstAccessiblePath()} replace />
   return <AppShell />
 }
@@ -121,6 +122,7 @@ function firstAccessiblePath() {
   if (canAccessMenu('phReport')) return '/hapus-buku/laporan'
   if (canAccessMenu('phMappingProgress')) return '/hapus-buku/progres-mapping'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewReferrals) return '/credit/referrals'
+  if (appContext?.creditAccess?.canInput) return '/credit/referrals?new=1'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewPipeline) return '/credit/pipeline'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewAgenda) return '/credit/agenda'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canAssign) return '/credit/assignment'
@@ -161,7 +163,9 @@ function CreditVisitGuard({ children }: { children: ReactNode }) {
 }
 
 function CreditReferralGuard({ children }: { children: ReactNode }) {
-  return appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewReferrals === true ? children : <Navigate to={firstAccessiblePath()} replace />
+  const location = useLocation()
+  const canInputOnly = appContext?.creditAccess?.canInput === true && /^\/credit\/referrals\/?$/.test(location.pathname)
+  return (appContext?.menuAccess?.creditWorkspace !== false || canInputOnly) && (appContext?.creditAccess?.canViewReferrals === true || canInputOnly) ? children : <Navigate to={firstAccessiblePath()} replace />
 }
 
 function CreditWorkspaceGuard({ children }: { children: ReactNode }) {

@@ -1,19 +1,18 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { AlertCircle, Building2, Check, LoaderCircle, RotateCcw, Save, Search, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
+import { AlertCircle, BriefcaseBusiness, Building2, Check, Info, LoaderCircle, RotateCcw, Save, Search, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { appContext } from '@/lib/app-context'
 import { PageHeader } from '@/components/page-header'
+import { FilterMenuSelect } from '@/components/filter-menu-select'
 import { collectionNavigationLabels } from '@/components/collection-navigation'
 import {
   loadRbacBootstrap,
@@ -88,8 +87,6 @@ export function RbacAdminPage() {
   const [jobPosition, setJobPosition] = useState('')
   const [division, setDivision] = useState('')
   const [selectedUsers, setSelectedUsers] = useState<string[]>([])
-  const [jobSearch, setJobSearch] = useState('')
-  const [divisionSearch, setDivisionSearch] = useState('')
   const [userSearch, setUserSearch] = useState('')
   const [matrixStatus, setMatrixStatus] = useState<MatrixStatus>('idle')
   const [matrixError, setMatrixError] = useState('')
@@ -112,14 +109,6 @@ export function RbacAdminPage() {
   const users = bootstrap?.users || []
   const menus = bootstrap?.menus || []
   const groupedMenus = useMemo(() => groupMenus(menus), [menus])
-  const visibleJobs = useMemo(() => {
-    const needle = jobSearch.trim().toLocaleLowerCase('id')
-    return jobs.filter((item) => item.toLocaleLowerCase('id').includes(needle))
-  }, [jobs, jobSearch])
-  const visibleDivisions = useMemo(() => {
-    const needle = divisionSearch.trim().toLocaleLowerCase('id')
-    return divisions.filter((item) => divisionLabel(item).toLocaleLowerCase('id').includes(needle))
-  }, [divisions, divisionSearch])
   const visibleUsers = useMemo(() => {
     const needle = userSearch.trim().toLocaleLowerCase('id')
     return users.filter((user) => [user.employee_id, user.full_name, user.job_position, user.unit_kerja, user.branch_name]
@@ -212,19 +201,6 @@ export function RbacAdminPage() {
 
   function changeMode(value: string) {
     if (value === 'user' || value === 'role' || value === 'division' || value === 'global') setMode(value)
-  }
-
-  function updateJobSearch(value: string) {
-    setJobSearch(value)
-    const nextJobs = jobs.filter((item) => item.toLocaleLowerCase('id').includes(value.trim().toLocaleLowerCase('id')))
-    if (jobPosition && !nextJobs.includes(jobPosition)) setJobPosition(nextJobs[0] || '')
-  }
-
-  function updateDivisionSearch(value: string) {
-    setDivisionSearch(value)
-    const needle = value.trim().toLocaleLowerCase('id')
-    const nextDivisions = divisions.filter((item) => divisionLabel(item).toLocaleLowerCase('id').includes(needle))
-    if (division && !nextDivisions.includes(division)) setDivision(nextDivisions[0] || '')
   }
 
   function toggleUser(employeeId: string) {
@@ -369,20 +345,16 @@ export function RbacAdminPage() {
 
   return (
     <div className="page-stack rbac-admin-page">
-      <PageHeader title={collectionNavigationLabels.accessMatrix} />
-      <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-3 border-b px-4 py-3 sm:px-5">
-          <div className="min-w-0">
-            <CardTitle className="flex items-center gap-2 text-sm"><ShieldCheck size={16} className="text-primary" /> Atur hak akses</CardTitle>
-        <CardDescription className="mt-1">Reset massal berlaku sekali; akses berikutnya dikelola per divisi, jabatan, atau pegawai.</CardDescription>
-          </div>
-          <Badge variant={sourceVariant} className="max-w-[46%] shrink-0 truncate" title={statusText}>
-            {matrixStatus === 'loading' || bootstrapStatus === 'loading' ? <LoaderCircle className="mr-1 animate-spin" /> : dirty ? <AlertCircle className="mr-1" /> : <Check className="mr-1" />}
-            {statusText}
-          </Badge>
-        </CardHeader>
-
-        <CardContent className="space-y-4 p-4 sm:p-5">
+      <PageHeader
+        className="rbac-page-heading"
+        title={collectionNavigationLabels.accessMatrix}
+        actions={<Badge variant={sourceVariant} className="rbac-page-status" title={statusText}>
+          {matrixStatus === 'loading' || bootstrapStatus === 'loading' ? <LoaderCircle className="animate-spin" /> : dirty ? <AlertCircle /> : <Check />}
+          {statusText}
+        </Badge>}
+      />
+      <section className="rbac-workspace">
+        <div className="rbac-content">
           {bootstrapStatus === 'loading' && <div className="space-y-3" aria-label="Memuat matrix akses"><Skeleton className="h-9 w-full max-w-md" /><Skeleton className="h-12 w-full" /><Skeleton className="h-64 w-full" /></div>}
 
           {bootstrapStatus === 'error' && <div className="flex flex-col items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm">
@@ -392,49 +364,40 @@ export function RbacAdminPage() {
           </div>}
 
           {bootstrapStatus === 'ready' && <>
-            <Tabs value={mode} onValueChange={changeMode}>
-              <TabsList variant="line" className="h-10 w-full justify-start gap-2 rounded-none border-b bg-transparent p-0">
-                <TabsTrigger value="user" className="flex-none px-3"><UsersRound size={14} /> Per Pegawai</TabsTrigger>
-                <TabsTrigger value="role" className="flex-none px-3">Per Jabatan</TabsTrigger>
+            <div className="rbac-scope-heading">
+              <div><strong>Cakupan izin</strong><span>Tentukan izin untuk satu kelompok pengguna</span></div>
+              <Tabs className="rbac-scope-tabs-root" value={mode} onValueChange={changeMode}>
+              <TabsList variant="line" className="rbac-scope-tabs h-10 w-full justify-start gap-2 rounded-none border-b bg-transparent p-0">
+                <TabsTrigger value="role" className="flex-none px-3"><BriefcaseBusiness size={14} /> Per Jabatan</TabsTrigger>
                 <TabsTrigger value="division" className="flex-none px-3"><Building2 size={14} /> Per Divisi</TabsTrigger>
+                <TabsTrigger value="user" className="flex-none px-3"><UsersRound size={14} /> Per Pegawai</TabsTrigger>
                 <TabsTrigger value="global" className="flex-none px-3"><ShieldCheck size={14} /> Global</TabsTrigger>
               </TabsList>
-            </Tabs>
+              </Tabs>
+            </div>
 
-            {mode !== 'global' && <div className="grid gap-3 sm:grid-cols-2">
+            {mode !== 'global' && <div className="rbac-scope-fields grid gap-3 sm:grid-cols-2">
               {mode === 'role' && <div className="grid gap-2">
-                <Label htmlFor="rbac-job-search">Cari jabatan</Label>
-                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-                  <div className="relative"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="rbac-job-search" value={jobSearch} onChange={(event) => updateJobSearch(event.target.value)} placeholder="Cari jabatan..." className="pl-8" /></div>
-                  <Select value={jobPosition} onValueChange={setJobPosition} disabled={!visibleJobs.length}>
-                    <SelectTrigger aria-label="Pilih jabatan"><SelectValue placeholder="Pilih jabatan" /></SelectTrigger>
-                    <SelectContent>{visibleJobs.map((job) => <SelectItem key={job} value={job}>{job}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
+                <Label htmlFor="rbac-job-select">Jabatan</Label>
+                <FilterMenuSelect id="rbac-job-select" value={jobPosition} options={jobs.map((job) => ({ value: job, label: job }))} onValueChange={setJobPosition} ariaLabel="Pilih jabatan" placeholder="Pilih jabatan" searchable searchPlaceholder="Cari jabatan..." disabled={!jobs.length} />
               </div>}
 
               {mode === 'division' && <div className="grid gap-2">
-                <Label htmlFor="rbac-division-search">Cari divisi / kantor</Label>
-                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-                  <div className="relative"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="rbac-division-search" value={divisionSearch} onChange={(event) => updateDivisionSearch(event.target.value)} placeholder="Cari divisi atau kantor cabang..." className="pl-8" /></div>
-                  <Select value={division} onValueChange={setDivision} disabled={!visibleDivisions.length}>
-                    <SelectTrigger aria-label="Pilih divisi atau kantor"><SelectValue placeholder="Pilih divisi atau kantor" /></SelectTrigger>
-                    <SelectContent>{visibleDivisions.map((item) => <SelectItem key={item} value={item}>{divisionLabel(item)}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
+                <Label htmlFor="rbac-division-select">Divisi / kantor</Label>
+                <FilterMenuSelect id="rbac-division-select" value={division} options={divisions.map((item) => ({ value: item, label: divisionLabel(item) }))} onValueChange={setDivision} ariaLabel="Pilih divisi atau kantor" placeholder="Pilih divisi atau kantor" searchable searchPlaceholder="Cari divisi atau kantor..." disabled={!divisions.length} />
               </div>}
 
               {mode === 'user' && <div className="grid gap-2 sm:col-span-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Label htmlFor="rbac-user-search">Pilih pegawai</Label>
-                  <span className="text-xs text-muted-foreground">{selectedUsers.length ? `${selectedUsers.length} pegawai dipilih` : 'Belum ada pegawai dipilih'}</span>
+                <div className="rbac-user-heading flex flex-wrap items-center justify-between gap-2">
+                  <div><Label htmlFor="rbac-user-search">Pilih pegawai</Label><span>{selectedUsers.length ? `${selectedUsers.length} dipilih` : `${users.length.toLocaleString('id-ID')} pegawai tersedia`}</span></div>
+                  {selectedUsers.length > 0 && <Badge variant="secondary">{selectedUsers.length} dipilih</Badge>}
                 </div>
-                <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="rbac-user-tools flex flex-col gap-2 sm:flex-row">
                   <div className="relative min-w-0 flex-1"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="rbac-user-search" value={userSearch} onChange={(event) => setUserSearch(event.target.value)} placeholder="Cari nama, ID, jabatan, atau kantor..." className="pl-8" /></div>
                   <Button type="button" variant="outline" onClick={toggleVisibleUsers} disabled={!visibleUsers.length}>{allVisibleUsersSelected ? 'Lepas hasil' : 'Pilih hasil'}</Button>
                 </div>
-                <div className="grid max-h-56 gap-1 overflow-y-auto rounded-lg border p-2 sm:grid-cols-2">
-                  {visibleUsers.map((user) => <label key={user.employee_id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-2 hover:bg-muted/60">
+                <div className="rbac-user-list grid max-h-56 gap-1 overflow-y-auto rounded-lg border p-2 sm:grid-cols-2">
+                  {visibleUsers.map((user) => <label key={user.employee_id} className={`rbac-user-option flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-2 hover:bg-muted/60${selectedUserSet.has(user.employee_id) ? ' is-selected' : ''}`}>
                     <Checkbox checked={selectedUserSet.has(user.employee_id)} onCheckedChange={() => toggleUser(user.employee_id)} aria-label={`Pilih ${user.full_name || user.employee_id}`} />
                     <span className="grid min-w-0"><strong className="truncate text-xs font-medium">{user.full_name || user.employee_id}</strong><small className="truncate text-[11px] text-muted-foreground">{[user.employee_id, user.job_position || 'Jabatan belum diisi', user.unit_kerja].filter(Boolean).join(' · ')}</small></span>
                   </label>)}
@@ -443,10 +406,10 @@ export function RbacAdminPage() {
               </div>}
             </div>}
 
-            {mode === 'user' && selectedUsers.length > 1 && <div className="rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">Matrix pegawai pertama menjadi acuan saat menyimpan ke semua pegawai terpilih.</div>}
-            <div className="rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">{mode === 'global' ? 'Tetapkan massal memberi akses ke semua pegawai. Akses khusus per divisi, jabatan, atau pegawai tetap bisa disesuaikan. Hapus massal mencabut akses dari semua scope.' : scopeNotes[mode]}</div>
+            {mode === 'user' && selectedUsers.length > 1 && <div className="rbac-selection-warning rounded-md border-l-2 border-primary/50 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">Matrix pegawai pertama menjadi acuan saat menyimpan ke semua pegawai terpilih.</div>}
+            <div className="rbac-scope-note"><Info size={15} aria-hidden="true" /><span>{mode === 'global' ? 'Tetapkan massal memberi akses ke semua pegawai. Akses khusus per divisi, jabatan, atau pegawai tetap bisa disesuaikan. Hapus massal mencabut akses dari semua scope.' : scopeNotes[mode]}</span></div>
 
-            <div className="overflow-hidden rounded-lg border border-border/70 bg-card">
+            <div className="rbac-matrix overflow-hidden rounded-lg border border-border/70 bg-card">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-2 text-xs text-muted-foreground">
                 <span>{matrixStatus === 'ready' ? mode === 'global' ? `${globalAllowedFeatures.length} ditetapkan · ${globalDeniedFeatures.length} direset` : `${enabledCount}/${menus.length} menu aktif` : matrixStatus === 'loading' ? 'Memuat akses...' : 'Akses menu'}</span>
                 <Badge variant="outline">{matrixStatus === 'ready' ? sourceLabel(source) : matrixStatus === 'error' ? 'Gagal dimuat' : ' '}</Badge>
@@ -457,13 +420,13 @@ export function RbacAdminPage() {
                     <TableRow className="hover:bg-transparent">
                       {mode === 'global' ? <>
                         <TableHead className="w-[34%] text-xs text-muted-foreground">Fitur / permission</TableHead>
-                        <TableHead className="w-[18%] text-xs text-muted-foreground">Kelompok</TableHead>
+                        <TableHead className="w-[18%] text-xs text-muted-foreground">Jenis</TableHead>
                         <TableHead className="w-[15%] text-center text-xs text-muted-foreground">Status global</TableHead>
                         <TableHead className="w-[22%] text-center text-xs text-muted-foreground">Aksi</TableHead>
                         <TableHead className="w-[11%] text-center text-xs text-muted-foreground">Pegawai dapat akses</TableHead>
                       </> : <>
                         <TableHead className="w-[42%] text-xs text-muted-foreground">Fitur / tindakan</TableHead>
-                        <TableHead className="w-[27%] text-xs text-muted-foreground">Kelompok</TableHead>
+                        <TableHead className="w-[20%] text-xs text-muted-foreground">Jenis</TableHead>
                         <TableHead className="w-[12%] text-center text-xs text-muted-foreground">Akses</TableHead>
                         <TableHead className="w-[10%] text-center text-xs text-muted-foreground">Hapus mapping</TableHead>
                         <TableHead className="w-[10%] text-center text-xs text-muted-foreground">Ekspor mapping</TableHead>
@@ -473,7 +436,7 @@ export function RbacAdminPage() {
                   <TableBody>
                     {matrixStatus === 'loading' && <TableRow><TableCell colSpan={5} className="h-28 text-center text-muted-foreground"><LoaderCircle size={16} className="mr-2 inline animate-spin" /> Memuat matrix akses...</TableCell></TableRow>}
                     {matrixStatus === 'error' && <TableRow><TableCell colSpan={5} className="h-28 text-center"><div className="grid justify-items-center gap-2 text-sm text-muted-foreground"><span>{matrixError}</span><Button size="sm" variant="outline" onClick={retry}><RotateCcw size={13} /> Coba lagi</Button></div></TableCell></TableRow>}
-                    {matrixStatus === 'idle' && <TableRow><TableCell colSpan={5} className="h-28 text-center text-sm text-muted-foreground">{statusText}</TableCell></TableRow>}
+                    {matrixStatus === 'idle' && <TableRow><TableCell colSpan={5} className="h-28 text-center text-sm text-muted-foreground"><div className="rbac-empty-state"><div><ShieldCheck size={17} /></div><strong>{mode === 'user' && selectedUsers.length === 0 ? 'Pilih pegawai untuk melihat akses' : statusText}</strong><span>{mode === 'user' && selectedUsers.length === 0 ? 'Gunakan pencarian di atas, lalu pilih satu atau beberapa pegawai.' : 'Pilih cakupan yang ingin diatur.'}</span></div></TableCell></TableRow>}
                     {matrixStatus === 'ready' && groupedMenus.map(([group, groupItems]) => {
                       const availableGroupItems = groupItems
                       const enabledInGroup = availableGroupItems.filter((menu) => permissions[menu.feature_key]).length
@@ -491,9 +454,9 @@ export function RbacAdminPage() {
                             <TableCell />
                           </>}
                         </TableRow>
-                        {groupItems.map((menu) => <TableRow key={menu.feature_key} className="border-border/50 hover:bg-muted/35">
-                          <TableCell className="font-medium">{menu.feature_label}</TableCell>
-                          <TableCell className="text-muted-foreground">{menu.module_name}</TableCell>
+                        {groupItems.map((menu) => <TableRow key={menu.feature_key} className="rbac-menu-row border-border/50 hover:bg-muted/35">
+                          <TableCell className="font-medium"><span className="rbac-menu-child">{menu.feature_label}</span></TableCell>
+                          <TableCell className="text-muted-foreground">{menu.feature_key.includes(':action:') ? 'Tindakan' : 'Halaman'}</TableCell>
                           {mode === 'global' ? <>
                             <TableCell className="text-center">{globalAllowedFeatures.includes(menu.feature_key) ? <Badge variant="default">Ditetapkan massal</Badge> : globalDeniedFeatures.includes(menu.feature_key) ? <Badge variant="secondary">Default direset</Badge> : <Badge variant="outline">Default awal</Badge>}</TableCell>
                             <TableCell className="text-center"><div className="flex flex-wrap justify-center gap-1"><Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[10px] text-destructive hover:bg-destructive/5 hover:text-destructive" disabled={isBusy || matrixStatus !== 'ready'} onClick={() => setBulkDenyTarget(menu)} title={`Cabut permission ${menu.feature_label} secara massal.`}><Trash2 size={12} /> Hapus massal</Button><Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[10px]" disabled={isBusy || matrixStatus !== 'ready'} onClick={() => setBulkGrantTarget(menu)} title={`Tetapkan permission ${menu.feature_label} secara massal.`}><Check size={12} /> Tetapkan massal</Button></div></TableCell>
@@ -542,7 +505,7 @@ export function RbacAdminPage() {
               </DialogContent>
             </Dialog>
 
-            <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="rbac-save-bar flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
               <span className="text-xs text-muted-foreground">{menus.length} fitur · {matrixStatus === 'ready' ? sourceLabel(source) : statusText}</span>
               <div className="flex flex-wrap justify-end gap-2">
                 {mode === 'user' && <Button type="button" variant="destructive" disabled={!selectedUsers.length || isBusy} onClick={() => void resetUserOverrides()}><RotateCcw size={14} /> Reset override</Button>}
@@ -554,8 +517,8 @@ export function RbacAdminPage() {
               </div>
             </div>
           </>}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </div>
   )
 }
