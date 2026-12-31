@@ -117,30 +117,28 @@ export function CreditPipelineRecommendationsPage() {
   return <div className="page-stack credit-recommendations-page">
     <PageHeader title="Rekomendasi pipeline" description="Rekap target dan realisasi kredit berdasarkan data Bank API." actions={<Button variant="outline" onClick={() => void load()} disabled={loading}>{loading ? <LoaderCircle size={15} className="animate-spin" /> : <RefreshCw size={15} />}Muat ulang</Button>} />
 
-    {error ? <section className="credit-recommendations-error" role="alert"><AlertCircle size={18} /><div><strong>Rekomendasi belum tersedia</strong><p>{error}</p></div><Button type="button" variant="outline" onClick={() => void load()}>Coba lagi</Button></section> : <>
-      <VisitinKpis items={kpis} ariaLabel="Ringkasan rekomendasi pipeline" columns={4} />
+    {!error && <VisitinKpis items={kpis} ariaLabel="Ringkasan rekomendasi pipeline" columns={4} />}
 
-      <section className="credit-recommendations-results">
-        <div className="credit-recommendations-table-heading"><div><h2>Rincian {groupLabel.toLocaleLowerCase('id')}</h2><p>{result?.period ? `Periode target ${result.period.tahun_jt} · data sampai ${result.period.actual_date}` : 'Menunggu data Bank API'}</p></div><span>{loading ? 'Memuat…' : `${result?.total ?? 0} baris`}</span></div>
-        <VisitinTable
-          className="credit-recommendations-data-table"
-          ariaLabel={`Rincian rekomendasi pipeline berdasarkan ${groupLabel.toLocaleLowerCase('id')}`}
-          columns={columns}
-          data={loading ? [] : result?.items ?? []}
-          toolbar={<form className="credit-recommendations-filters" onSubmit={submit}>
-            <div className="credit-recommendations-filter-field"><Label htmlFor="recommendations-target-year">Tahun target</Label><Input id="recommendations-target-year" type="number" min="2000" max="2100" value={targetYear} onChange={(event) => setTargetYear(Number(event.target.value))} /></div>
-            <div className="credit-recommendations-filter-field"><Label htmlFor="recommendations-actual-date">Tanggal data</Label><Input id="recommendations-actual-date" type="date" value={actualDate} onChange={(event) => setActualDate(event.target.value)} /></div>
-            <div className="credit-recommendations-filter-field"><Label htmlFor="recommendations-breakdown">Rincian berdasarkan</Label><FilterMenuSelect id="recommendations-breakdown" ariaLabel="Rincian berdasarkan" value={breakdownBy} onValueChange={(value) => setBreakdownBy(value as typeof breakdownBy)} options={breakdownOptions} /></div>
-            <div className="credit-recommendations-filter-field"><Label htmlFor="recommendations-collectibility">Kolektibilitas</Label><FilterMenuSelect id="recommendations-collectibility" ariaLabel="Kolektibilitas" value={collectibility} onValueChange={setCollectibility} options={collectibilityOptions} /></div>
-            <div className="credit-recommendations-filter-field"><Label htmlFor="recommendations-office-code">Kode kantor <span>Opsional, sesuai akses akun</span></Label><Input id="recommendations-office-code" inputMode="numeric" maxLength={3} placeholder="Semua dalam akses" value={officeCode} onChange={(event) => setOfficeCode(event.target.value.replace(/\D/g, '').slice(0, 3))} /></div>
-            <Button type="submit" disabled={loading}><Target size={15} />Terapkan</Button>
-          </form>}
-          emptyMessage={loading ? 'Memuat data…' : 'Tidak ada rincian untuk filter ini.'}
-          emptyContent={<div className="credit-recommendations-empty">{loading ? 'Memuat data…' : 'Tidak ada rincian untuk filter ini.'}</div>}
-          enableSorting
-          clientPagination={{ initialPageSize: 10, pageSizeOptions: [10, 25, 50], resultLabel: 'baris' }}
-        />
-      </section>
-    </>}
+    <section className="credit-recommendations-results">
+      <div className="credit-recommendations-table-heading"><div><h2>Rincian {groupLabel.toLocaleLowerCase('id')}</h2><p>{result?.period ? `Periode target ${result.period.tahun_jt} · data sampai ${result.period.actual_date}` : error ? 'Data Bank API gagal dimuat' : 'Menunggu data Bank API'}</p></div><span>{loading ? 'Memuat…' : error ? 'Gagal dimuat' : `${result?.total ?? 0} baris`}</span></div>
+      <VisitinTable
+        className="credit-recommendations-data-table"
+        ariaLabel={`Rincian rekomendasi pipeline berdasarkan ${groupLabel.toLocaleLowerCase('id')}`}
+        columns={columns}
+        data={loading || error ? [] : result?.items ?? []}
+        toolbar={<form className="credit-recommendations-filters" onSubmit={submit}>
+          <div className="credit-recommendations-filter-field"><Label htmlFor="recommendations-target-year">Tahun target</Label><Input id="recommendations-target-year" type="number" min="2000" max="2100" value={targetYear} onChange={(event) => setTargetYear(Number(event.target.value))} /></div>
+          <div className="credit-recommendations-filter-field"><Label htmlFor="recommendations-actual-date">Tanggal data</Label><Input id="recommendations-actual-date" type="date" value={actualDate} onChange={(event) => setActualDate(event.target.value)} /></div>
+          <div className="credit-recommendations-filter-field"><Label htmlFor="recommendations-breakdown">Rincian berdasarkan</Label><FilterMenuSelect id="recommendations-breakdown" ariaLabel="Rincian berdasarkan" value={breakdownBy} onValueChange={(value) => setBreakdownBy(value as typeof breakdownBy)} options={breakdownOptions} /></div>
+          <div className="credit-recommendations-filter-field"><Label htmlFor="recommendations-collectibility">Kolektibilitas</Label><FilterMenuSelect id="recommendations-collectibility" ariaLabel="Kolektibilitas" value={collectibility} onValueChange={setCollectibility} options={collectibilityOptions} /></div>
+          <div className="credit-recommendations-filter-field"><Label htmlFor="recommendations-office-code">Kode kantor <span>Opsional, sesuai akses akun</span></Label><Input id="recommendations-office-code" inputMode="numeric" maxLength={3} placeholder="Semua dalam akses" value={officeCode} onChange={(event) => setOfficeCode(event.target.value.replace(/\D/g, '').slice(0, 3))} /></div>
+          <Button type="submit" disabled={loading}><Target size={15} />Terapkan</Button>
+        </form>}
+        emptyMessage={loading ? 'Memuat data…' : error ? 'Rekomendasi belum tersedia.' : 'Tidak ada rincian untuk filter ini.'}
+        emptyContent={error ? <section className="credit-recommendations-error" role="alert"><AlertCircle size={18} /><div><strong>Rekomendasi belum tersedia</strong><p>{error}</p></div><Button type="button" variant="outline" onClick={() => void load()}>Coba lagi</Button></section> : <div className="credit-recommendations-empty">{loading ? 'Memuat data…' : 'Tidak ada rincian untuk filter ini.'}</div>}
+        enableSorting
+        clientPagination={{ initialPageSize: 10, pageSizeOptions: [10, 25, 50], resultLabel: 'baris' }}
+      />
+    </section>
   </div>
 }
