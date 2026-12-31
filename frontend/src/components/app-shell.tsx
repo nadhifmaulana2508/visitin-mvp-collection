@@ -95,6 +95,8 @@ function isCreditWorkspacePath(pathname: string) {
 function isAdminWorkspacePath(pathname: string) {
   return pathname === '/setting_rbac'
     || pathname.startsWith('/setting_rbac/')
+    || pathname === '/admin/integrasi-api'
+    || pathname.startsWith('/admin/integrasi-api/')
     || pathname === '/admin/data-hapus-buku'
     || pathname.startsWith('/admin/data-hapus-buku/')
     || pathname === '/audit-log'
@@ -331,6 +333,9 @@ function SidebarNavigation({ onNavigate, onProfile, onToggleTheme, onReload, onL
         {appContext?.canAccessRbacMatrix && <NavLink to="/setting_rbac" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.accessMatrix}>
           <Settings2 size={18} /> <span className="nav-label">{collectionNavigationLabels.accessMatrix}</span>
         </NavLink>}
+        {appContext?.canAccessRbacMatrix && <NavLink to="/admin/integrasi-api" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.integrations}>
+          <Database size={18} /> <span className="nav-label">{collectionNavigationLabels.integrations}</span>
+        </NavLink>}
         {canAccessPhClosingData() && <NavLink to="/admin/data-hapus-buku" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={collectionNavigationLabels.phClosingData}>
           <Database size={18} /> <span className="nav-label">{collectionNavigationLabels.phClosingData}</span>
         </NavLink>}
@@ -395,6 +400,7 @@ function pageLabel(pathname: string) {
     return { section: 'Hapus Buku', title: 'Detail debitur' }
   }
   if (segments[0] === 'setting_rbac') return { section: 'Administrasi', title: collectionNavigationLabels.accessMatrix }
+  if (segments[0] === 'admin' && segments[1] === 'integrasi-api') return { section: 'Administrasi', title: collectionNavigationLabels.integrations }
   if (segments[0] === 'admin' && segments[1] === 'data-hapus-buku') return { section: 'Administrasi', title: collectionNavigationLabels.phClosingData }
   if (segments[0] === 'collection' && segments[1] === 'hapus-buku') {
     if (segments[2] === 'kunjungan') return { section: 'Hapus Buku', title: 'Rekap kunjungan PH' }

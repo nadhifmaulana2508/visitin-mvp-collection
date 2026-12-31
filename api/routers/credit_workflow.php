@@ -53,9 +53,27 @@ switch ($action) {
         break;
     case 'credit_workflow_detail':
         if ($request_method !== 'GET') sendResponse(405, 'Method harus GET.', null);
+        $token = AuthMiddleware::require();
+        $creditWorkflow = new CreditWorkflowController();
+        $creditWorkflow->detail($_GET, $token);
+        break;
+    case 'credit_workflow_realization_account_save':
+        if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
+        $token = AuthMiddleware::require();
+        $creditWorkflow = new CreditWorkflowController();
+        $creditWorkflow->saveRealizationAccount(readJsonBody(), $token);
+        break;
+    case 'credit_workflow_realization_mode':
+        if ($request_method !== 'GET') sendResponse(405, 'Method harus GET.', null);
         AuthMiddleware::require();
         $creditWorkflow = new CreditWorkflowController();
-        $creditWorkflow->detail($_GET);
+        $creditWorkflow->realizationModeSettings();
+        break;
+    case 'credit_workflow_realization_mode_save':
+        if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
+        AuthMiddleware::require();
+        $creditWorkflow = new CreditWorkflowController();
+        $creditWorkflow->saveRealizationMode(readJsonBody());
         break;
     case 'credit_workflow_assign':
         if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
@@ -75,29 +93,11 @@ switch ($action) {
         $creditWorkflow = new CreditWorkflowController();
         $creditWorkflow->completeSurvey(readJsonBody());
         break;
-    case 'credit_workflow_pipeline_analysis_upload':
+    case 'credit_workflow_pipeline_decision':
         if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
         AuthMiddleware::require();
         $creditWorkflow = new CreditWorkflowController();
-        $creditWorkflow->uploadPipelineAnalysis(readJsonBody());
-        break;
-    case 'credit_workflow_pipeline_committee_upload':
-        if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
-        AuthMiddleware::require();
-        $creditWorkflow = new CreditWorkflowController();
-        $creditWorkflow->uploadPipelineCommittee(readJsonBody());
-        break;
-    case 'credit_workflow_pipeline_analysis_file':
-        if ($request_method !== 'GET') sendResponse(405, 'Method harus GET.', null);
-        AuthMiddleware::require();
-        $creditWorkflow = new CreditWorkflowController();
-        $creditWorkflow->pipelineAnalysisFile($_GET);
-        break;
-    case 'credit_workflow_pipeline_committee_file':
-        if ($request_method !== 'GET') sendResponse(405, 'Method harus GET.', null);
-        AuthMiddleware::require();
-        $creditWorkflow = new CreditWorkflowController();
-        $creditWorkflow->pipelineCommitteeFile($_GET);
+        $creditWorkflow->savePipelineDecision(readJsonBody());
         break;
     case 'credit_workflow_collection_start':
         if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);

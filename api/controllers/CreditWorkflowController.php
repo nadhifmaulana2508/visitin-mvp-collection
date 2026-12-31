@@ -133,6 +133,265 @@ class CreditWorkflowController
         }
     }
 
+    private function getRealizationMatch(int $referralId): ?array
+    {
+        $stmt = $this->db->prepare('SELECT kode_kantor, no_rekening, kode_trans, tanggal_realisasi, tgl_trans, realisasi_pokok, kode_produk, nama_produk, nama_ao, id_peg, matched_at FROM credit_referral_realization_matches WHERE referral_id = :id LIMIT 1');
+        $stmt->execute([':id' => $referralId]);
+        $match = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$match) return null;
+        if ($match['realisasi_pokok'] !== null) $match['realisasi_pokok'] = (string)$match['realisasi_pokok'];
+        return $match;
+    }
+
+    private function creditRealizationMode(): string
+    {
+        if (function_exists('env_bool') && env_bool('CREDIT_REALIZATION_FORCE_OFF', false)) return 'NONAKTIF';
+        try {
+            $mode = (string)$this->db->query('SELECT mode FROM credit_realization_settings WHERE id = 1')->fetchColumn();
+            return in_array($mode, ['NONAKTIF', 'UJI_COBA', 'AKTIF'], true) ? $mode : 'UJI_COBA';
+        } catch (Throwable $error) {
+            // A missing migration must never enable live API closing.
+            error_log('Visitin credit realization setting unavailable: ' . $error->getMessage());
+            return 'UJI_COBA';
+        }
+    }
+
+    private function requireRealizationSettingsAdmin(): array
+    {
+        $user = $this->actor();
+        $employeeId = (string)($user['employee_id'] ?? $user['id_peg'] ?? '');
+        $access = visitinRbacMenuAccess($this->db, (string)($user['job_position'] ?? ''), (string)($user['unit_kerja'] ?? ''), $employeeId, $user);
+        if (empty($access['can_access_rbac_matrix'])) sendResponse(403, 'Pengaturan integrasi hanya dapat diubah admin.', null);
+        return $user;
+    }
+
+    public function realizationModeSettings(): void
+    {
+        $this->requireRealizationSettingsAdmin();
+        $setting = $this->db->query('SELECT mode, updated_by, updated_at FROM credit_realization_settings WHERE id = 1')->fetch(PDO::FETCH_ASSOC) ?: [];
+        $history = $this->db->query('SELECT mode, changed_by, changed_at FROM credit_realization_mode_audit ORDER BY id DESC LIMIT 20')->fetchAll(PDO::FETCH_ASSOC);
+        $baseUrl = trim((string)env('BANK_API_BASE_URL', env('SSO_API_BASE', '')));
+        $app = trim((string)env('BANK_API_APP', env('SSO_APP_CODE', '')));
+        $appToken = trim((string)env('BANK_API_APP_TOKEN', env('SSO_APP_TOKEN', '')));
+        $forcedOff = function_exists('env_bool') && env_bool('CREDIT_REALIZATION_FORCE_OFF', false);
+        sendResponse(200, 'Pengaturan realisasi kredit berhasil dimuat.', [
+            'mode' => $forcedOff ? 'NONAKTIF' : ((string)($setting['mode'] ?? 'UJI_COBA')),
+            'updated_by' => $setting['updated_by'] ?? null,
+            'updated_at' => $setting['updated_at'] ?? null,
+            'api_configured' => $baseUrl !== '' && filter_var($baseUrl, FILTER_VALIDATE_URL) !== false && $app !== '' && $appToken !== '',
+            'forced_off' => $forcedOff,
+            'history' => $history,
+        ]);
+    }
+
+    public function saveRealizationMode(array $input): void
+    {
+        $user = $this->requireRealizationSettingsAdmin();
+        $mode = trim((string)($input['mode'] ?? ''));
+        if (!in_array($mode, ['NONAKTIF', 'UJI_COBA', 'AKTIF'], true)) sendResponse(422, 'Mode integrasi tidak valid.', null);
+        $baseUrl = trim((string)env('BANK_API_BASE_URL', env('SSO_API_BASE', '')));
+        $apiConfigured = $baseUrl !== '' && filter_var($baseUrl, FILTER_VALIDATE_URL) !== false
+            && trim((string)env('BANK_API_APP', env('SSO_APP_CODE', ''))) !== ''
+            && trim((string)env('BANK_API_APP_TOKEN', env('SSO_APP_TOKEN', ''))) !== '';
+        if ($mode === 'AKTIF' && !$apiConfigured) sendResponse(409, 'Mode Aktif belum bisa dipilih karena konfigurasi Bank API di server belum lengkap.', null);
+        if (function_exists('env_bool') && env_bool('CREDIT_REALIZATION_FORCE_OFF', false) && $mode === 'AKTIF') {
+            sendResponse(409, 'Integrasi dipaksa nonaktif melalui konfigurasi server.', null);
+        }
+        $employeeId = (string)($user['employee_id'] ?? $user['id_peg'] ?? '');
+        $this->db->beginTransaction();
+        try {
+            $save = $this->db->prepare('UPDATE credit_realization_settings SET mode = :mode, updated_by = :employee_id, updated_at = NOW() WHERE id = 1');
+            $save->execute([':mode' => $mode, ':employee_id' => $employeeId]);
+            $history = $this->db->prepare('INSERT INTO credit_realization_mode_audit (mode, changed_by, changed_at) VALUES (:mode, :employee_id, NOW())');
+            $history->execute([':mode' => $mode, ':employee_id' => $employeeId]);
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+        sendResponse(200, 'Mode integrasi realisasi kredit diperbarui.', ['mode' => $mode]);
+    }
+
+    /** Check the current AO's saved account against the read-only Bank API contract. */
+    private function checkCreditRealization(int $referralId, string $token, bool $force): array
+    {
+        if ($this->creditRealizationMode() !== 'AKTIF') return ['status' => 'DISABLED', 'message' => 'Pengecekan API belum aktif.', 'match' => null];
+        $referral = $this->getReferral($referralId);
+        $accountNo = trim((string)($referral['realization_account_no'] ?? ''));
+        if ($accountNo === '') return ['status' => 'NO_ACCOUNT', 'message' => 'Nomor rekening belum diisi.', 'match' => null];
+        if (!empty($referral['final_outcome'])) return ['status' => 'FINALIZED', 'message' => 'Prospek sudah ditutup.', 'match' => $this->getRealizationMatch($referralId)];
+
+        $committeeQuery = $this->db->prepare("SELECT decision, decided_at FROM credit_referral_pipeline_decisions WHERE referral_id = :id AND phase = 'KOMITE' LIMIT 1");
+        $committeeQuery->execute([':id' => $referralId]);
+        $committee = $committeeQuery->fetch(PDO::FETCH_ASSOC);
+        if (!$committee || $committee['decision'] !== 'LOLOS') {
+            return ['status' => 'WAITING_COMMITTEE', 'message' => 'Pengecekan dimulai setelah hasil komite lolos.', 'match' => null];
+        }
+
+        $checkedAt = trim((string)($referral['realization_checked_at'] ?? ''));
+        if (!$force && $checkedAt !== '' && strtotime($checkedAt) !== false && strtotime($checkedAt) > time() - 86400) {
+            return ['status' => 'RECENTLY_CHECKED', 'message' => 'Pengecekan terakhir masih dalam 24 jam.', 'match' => $this->getRealizationMatch($referralId)];
+        }
+
+        $baseUrl = rtrim(trim((string)env('BANK_API_BASE_URL', env('SSO_API_BASE', ''))), '/');
+        $app = trim((string)env('BANK_API_APP', env('SSO_APP_CODE', '')));
+        $appToken = trim((string)env('BANK_API_APP_TOKEN', env('SSO_APP_TOKEN', '')));
+        if ($baseUrl === '' || !filter_var($baseUrl, FILTER_VALIDATE_URL) || $app === '' || $appToken === '') {
+            return ['status' => 'ERROR', 'message' => 'Koneksi Bank API belum dikonfigurasi di server Visitin.', 'match' => null];
+        }
+        if ($token === '' || $token === 'session-authenticated') {
+            return ['status' => 'ERROR', 'message' => 'Token pegawai tidak tersedia untuk Bank API.', 'match' => null];
+        }
+
+        $url = $baseUrl . '/api/v1/visitin/check-realisasi-kredit?' . http_build_query([
+            'no_rekening' => $accountNo,
+            'page' => '1',
+            'limit' => '20',
+        ], '', '&', PHP_QUERY_RFC3986);
+        try {
+            $response = httpRequest('GET', $url, null, [
+                'App: ' . $app,
+                'X-App-Token: ' . $appToken,
+                'Authorization: Bearer ' . $token,
+            ]);
+        } catch (Throwable $error) {
+            error_log('Visitin credit realization check failed for referral ' . $referralId . ': ' . $error->getMessage());
+            return ['status' => 'ERROR', 'message' => 'Bank API belum dapat dihubungi. Pengecekan akan dicoba lagi.', 'match' => null];
+        }
+
+        $httpStatus = (int)($response['status'] ?? 0);
+        $body = is_array($response['body'] ?? null) ? $response['body'] : [];
+        $bodyStatus = is_numeric($body['status'] ?? null) ? (int)$body['status'] : 0;
+        if ($httpStatus !== 200 || $bodyStatus !== 200 || !is_array($body['data']['items'] ?? null)) {
+            $message = trim((string)($body['message'] ?? ''));
+            error_log('Visitin credit realization check returned HTTP ' . $httpStatus . ' / API ' . $bodyStatus . ' for referral ' . $referralId . ($message !== '' ? ': ' . $message : ''));
+            return ['status' => 'ERROR', 'message' => 'Pengecekan ke Bank API gagal. Sistem akan mencoba lagi saat prospek dibuka kembali.', 'match' => null];
+        }
+
+        $events = [];
+        $committeeTimestamp = strtotime((string)$committee['decided_at']);
+        foreach ($body['data']['items'] as $item) {
+            if (!is_array($item)) continue;
+            $returnedAccount = trim((string)($item['no_rekening'] ?? ''));
+            $returnedOffice = trim((string)($item['kode_kantor'] ?? ''));
+            $code = trim((string)($item['kode_trans'] ?? ''));
+            if ($returnedAccount !== $accountNo || $returnedOffice !== (string)$referral['kode_kantor']) continue;
+            if (!in_array($code, ['110', '080'], true)) continue;
+            $transactionValue = trim((string)($item['tgl_trans'] ?? ''));
+            $transactionTimestamp = $transactionValue !== '' ? strtotime($transactionValue) : false;
+            if ($transactionTimestamp === false || $committeeTimestamp === false || $transactionTimestamp <= $committeeTimestamp) continue;
+            $events[] = $item;
+        }
+        usort($events, static fn(array $a, array $b): int => strcmp((string)($b['tgl_trans'] ?? ''), (string)($a['tgl_trans'] ?? '')));
+        $matchedEvent = $events[0] ?? null;
+
+        if ($matchedEvent === null) {
+            $markChecked = $this->db->prepare('UPDATE credit_referrals SET realization_checked_at = NOW(), updated_at = NOW() WHERE id = :id AND realization_account_no = :account_no AND final_outcome IS NULL');
+            $markChecked->execute([':id' => $referralId, ':account_no' => $accountNo]);
+            return ['status' => 'NOT_FOUND', 'message' => 'Realisasi belum ditemukan. Sistem akan mengecek lagi setelah 24 jam.', 'match' => null];
+        }
+
+        $eventOffice = trim((string)($matchedEvent['kode_kantor'] ?? ''));
+        $eventAccount = trim((string)($matchedEvent['no_rekening'] ?? ''));
+        $eventCode = trim((string)($matchedEvent['kode_trans'] ?? ''));
+        $eventAt = trim((string)($matchedEvent['tgl_trans'] ?? ''));
+        $eventDate = trim((string)($matchedEvent['tanggal_realisasi'] ?? ''));
+        $amount = $matchedEvent['realisasi_pokok'] ?? null;
+        $amount = is_scalar($amount) && is_numeric((string)$amount) ? (string)$amount : null;
+        $productCode = trim((string)($matchedEvent['kode_produk'] ?? '')) ?: null;
+        $productName = trim((string)($matchedEvent['nama_produk'] ?? '')) ?: null;
+        $aoName = trim((string)($matchedEvent['nama_ao'] ?? '')) ?: null;
+        $aoId = trim((string)($matchedEvent['id_peg'] ?? '')) ?: null;
+
+        try {
+            $this->db->beginTransaction();
+            $finalize = $this->db->prepare("UPDATE credit_referrals SET realization_checked_at = NOW(), final_outcome = 'KREDIT_TERJADI', final_note = NULL, finalized_at = NOW(), updated_at = NOW() WHERE id = :id AND realization_account_no = :account_no AND final_outcome IS NULL");
+            $finalize->execute([':id' => $referralId, ':account_no' => $accountNo]);
+            if ($finalize->rowCount() !== 1) {
+                $this->db->rollBack();
+                $latest = $this->getReferral($referralId);
+                return ['status' => !empty($latest['final_outcome']) ? 'FINALIZED' : 'ERROR', 'message' => !empty($latest['final_outcome']) ? 'Prospek sudah ditutup.' : 'Data prospek berubah saat pengecekan.', 'match' => $this->getRealizationMatch($referralId)];
+            }
+            $saveMatch = $this->db->prepare('INSERT INTO credit_referral_realization_matches
+                (referral_id, kode_kantor, no_rekening, kode_trans, tanggal_realisasi, tgl_trans, realisasi_pokok, kode_produk, nama_produk, nama_ao, id_peg, matched_at)
+                VALUES (:referral_id, :kode_kantor, :no_rekening, :kode_trans, :tanggal_realisasi, :tgl_trans, :realisasi_pokok, :kode_produk, :nama_produk, :nama_ao, :id_peg, NOW())
+                ON DUPLICATE KEY UPDATE kode_kantor = VALUES(kode_kantor), no_rekening = VALUES(no_rekening), kode_trans = VALUES(kode_trans), tanggal_realisasi = VALUES(tanggal_realisasi), tgl_trans = VALUES(tgl_trans), realisasi_pokok = VALUES(realisasi_pokok), kode_produk = VALUES(kode_produk), nama_produk = VALUES(nama_produk), nama_ao = VALUES(nama_ao), id_peg = VALUES(id_peg), matched_at = NOW()');
+            $saveMatch->execute([
+                ':referral_id' => $referralId,
+                ':kode_kantor' => $eventOffice,
+                ':no_rekening' => $eventAccount,
+                ':kode_trans' => $eventCode,
+                ':tanggal_realisasi' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $eventDate) ? $eventDate : null,
+                ':tgl_trans' => date('Y-m-d H:i:s', (int)strtotime($eventAt)),
+                ':realisasi_pokok' => $amount,
+                ':kode_produk' => $productCode,
+                ':nama_produk' => $productName,
+                ':nama_ao' => $aoName,
+                ':id_peg' => $aoId,
+            ]);
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            error_log('Visitin credit realization finalize failed for referral ' . $referralId . ': ' . $error->getMessage());
+            return ['status' => 'ERROR', 'message' => 'Realisasi ditemukan, tetapi closing otomatis gagal disimpan.', 'match' => null];
+        }
+
+        return ['status' => 'MATCHED', 'message' => 'Realisasi cocok. Prospek ditutup otomatis sebagai Kredit terjadi.', 'match' => $this->getRealizationMatch($referralId)];
+    }
+
+    public function saveRealizationAccount(array $input, string $token): void
+    {
+        $user = $this->actor();
+        $referralId = (int)($input['referral_id'] ?? 0);
+        if ($referralId < 1) sendResponse(400, 'ID referal tidak valid.', null);
+        $referral = $this->requireReferralAccess($referralId, $user);
+        $this->requireAssignedAo($referral, $user, 'can_follow_up_credit_pipeline');
+        if (($referral['rac_result'] ?? '') !== 'LOLOS' || !empty($referral['final_outcome'])) {
+            sendResponse(400, 'Nomor rekening hanya dapat dicatat pada prospek pipeline yang masih aktif.', null);
+        }
+        $committee = $this->db->prepare("SELECT decision FROM credit_referral_pipeline_decisions WHERE referral_id = :id AND phase = 'KOMITE' LIMIT 1");
+        $committee->execute([':id' => $referralId]);
+        if ($committee->fetchColumn() !== 'LOLOS') sendResponse(400, 'Hasil komite harus lolos sebelum nomor rekening dicatat.', null);
+        $accountNo = trim((string)($input['no_rekening'] ?? ''));
+        if ($accountNo === '' || strlen($accountNo) > 50 || preg_match('/[\x00-\x20]/', $accountNo)) {
+            sendResponse(400, 'Nomor rekening wajib diisi tanpa spasi dan maksimal 50 karakter.', null);
+        }
+        $mode = $this->creditRealizationMode();
+        if ($mode === 'NONAKTIF') sendResponse(409, 'Pengecekan realisasi kredit sedang nonaktif.', null);
+        if ($mode === 'UJI_COBA') {
+            $scenario = trim((string)($input['simulation_scenario'] ?? 'MATCH_110'));
+            $simulation = match ($scenario) {
+                'MATCH_110' => ['status' => 'SIMULATED_MATCH', 'match' => ['kode_kantor' => (string)$referral['kode_kantor'], 'no_rekening' => $accountNo, 'kode_trans' => '110', 'tanggal_realisasi' => date('Y-m-d'), 'tgl_trans' => date('Y-m-d H:i:s'), 'realisasi_pokok' => '125000000.00', 'kode_produk' => 'SIM-110', 'nama_produk' => 'Produk simulasi', 'nama_ao' => (string)($user['full_name'] ?? 'AO simulasi'), 'id_peg' => (string)($user['employee_id'] ?? ''), 'matched_at' => date('Y-m-d H:i:s')]],
+                'MATCH_080' => ['status' => 'SIMULATED_MATCH', 'match' => ['kode_kantor' => (string)$referral['kode_kantor'], 'no_rekening' => $accountNo, 'kode_trans' => '080', 'tanggal_realisasi' => date('Y-m-d'), 'tgl_trans' => date('Y-m-d H:i:s'), 'realisasi_pokok' => '75000000.00', 'kode_produk' => 'SIM-080', 'nama_produk' => 'Produk simulasi', 'nama_ao' => (string)($user['full_name'] ?? 'AO simulasi'), 'id_peg' => (string)($user['employee_id'] ?? ''), 'matched_at' => date('Y-m-d H:i:s')]],
+                'API_ERROR' => ['status' => 'SIMULATED_ERROR', 'match' => null],
+                'NO_MATCH' => ['status' => 'SIMULATED_NOT_FOUND', 'match' => null],
+                default => null,
+            };
+            if ($simulation === null) sendResponse(422, 'Skenario simulasi tidak valid.', null);
+            sendResponse(200, 'Hasil simulasi. Tidak ada data prospek yang diubah.', [
+                'no_rekening' => $accountNo,
+                'realization_checked_at' => null,
+                'realization_match' => $simulation['match'],
+                'check_status' => $simulation['status'],
+                'simulation' => true,
+            ]);
+        }
+        $duplicate = $this->db->prepare('SELECT id FROM credit_referrals WHERE kode_kantor = :office AND realization_account_no = :account_no AND id <> :id AND final_outcome IS NULL LIMIT 1');
+        $duplicate->execute([':office' => (string)$referral['kode_kantor'], ':account_no' => $accountNo, ':id' => $referralId]);
+        if ($duplicate->fetchColumn()) sendResponse(409, 'Nomor rekening sudah tertaut ke prospek aktif lain di kantor ini.', null);
+
+        $save = $this->db->prepare('UPDATE credit_referrals SET realization_account_no = :account_no, realization_checked_at = NULL, updated_at = NOW() WHERE id = :id AND final_outcome IS NULL');
+        $save->execute([':account_no' => $accountNo, ':id' => $referralId]);
+        $check = $this->checkCreditRealization($referralId, $token, true);
+        $referral = $this->getReferral($referralId);
+        sendResponse(200, $check['message'], [
+            'no_rekening' => (string)($referral['realization_account_no'] ?? ''),
+            'realization_checked_at' => $referral['realization_checked_at'] ?? null,
+            'realization_match' => $check['match'],
+            'check_status' => $check['status'],
+        ]);
+    }
+
     private function namesFor(array &$rows): void
     {
         $ids = [];
@@ -156,7 +415,7 @@ class CreditWorkflowController
                 }
             }
             foreach (['pipeline_analysis', 'pipeline_committee'] as $documentKey) {
-                $id = trim((string)($row[$documentKey]['uploaded_by'] ?? ''));
+                $id = trim((string)($row[$documentKey]['decided_by'] ?? $row[$documentKey]['uploaded_by'] ?? ''));
                 if ($id !== '') $ids[$id] = true;
             }
         }
@@ -210,7 +469,7 @@ class CreditWorkflowController
                 unset($item);
             }
             foreach (['pipeline_analysis', 'pipeline_committee'] as $documentKey) {
-                if (isset($row[$documentKey])) $row[$documentKey]['uploaded_by_name'] = $names[$row[$documentKey]['uploaded_by'] ?? ''] ?? null;
+                if (isset($row[$documentKey])) $row[$documentKey]['decided_by_name'] = $names[$row[$documentKey]['decided_by'] ?? $row[$documentKey]['uploaded_by'] ?? ''] ?? null;
             }
         }
         unset($row);
@@ -232,7 +491,7 @@ class CreditWorkflowController
                 'can_decide_rac' => !empty($access['can_decide_credit_rac']),
                 'can_pipeline_follow_up' => !empty($access['can_follow_up_credit_pipeline']),
                 'can_finalize_pipeline' => !empty($access['can_finalize_credit_pipeline']),
-                'can_upload_pipeline_documents' => !empty($access['can_upload_credit_pipeline_documents']),
+                'can_decide_pipeline' => !empty($access['can_upload_credit_pipeline_documents']),
                 'is_credit_ao' => $this->isCreditAo($user),
             ],
         ]);
@@ -494,7 +753,7 @@ class CreditWorkflowController
         return empty($referral['assigned_to']) ? 'MENUNGGU_PENUGASAN' : 'FOLLOW_UP_AWAL';
     }
 
-    public function detail(array $params): void
+    public function detail(array $params, string $token = ''): void
     {
         $user = $this->actor();
         $id = max(0, (int)($params['id'] ?? 0));
@@ -503,6 +762,15 @@ class CreditWorkflowController
         $viewPermission = ($referral['rac_result'] ?? '') === 'LOLOS' ? 'can_view_credit_pipeline' : 'can_view_credit_referrals';
         if (!$this->hasAccess($user, $viewPermission)) sendResponse(403, 'Akun ini tidak memiliki izin melihat prospek pada tahap tersebut.', null);
         if (!$this->canSeeReferral($referral, $user)) sendResponse(403, 'Anda tidak memiliki akses ke referal ini.', null);
+        if ($this->isCreditAo($user)
+            && (string)($referral['assigned_to'] ?? '') === (string)$user['employee_id']
+            && ($referral['rac_result'] ?? '') === 'LOLOS'
+            && empty($referral['final_outcome'])
+            && trim((string)($referral['realization_account_no'] ?? '')) !== ''
+            && $this->creditRealizationMode() === 'AKTIF') {
+            $this->checkCreditRealization($id, $token, false);
+            $referral = $this->getReferral($id);
+        }
         $followups = $this->db->prepare('SELECT * FROM credit_referral_followups WHERE referral_id = :id ORDER BY follow_up_date DESC, id DESC');
         $followups->execute([':id' => $id]);
         $referral['follow_ups'] = $followups->fetchAll(PDO::FETCH_ASSOC);
@@ -512,12 +780,14 @@ class CreditWorkflowController
         foreach ($photos->fetchAll(PDO::FETCH_ASSOC) as $photo) $photosByFollowUp[(string)$photo['follow_up_id']][] = ['id' => (int)$photo['id'], 'file_name' => (string)$photo['file_name']];
         foreach ($referral['follow_ups'] as &$followUp) $followUp['photos'] = $photosByFollowUp[(string)$followUp['id']] ?? [];
         unset($followUp);
-        $analyses = $this->db->prepare('SELECT id, file_name, mime_type, analysis_note, uploaded_by, uploaded_at FROM credit_referral_pipeline_analyses WHERE referral_id = :id ORDER BY uploaded_at DESC, id DESC LIMIT 1');
-        $analyses->execute([':id' => $id]);
-        $referral['pipeline_analysis'] = $analyses->fetch(PDO::FETCH_ASSOC) ?: null;
-        $committee = $this->db->prepare('SELECT referral_id, file_name, mime_type, committee_note, uploaded_by, uploaded_at FROM credit_referral_pipeline_committees WHERE referral_id = :id LIMIT 1');
-        $committee->execute([':id' => $id]);
-        $referral['pipeline_committee'] = $committee->fetch(PDO::FETCH_ASSOC) ?: null;
+        $decisions = $this->db->prepare('SELECT phase, decision, decided_by, decided_at FROM credit_referral_pipeline_decisions WHERE referral_id = :id');
+        $decisions->execute([':id' => $id]);
+        $referral['pipeline_analysis'] = null;
+        $referral['pipeline_committee'] = null;
+        foreach ($decisions->fetchAll(PDO::FETCH_ASSOC) as $decision) {
+            if ($decision['phase'] === 'ANALISIS') $referral['pipeline_analysis'] = $decision;
+            if ($decision['phase'] === 'KOMITE') $referral['pipeline_committee'] = $decision;
+        }
         $package = $this->db->prepare('SELECT p.* FROM credit_referral_collection_packages p WHERE p.referral_id = :id LIMIT 1');
         $package->execute([':id' => $id]);
         $collection = $package->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -534,6 +804,8 @@ class CreditWorkflowController
             $referral['collection_items'] = [];
             $referral['collection_package'] = null;
         }
+        $referral['realization_match'] = $this->getRealizationMatch($id);
+        $referral['realization_mode'] = $this->creditRealizationMode();
         $rows = [$referral];
         $this->namesFor($rows);
         $referral = $rows[0];
@@ -687,6 +959,50 @@ class CreditWorkflowController
             if ($root && $path && str_starts_with($path, $root . DIRECTORY_SEPARATOR) && is_file($path)) @unlink($path);
             return;
         }
+    }
+
+    public function savePipelineDecision(array $input): void
+    {
+        $user = $this->actor();
+        $id = (int)($input['referral_id'] ?? 0);
+        $referral = $this->requireReferralAccess($id, $user);
+        if ($this->isCreditAo($user) || !$this->hasAccess($user, 'can_upload_credit_pipeline_documents') || !$this->canSeeBranch($user, (string)$referral['kode_kantor'])) {
+            sendResponse(403, 'Akun ini tidak memiliki izin mencatat keputusan pipeline kredit.', null);
+        }
+        if (($referral['rac_result'] ?? '') !== 'LOLOS' || empty($referral['survey_completed_at']) || !empty($referral['final_outcome'])) {
+            sendResponse(400, 'Keputusan pipeline tersedia setelah survei selesai pada pipeline yang aktif.', null);
+        }
+        $phase = strtoupper(trim((string)($input['phase'] ?? '')));
+        $decision = strtoupper(trim((string)($input['decision'] ?? '')));
+        if (!in_array($phase, ['ANALISIS', 'KOMITE'], true)) sendResponse(400, 'Pilih tahap analisis atau komite.', null);
+        if (!in_array($decision, ['LOLOS', 'TIDAK_LOLOS'], true)) sendResponse(400, 'Pilih keputusan lolos atau tidak lolos.', null);
+
+        $analysis = $this->db->prepare("SELECT decision FROM credit_referral_pipeline_decisions WHERE referral_id = :id AND phase = 'ANALISIS' LIMIT 1");
+        $analysis->execute([':id' => $id]);
+        $analysisDecision = $analysis->fetchColumn();
+        if ($phase === 'ANALISIS' && empty($referral['survey_completed_at'])) sendResponse(400, 'Survei AO harus selesai sebelum hasil analisis dicatat.', null);
+        if ($phase === 'KOMITE' && $analysisDecision !== 'LOLOS') sendResponse(400, 'Hasil analisis harus lolos sebelum keputusan komite dicatat.', null);
+        $existing = $this->db->prepare('SELECT decision FROM credit_referral_pipeline_decisions WHERE referral_id = :id AND phase = :phase LIMIT 1');
+        $existing->execute([':id' => $id, ':phase' => $phase]);
+        if ($existing->fetchColumn()) sendResponse(409, 'Keputusan tahap ini sudah dicatat.', null);
+
+        $this->db->beginTransaction();
+        try {
+            $save = $this->db->prepare('INSERT INTO credit_referral_pipeline_decisions (referral_id, phase, decision, decided_by, decided_at) VALUES (:referral_id, :phase, :decision, :decided_by, NOW())');
+            $save->execute([':referral_id' => $id, ':phase' => $phase, ':decision' => $decision, ':decided_by' => $user['employee_id']]);
+            if ($decision === 'TIDAK_LOLOS') {
+                $label = $phase === 'ANALISIS' ? 'hasil analisis' : 'hasil komite';
+                $close = $this->db->prepare("UPDATE credit_referrals SET final_outcome = 'TIDAK_MENJADI_KREDIT', final_note = :note, finalized_at = NOW(), updated_at = NOW() WHERE id = :id AND final_outcome IS NULL");
+                $close->execute([':note' => "Prospek tidak lolos pada {$label}.", ':id' => $id]);
+            }
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($error instanceof PDOException && (string)$error->getCode() === '23000') sendResponse(409, 'Keputusan tahap ini sudah dicatat oleh pengguna lain.', null);
+            error_log('Credit pipeline decision failed: ' . $error->getMessage());
+            sendResponse(500, 'Keputusan pipeline gagal disimpan.', null);
+        }
+        sendResponse(200, $decision === 'LOLOS' ? 'Keputusan lolos berhasil dicatat. Prospek dapat lanjut.' : 'Keputusan tidak lolos berhasil dicatat. Pipeline prospek dihentikan.', null);
     }
 
     private function savePipelineDocument(array $input, string $kind): void
@@ -1054,14 +1370,14 @@ class CreditWorkflowController
         if (($referral['rac_result'] ?? '') !== 'LOLOS') sendResponse(400, 'Hasil akhir hanya dapat dicatat untuk prospek yang lolos RAC.', null);
         if (!empty($referral['final_outcome'])) sendResponse(409, 'Hasil akhir sudah dicatat.', null);
         if (empty($referral['survey_completed_at'])) sendResponse(400, 'Akhiri fase survei sebelum Closing.', null);
-        $committee = $this->db->prepare('SELECT referral_id FROM credit_referral_pipeline_committees WHERE referral_id = :id LIMIT 1');
+        $committee = $this->db->prepare("SELECT decision FROM credit_referral_pipeline_decisions WHERE referral_id = :id AND phase = 'KOMITE' LIMIT 1");
         $committee->execute([':id' => $id]);
-        if (!$committee->fetchColumn()) sendResponse(400, 'Hasil komite harus diunggah sebelum Closing.', null);
+        if ($committee->fetchColumn() !== 'LOLOS') sendResponse(400, 'Hasil komite harus lolos sebelum Closing.', null);
         $followUpCount = $this->db->prepare("SELECT COUNT(*) FROM credit_referral_followups WHERE referral_id = :id AND phase = 'PIPELINE'");
         $followUpCount->execute([':id' => $id]);
         if ((int)$followUpCount->fetchColumn() < 1) sendResponse(400, 'Catat minimal satu follow-up pipeline sebelum mengisi hasil akhir.', null);
         $outcome = strtoupper(trim((string)($input['final_outcome'] ?? '')));
-        if (!in_array($outcome, ['KREDIT_TERJADI', 'TIDAK_MENJADI_KREDIT'], true)) sendResponse(400, 'Pilih hasil akhir prospek.', null);
+        if ($outcome !== 'TIDAK_MENJADI_KREDIT') sendResponse(400, 'Status Kredit terjadi hanya ditutup otomatis dari kecocokan realisasi Bank API.', null);
         $stmt = $this->db->prepare('UPDATE credit_referrals SET final_outcome = :outcome, final_note = NULL, finalized_at = NOW(), updated_at = NOW() WHERE id = :id AND final_outcome IS NULL');
         $stmt->execute([':outcome' => $outcome, ':id' => $id]);
         if ($stmt->rowCount() !== 1) sendResponse(409, 'Hasil akhir sudah diperbarui oleh pengguna lain.', null);

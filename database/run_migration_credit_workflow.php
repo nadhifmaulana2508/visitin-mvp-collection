@@ -38,12 +38,24 @@ $committeeSqlPath = __DIR__ . '/create_tables_credit_pipeline_committee.sql';
 $committeeSql = file_get_contents($committeeSqlPath);
 if (!is_string($committeeSql) || trim($committeeSql) === '') throw new RuntimeException('Schema hasil komite pipeline tidak dapat dibaca.');
 foreach (array_filter(array_map('trim', explode(';', $committeeSql))) as $statement) $db->exec($statement);
+$realizationSql = file_get_contents(__DIR__ . '/create_tables_credit_realization_matches.sql');
+if (!is_string($realizationSql) || trim($realizationSql) === '') throw new RuntimeException('Schema pencocokan realisasi kredit tidak dapat dibaca.');
+foreach (array_filter(array_map('trim', explode(';', $realizationSql))) as $statement) $db->exec($statement);
+$realizationSettingsSql = file_get_contents(__DIR__ . '/create_tables_credit_realization_settings.sql');
+if (!is_string($realizationSettingsSql) || trim($realizationSettingsSql) === '') throw new RuntimeException('Schema pengaturan realisasi kredit tidak dapat dibaca.');
+foreach (array_filter(array_map('trim', explode(';', $realizationSettingsSql))) as $statement) $db->exec($statement);
+$decisionSqlPath = __DIR__ . '/create_tables_credit_pipeline_decisions.sql';
+$decisionSql = file_get_contents($decisionSqlPath);
+if (!is_string($decisionSql) || trim($decisionSql) === '') throw new RuntimeException('Schema keputusan pipeline tidak dapat dibaca.');
+foreach (array_filter(array_map('trim', explode(';', $decisionSql))) as $statement) $db->exec($statement);
 
 $columns = [
     'referral_reason' => 'TEXT DEFAULT NULL',
     'estimated_loan_amount' => 'DECIMAL(20,2) DEFAULT NULL',
     'survey_completed_at' => 'DATETIME DEFAULT NULL',
     'survey_completed_by' => 'VARCHAR(20) DEFAULT NULL',
+    'realization_account_no' => 'VARCHAR(50) DEFAULT NULL',
+    'realization_checked_at' => 'DATETIME DEFAULT NULL',
 ];
 $columnExists = $db->prepare(
     'SELECT COUNT(*) FROM information_schema.COLUMNS

@@ -1,5 +1,27 @@
 export type CreditWorkflowOffice = { kode_kantor: string; nama_kantor: string; korwil?: string | null }
 export type CreditWorkflowAo = { employee_id: string; full_name: string; job_position: string; kode_kantor: string }
+export type CreditRealizationMatch = {
+  kode_kantor: string
+  no_rekening: string
+  kode_trans: '110' | '080' | string
+  tanggal_realisasi: string | null
+  tgl_trans: string
+  realisasi_pokok: string | null
+  kode_produk: string | null
+  nama_produk: string | null
+  nama_ao: string | null
+  id_peg: string | null
+  matched_at: string
+}
+export type CreditRealizationMode = 'NONAKTIF' | 'UJI_COBA' | 'AKTIF'
+export type CreditRealizationModeSettings = {
+  mode: CreditRealizationMode
+  updated_by: string | null
+  updated_at: string | null
+  api_configured: boolean
+  forced_off: boolean
+  history: Array<{ mode: CreditRealizationMode; changed_by: string; changed_at: string }>
+}
 export type CreditReferral = {
   id: number
   customer_name: string
@@ -22,11 +44,15 @@ export type CreditReferral = {
   rac_at: string | null
   survey_completed_at: string | null
   survey_completed_by: string | null
-  pipeline_analysis?: CreditPipelineAnalysis | null
-  pipeline_committee?: CreditPipelineCommittee | null
+  pipeline_analysis?: CreditPipelineDecision | null
+  pipeline_committee?: CreditPipelineDecision | null
   final_outcome: 'KREDIT_TERJADI' | 'TIDAK_MENJADI_KREDIT' | null
   final_note: string | null
   finalized_at: string | null
+  realization_account_no?: string | null
+  realization_checked_at?: string | null
+  realization_match?: CreditRealizationMatch | null
+  realization_mode?: CreditRealizationMode
   workflow_status: 'MENUNGGU_PENUGASAN' | 'FOLLOW_UP_AWAL' | 'PENGUMPULAN_BERKAS' | 'BERKAS_DIREVIEW' | 'SIAP_RAC' | 'RAC_TIDAK_LOLOS' | 'PIPELINE' | 'KREDIT_TERJADI' | 'TIDAK_MENJADI_KREDIT'
   created_at: string
   updated_at: string | null
@@ -56,8 +82,7 @@ export type CreditCollectionItem = {
   reviewed_by_name?: string | null
 }
 export type CreditCollectionPackage = { product_name: string; requested_amount: string | null; submitted_at: string | null; submitted_by_name?: string | null; returned_at: string | null; return_note: string | null; approved_at: string | null; approved_by_name?: string | null }
-export type CreditPipelineAnalysis = { id: number; file_name: string; mime_type: string; analysis_note: string | null; uploaded_by: string; uploaded_by_name?: string | null; uploaded_at: string }
-export type CreditPipelineCommittee = { referral_id: number; file_name: string; mime_type: string; committee_note: string | null; uploaded_by: string; uploaded_by_name?: string | null; uploaded_at: string }
+export type CreditPipelineDecision = { phase: 'ANALISIS' | 'KOMITE'; decision: 'LOLOS' | 'TIDAK_LOLOS'; decided_by: string; decided_by_name?: string | null; decided_at: string }
 export type CreditReferralFollowUp = {
   id: number
   created_at: string
@@ -103,7 +128,7 @@ export type CreditWorkflowBootstrap = {
     can_decide_rac: boolean
     can_pipeline_follow_up: boolean
     can_finalize_pipeline: boolean
-    can_upload_pipeline_documents: boolean
+    can_decide_pipeline: boolean
     is_credit_ao: boolean
   }
 }
@@ -177,6 +202,10 @@ export const loadCreditAgenda = (basePath: string) =>
   request<{ items: CreditReferral[] }>(basePath, 'agenda')
 export const loadCreditReferral = (basePath: string, id: number) =>
   request<CreditReferral>(basePath, 'detail', { query: { id: String(id) } })
+export const saveCreditRealizationAccount = (basePath: string, body: { referral_id: number; no_rekening: string; simulation_scenario?: 'MATCH_110' | 'MATCH_080' | 'NO_MATCH' | 'API_ERROR' }) =>
+  request<{ no_rekening: string; realization_checked_at: string | null; realization_match: CreditRealizationMatch | null; simulation?: boolean; check_status: 'MATCHED' | 'NOT_FOUND' | 'ERROR' | 'FINALIZED' | 'RECENTLY_CHECKED' | 'WAITING_COMMITTEE' | 'NO_ACCOUNT' | 'DISABLED' | 'SIMULATED_MATCH' | 'SIMULATED_NOT_FOUND' | 'SIMULATED_ERROR' }>(basePath, 'realization_account_save', { body })
+export const loadCreditRealizationMode = (basePath: string) => request<CreditRealizationModeSettings>(basePath, 'realization_mode')
+export const saveCreditRealizationMode = (basePath: string, mode: CreditRealizationMode) => request<{ mode: CreditRealizationMode }>(basePath, 'realization_mode_save', { body: { mode } })
 export async function loadCreditAos(basePath: string, kodeKantor: string) {
   const items = await request<CreditWorkflowAo[]>(basePath, 'master_pegawai_ao', {
     query: { kode_kantor: kodeKantor, group_jabatan: 'AO Kredit', tipe: 'kredit' },
@@ -191,10 +220,8 @@ export const addCreditReferralFollowUp = (basePath: string, body: CreditFollowUp
   request<{ id: number }>(basePath, 'follow_up', { body: { ...body, photos } })
 export const completeCreditSurvey = (basePath: string, referral_id: number) =>
   request<null>(basePath, 'survey_complete', { body: { referral_id } })
-export const uploadCreditPipelineAnalysis = (basePath: string, body: { referral_id: number; file_base64: string; file_name: string; mime_type: string; analysis_note?: string }) =>
-  request<{ id: number }>(basePath, 'pipeline_analysis_upload', { body })
-export const uploadCreditPipelineCommittee = (basePath: string, body: { referral_id: number; file_base64: string; file_name: string; mime_type: string; committee_note?: string }) =>
-  request<{ id: number }>(basePath, 'pipeline_committee_upload', { body })
+export const saveCreditPipelineDecision = (basePath: string, body: { referral_id: number; phase: 'ANALISIS' | 'KOMITE'; decision: 'LOLOS' | 'TIDAK_LOLOS' }) =>
+  request<null>(basePath, 'pipeline_decision', { body })
 export const startCreditCollection = (basePath: string, referral_id: number) =>
   request<CreditReferral>(basePath, 'collection_start', { body: { referral_id } })
 export const updateCreditCollectionItem = (basePath: string, body: { referral_id: number; item_id: number; action?: 'VALID' | 'PERLU_PERBAIKAN' | 'TIDAK_BERLAKU'; review_note?: string; item_status?: 'DIMINTA' | 'DITERIMA'; value_text?: string; ao_note?: string; file_base64?: string; file_name?: string; mime_type?: string }) =>

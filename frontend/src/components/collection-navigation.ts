@@ -11,4 +11,5 @@ export const collectionNavigationLabels = {
   auditLog: 'Audit Log',
   accessMatrix: 'Matrix Akses Menu',
   phClosingData: 'Data Hapus Buku',
+  integrations: 'Integrasi API',
 } as const

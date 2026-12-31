@@ -35,6 +35,7 @@ const CollectionHistoryPage = lazy(() => import('@/pages/collection-pages').then
 const CollectionActivityPage = lazy(() => import('@/pages/collection-pages').then((module) => ({ default: module.CollectionActivityPage })))
 const VisitFormPage = lazy(() => import('@/pages/visit-pages').then((module) => ({ default: module.VisitFormPage })))
 const RbacAdminPage = lazy(() => import('@/pages/rbac-admin-page').then((module) => ({ default: module.RbacAdminPage })))
+const CreditRealizationSettingsPage = lazy(() => import('@/pages/credit-realization-settings-page').then((module) => ({ default: module.CreditRealizationSettingsPage })))
 const AuditLogPage = lazy(() => import('@/pages/audit-log-page').then((module) => ({ default: module.AuditLogPage })))
 const CollectionPhClosingDataPage = lazy(() => import('@/pages/collection-ph-closing-data-page').then((module) => ({ default: module.CollectionPhClosingDataPage })))
 const CreditWorkflowPage = lazy(() => import('@/pages/credit-workflow-page').then((module) => ({ default: module.CreditWorkflowPage })))
@@ -210,6 +211,7 @@ function App() {
               <Route path="credit/products" element={<CreditProductsGuard><Suspense fallback={<RouteLoading />}><CreditProductsPage /></Suspense></CreditProductsGuard>} />
               <Route path="home" element={<Navigate to="/" replace />} />
               <Route path="setting_rbac" element={appContext?.canAccessRbacMatrix ? <Suspense fallback={<RouteLoading />}><RbacAdminPage /></Suspense> : <Navigate to="/" replace />} />
+              <Route path="admin/integrasi-api" element={appContext?.canAccessRbacMatrix ? <Suspense fallback={<RouteLoading />}><CreditRealizationSettingsPage /></Suspense> : <Navigate to="/" replace />} />
               <Route path="admin/data-hapus-buku" element={canAccessPhClosingData() ? <Suspense fallback={<RouteLoading />}><CollectionPhClosingDataPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
               <Route path="hapus-buku/account-handle/ph/:account/kunjungan/new" element={<VisitCreateErrorBoundary><AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitCreatePage assignedOnly /></Suspense></AccountHandleGuard></VisitCreateErrorBoundary>} />
               <Route path="hapus-buku/account-handle/ph/:account/kunjungan/:visitId" element={<AccountHandleGuard><Suspense fallback={<RouteLoading />}><CollectionPhVisitDetailPage assignedOnly /></Suspense></AccountHandleGuard>} />

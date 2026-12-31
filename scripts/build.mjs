@@ -56,6 +56,7 @@ function findPhpCli() {
 try {
   if (!frontendOnly) {
     const phpCli = findPhpCli()
+    run(phpCli, [resolve(root, 'database/run_migration_dpk.php')], 'Bootstrap database Visitin')
     run(phpCli, [resolve(root, 'database/run_build_migrations.php')], 'Migrasi skema DB Visitin')
   }
 

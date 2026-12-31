@@ -60,6 +60,13 @@ export function AppBreadcrumb() {
     </ol>
   </nav>
 
+  if (pathname === '/admin/integrasi-api') return <nav className="app-breadcrumb" aria-label="Breadcrumb">
+    <ol>
+      <li><Settings2 size={15} aria-hidden="true" /><span>Administrasi</span></li>
+      <li><ChevronRight size={13} aria-hidden="true" /><Database size={15} aria-hidden="true" /><span aria-current="page">Integrasi API</span></li>
+    </ol>
+  </nav>
+
   if (pathname === '/setting_rbac') return <nav className="app-breadcrumb" aria-label="Breadcrumb">
     <ol>
       <li><Settings2 size={15} aria-hidden="true" /><span>Administrasi</span></li>

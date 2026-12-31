@@ -236,11 +236,11 @@ export function CreditFollowUpSheet({ open, onOpenChange, customerName, phaseLab
         <section className="credit-followup-section">
           <div className="credit-followup-section-heading"><strong>Kontak</strong><span>Bagaimana Anda menghubungi calon debitur?</span></div>
           <div className="credit-field">
-            <Label htmlFor="credit-follow-up-method">Metode</Label>
+            <Label htmlFor="credit-follow-up-method">Metode <span className="credit-followup-required" aria-hidden="true">*</span></Label>
             <FilterMenuSelect id="credit-follow-up-method" value={draft.method} onValueChange={(method) => setDraft({ ...draft, method: method as CreditFollowUpDraft['method'] })} ariaLabel="Pilih metode follow-up" searchable searchPlaceholder="Cari metode…" className="credit-followup-select" options={methodOptions} />
           </div>
           {isPipeline && <div className="credit-field credit-followup-photo-field">
-            <Label>Foto survey <span>Opsional · maksimal 3 foto</span></Label>
+            <Label>Foto survey <span className="credit-followup-optional">(Opsional · maksimal 3 foto)</span></Label>
             <div className="credit-followup-photo-actions"><Button type="button" variant="outline" size="sm" onClick={() => void openCamera()} disabled={photoProcessing || photos.length >= 3}><Camera size={15} />Ambil foto</Button><Button type="button" variant="outline" size="sm" onClick={() => photoInputRef.current?.click()} disabled={photoProcessing || photos.length >= 3}><Upload size={15} />Pilih foto</Button><Input ref={photoInputRef} id="credit-follow-up-photos" className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple aria-label="Pilih foto survey dari perangkat" onChange={(event) => void addSurveyPhotos(Array.from(event.target.files || []))} /></div>
             <small>{photoProcessing ? 'Mengompres foto…' : 'Foto JPG, PNG, WebP, HEIC, atau HEIF. Otomatis dikompresi sebelum disimpan.'}</small>
             {photoError && <small className="credit-followup-photo-error" role="alert">{photoError}</small>}
@@ -250,46 +250,46 @@ export function CreditFollowUpSheet({ open, onOpenChange, customerName, phaseLab
         {isPipeline && <section className="credit-followup-section">
           <div className="credit-followup-section-heading"><strong>Progres pengajuan</strong><span>Catat perkembangan proses kredit dan kendalanya.</span></div>
           <div className="credit-field">
-            <Label htmlFor="credit-follow-up-result">Update proses</Label>
+            <Label htmlFor="credit-follow-up-result">Update proses <span className="credit-followup-required" aria-hidden="true">*</span></Label>
             <Textarea id="credit-follow-up-result" rows={3} maxLength={2000} value={draft.result} onChange={(event) => setDraft({ ...draft, result: event.target.value })} placeholder="Apa yang terjadi pada tindak lanjut ini?" required />
           </div>
           <div className="credit-field">
-            <Label htmlFor="credit-follow-up-pipeline-issue">Kendala <span>Opsional</span></Label>
+            <Label htmlFor="credit-follow-up-pipeline-issue">Kendala <span className="credit-followup-optional">(Opsional)</span></Label>
             <Textarea id="credit-follow-up-pipeline-issue" rows={2} maxLength={2000} value={draft.pipeline_issue} onChange={(event) => setDraft({ ...draft, pipeline_issue: event.target.value })} placeholder="Apa yang masih menghambat proses?" />
           </div>
         </section>}
         {!isPipeline && <section className="credit-followup-section">
           <div className="credit-followup-section-heading"><strong>Respons calon debitur</strong><span>Catat minat dan produk yang dibicarakan.</span></div>
           <div className="credit-field">
-            <Label htmlFor="credit-follow-up-amount">Plafond kebutuhan <span>Opsional</span></Label>
+            <Label htmlFor="credit-follow-up-amount">Plafond kebutuhan <span className="credit-followup-optional">(Opsional)</span></Label>
             <Input id="credit-follow-up-amount" inputMode="numeric" value={formatAmount(draft.requested_amount || '')} onChange={(event) => setDraft({ ...draft, requested_amount: event.target.value.replace(/\D/g, '') })} placeholder="Contoh: 50.000.000" />
             <small>Perkiraan dari percakapan, bukan plafon yang disetujui bank.</small>
           </div>
           <div className="credit-field">
-            <Label htmlFor="credit-follow-up-interest">Minat saat ini</Label>
+            <Label htmlFor="credit-follow-up-interest">Minat saat ini <span className="credit-followup-required" aria-hidden="true">*</span></Label>
             <FilterMenuSelect id="credit-follow-up-interest" value={draft.interest_status} onValueChange={(interest_status) => setDraft({ ...draft, interest_status: interest_status as CreditFollowUpDraft['interest_status'] })} ariaLabel="Pilih tingkat minat calon debitur" searchable searchPlaceholder="Cari status minat…" className="credit-followup-select" options={interestOptions} />
           </div>
           <div className="credit-field">
-            <Label htmlFor="credit-follow-up-product">Produk yang dibahas <span>Opsional</span></Label>
+            <Label htmlFor="credit-follow-up-product">Produk yang dibahas <span className="credit-followup-optional">(Opsional)</span></Label>
             <FilterMenuSelect id="credit-follow-up-product" value={draft.product_name} onValueChange={(product_name) => setDraft({ ...draft, product_name })} ariaLabel="Pilih produk yang dibahas" placeholder={productsLoading ? 'Memuat produk…' : 'Pilih produk'} searchable searchPlaceholder="Cari nama produk…" className="credit-followup-select" options={productOptions} />
             {!productsLoading && products.length === 0 && <small>Belum ada produk aktif di Master Produk.</small>}
           </div>
           <div className="credit-field">
-            <Label htmlFor="credit-follow-up-agreement">Keputusan calon debitur</Label>
+            <Label htmlFor="credit-follow-up-agreement">Keputusan calon debitur <span className="credit-followup-required" aria-hidden="true">*</span></Label>
             <FilterMenuSelect id="credit-follow-up-agreement" value={draft.agreement_status} onValueChange={(agreement_status) => setDraft({ ...draft, agreement_status: agreement_status as CreditFollowUpDraft['agreement_status'] })} ariaLabel="Pilih keputusan calon debitur" searchable searchPlaceholder="Cari keputusan…" className="credit-followup-select" options={agreementOptions} />
             <small>Sepakat berarti bersedia melanjutkan proses pengajuan, belum berarti kredit sudah cair.</small>
           </div>
           <div className="credit-field">
-            <Label htmlFor="credit-follow-up-result">Catatan percakapan</Label>
+            <Label htmlFor="credit-follow-up-result">Catatan percakapan <span className="credit-followup-required" aria-hidden="true">*</span></Label>
             <Textarea id="credit-follow-up-result" rows={3} maxLength={2000} value={draft.result} onChange={(event) => setDraft({ ...draft, result: event.target.value })} placeholder="Tuliskan respons atau hal penting dari percakapan." required />
           </div>
         </section>}
         <section className="credit-followup-section">
-          <div className="credit-followup-section-heading"><strong>{isPipeline ? 'Langkah berikutnya' : 'Tindak lanjut berikutnya'}</strong><span>{isPipeline ? 'Catat tindakan dan jadwal agar proses kredit terus bergerak.' : 'Isi jika masih perlu menghubungi kembali.'}</span></div>
+          <div className="credit-followup-section-heading"><strong>{isPipeline ? 'Survei berikutnya' : 'Tindak lanjut berikutnya'} {isPipeline && <span className="credit-followup-section-optional">(Opsional)</span>}</strong><span>{isPipeline ? 'Catat tindakan dan jadwal jika survei lanjutan diperlukan.' : '(Opsional) Isi jika masih perlu menghubungi kembali.'}</span></div>
           <div className="credit-followup-next-grid">
-            <div className="credit-field"><Label htmlFor="credit-follow-up-next-step">{isPipeline ? 'Tindakan berikutnya' : 'Rencana'}</Label><FilterMenuSelect id="credit-follow-up-next-step" value={nextStepChoice} onValueChange={(value) => setNextStepChoice(value)} ariaLabel="Pilih rencana tindak lanjut" placeholder={isPipeline ? 'Pilih tindakan berikutnya' : 'Pilih rencana'} className="credit-followup-select" options={activeNextStepOptions} /></div>
-            <div className="credit-field"><Label htmlFor="credit-follow-up-next-date">Jadwal</Label><Input id="credit-follow-up-next-date" type="date" value={draft.next_follow_up_date} onChange={(event) => setDraft({ ...draft, next_follow_up_date: event.target.value })} /></div>
-            {nextStepChoice === nextStepOther && <div className="credit-field credit-followup-next-custom"><Label htmlFor="credit-follow-up-next-step-other">Rencana lainnya</Label><Input id="credit-follow-up-next-step-other" value={customNextStep} onChange={(event) => setCustomNextStep(event.target.value)} maxLength={255} placeholder="Tulis rencana tindak lanjut" /></div>}
+            <div className="credit-field"><Label htmlFor="credit-follow-up-next-step">{isPipeline ? 'Tindakan berikutnya' : 'Rencana'} <span className="credit-followup-optional">(Opsional)</span></Label><FilterMenuSelect id="credit-follow-up-next-step" value={nextStepChoice} onValueChange={(value) => setNextStepChoice(value)} ariaLabel="Pilih rencana tindak lanjut" placeholder={isPipeline ? 'Pilih tindakan berikutnya' : 'Pilih rencana'} className="credit-followup-select" options={activeNextStepOptions} /></div>
+            <div className="credit-field"><Label htmlFor="credit-follow-up-next-date">Jadwal <span className="credit-followup-optional">(Opsional)</span></Label><Input id="credit-follow-up-next-date" type="date" value={draft.next_follow_up_date} onChange={(event) => setDraft({ ...draft, next_follow_up_date: event.target.value })} /></div>
+            {nextStepChoice === nextStepOther && <div className="credit-field credit-followup-next-custom"><Label htmlFor="credit-follow-up-next-step-other">Rencana lainnya <span className="credit-followup-required" aria-hidden="true">*</span></Label><Input id="credit-follow-up-next-step-other" value={customNextStep} onChange={(event) => setCustomNextStep(event.target.value)} maxLength={255} placeholder="Tulis rencana tindak lanjut" required /></div>}
           </div>
         </section>
         <SheetFooter className="credit-followup-sheet-footer">

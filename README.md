@@ -38,10 +38,7 @@ Rancangan produk dan kontrak API dicatat pada `docs/product/`.
 Konfigurasi environment disimpan di `api/.env` dan diabaikan Git. Periksa host, user, dan password MySQL di file tersebut. Nilai bawaan memakai MySQL pada `127.0.0.1:3306` dengan user `root` tanpa password.
 
 ```bash
-# Buat database Visitin beserta skema awal (MySQL harus sudah aktif)
-php database/run_migration_dpk.php
-
-# Terapkan migrasi aplikasi dan build React
+# Bootstrap database Visitin, jalankan semua migrasi, lalu build React
 npm run build
 
 # Jalankan PHP dengan front controller agar route seperti /login berfungsi
@@ -61,13 +58,10 @@ cd visitin-mvp-collection
 
 # 2. Edit api/.env untuk konfigurasi MySQL dan kredensial SSO dev bila tersedia
 
-# 3. Buat database Visitin satu kali
-php database/run_migration_dpk.php
-
-# 4. Terapkan migrasi tabel/kolom/index, lalu build React
+# 3. Buat database Visitin bila belum ada, terapkan semua migrasi, lalu build React
 npm run build
 
-# 5. Jalankan lokal
+# 4. Jalankan lokal
 php -S localhost:8080
 # Akses: http://localhost:8080/
 ```
@@ -77,6 +71,8 @@ php -S localhost:8080
 ### Build dan migrasi skema
 
 `npm run build` dari root repository menjalankan migrasi skema Visitin terlebih dahulu, lalu membuat `frontend/dist`. Dependency frontend dipasang saat pertama kali build atau saat `frontend/package-lock.json` berubah. Migrasi menyiapkan tabel dan menambah kolom/index yang belum ada; pada data PH lama, `created` yang kosong diberi tanggal snapshot `2026-11-30` satu kali agar rekening tetap bisa ditampilkan. Migrasi menolak koneksi jika nama database tidak sama dengan `DB_NAME`, tidak mengandung `visitin`, atau terdeteksi sebagai Monbis. Atur `PHP_CLI` jika PHP CLI tidak tersedia di `PATH` (contoh Windows: `C:\xampp\php\php.exe`; aaPanel biasanya mendeteksinya otomatis).
+
+`npm run db:migrate` adalah satu perintah untuk membuat database Visitin bila belum ada, lalu menjalankan seluruh migrasi yang terdaftar di `database/run_build_migrations.php` sesuai urutan dependensinya. Perintah ini aman dijalankan ulang. Daftarkan setiap skema atau perubahan migrasi baru di runner tersebut. `npm run build` menjalankan alur database yang sama sebelum membuat `frontend/dist`.
 
 ```bash
 npm run build           # Migrasi DB Visitin, lalu build FE

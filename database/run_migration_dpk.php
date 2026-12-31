@@ -7,6 +7,12 @@ $port = env('DB_PORT', '3306');
 $user = env('DB_USER', 'root');
 $pass = env('DB_PASS', '');
 $name = env('DB_NAME', 'visitin_ao_native_local');
+$normalizedDatabaseName = strtolower(trim((string) $name));
+if (!preg_match('/^[a-z0-9_]+$/i', (string) $name)
+    || !str_contains($normalizedDatabaseName, 'visitin')
+    || str_contains($normalizedDatabaseName, 'monbis')) {
+    throw new RuntimeException('Bootstrap database dibatalkan: DB_NAME harus database Visitin dan bukan Monbis.');
+}
 
 $server = new PDO(
     "mysql:host={$host};port={$port};charset=utf8mb4",
@@ -23,6 +29,10 @@ $db = new PDO(
     $pass,
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
 );
+$connectedDatabase = (string) $db->query('SELECT DATABASE()')->fetchColumn();
+if ($connectedDatabase !== (string) $name) {
+    throw new RuntimeException('Bootstrap database dibatalkan: database yang terhubung tidak sama dengan DB_NAME.');
+}
 
 function tableExists(PDO $db, string $table): bool
 {
