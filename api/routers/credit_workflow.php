@@ -75,6 +75,12 @@ switch ($action) {
         $creditWorkflow = new CreditWorkflowController();
         $creditWorkflow->saveRealizationMode(readJsonBody());
         break;
+    case 'credit_workflow_pipeline_recommendations':
+        if ($request_method !== 'GET') sendResponse(405, 'Method harus GET.', null);
+        $token = AuthMiddleware::require();
+        $creditWorkflow = new CreditWorkflowController();
+        $creditWorkflow->pipelineRecommendations($_GET, $token);
+        break;
     case 'credit_workflow_assign':
         if ($request_method !== 'POST') sendResponse(405, 'Method harus POST.', null);
         AuthMiddleware::require();

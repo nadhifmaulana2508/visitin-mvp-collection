@@ -211,7 +211,11 @@ export function CreditFollowUpSheet({ open, onOpenChange, customerName, phaseLab
     return options
   }, [draft.product_name, products])
 
-  function formatAmount(value: string) { return value.replace(/\B(?=(\d{3})+(?!\d))/g, '.') }
+  function formatAmount(value: string) {
+    if (!value) return ''
+    const amount = Number(value)
+    return Number.isFinite(amount) ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount) : ''
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

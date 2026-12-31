@@ -22,6 +22,38 @@ export type CreditRealizationModeSettings = {
   forced_off: boolean
   history: Array<{ mode: CreditRealizationMode; changed_by: string; changed_at: string }>
 }
+export type CreditPipelineRecommendationMetric = {
+  noa_target: number
+  plafon_closing: string
+  noa_sudah: number
+  nominal_sudah: string
+  persentase_sudah: string
+  noa_lunas: number
+  nominal_lunas: string
+  noa_belum_lunas: number
+  sisa_belum_lunas: string
+  plafon_belum_lunas: string
+  noa_topup: number
+  os_topup: string
+  noa_retensi: number
+  os_retensi: string
+  noa_drop: number
+  os_drop: string
+}
+export type CreditPipelineRecommendationItem = CreditPipelineRecommendationMetric & {
+  kode_cabang: string | null
+  nama_kantor: string | null
+  group_code: string | null
+  group_label: string | null
+}
+export type CreditPipelineRecommendationResponse = {
+  period: { tahun_jt: number; closing_date: string; actual_date: string; target_start_date: string; target_end_date_exclusive: string }
+  filters: { breakdown_by: 'CABANG' | 'KANKAS' | 'AO'; kolektibilitas: string[]; kode_kantor: string | null }
+  scope: { type: string; office_codes: string[]; region_name: string | null }
+  summary: CreditPipelineRecommendationMetric
+  items: CreditPipelineRecommendationItem[]
+  total: number
+}
 export type CreditReferral = {
   id: number
   customer_name: string
@@ -206,6 +238,8 @@ export const saveCreditRealizationAccount = (basePath: string, body: { referral_
   request<{ no_rekening: string; realization_checked_at: string | null; realization_match: CreditRealizationMatch | null; simulation?: boolean; check_status: 'MATCHED' | 'NOT_FOUND' | 'ERROR' | 'FINALIZED' | 'RECENTLY_CHECKED' | 'WAITING_COMMITTEE' | 'NO_ACCOUNT' | 'DISABLED' | 'SIMULATED_MATCH' | 'SIMULATED_NOT_FOUND' | 'SIMULATED_ERROR' }>(basePath, 'realization_account_save', { body })
 export const loadCreditRealizationMode = (basePath: string) => request<CreditRealizationModeSettings>(basePath, 'realization_mode')
 export const saveCreditRealizationMode = (basePath: string, mode: CreditRealizationMode) => request<{ mode: CreditRealizationMode }>(basePath, 'realization_mode_save', { body: { mode } })
+export const loadCreditPipelineRecommendations = (basePath: string, query: { closing_date: string; actual_date?: string; breakdown_by: 'CABANG' | 'KANKAS' | 'AO'; kolektibilitas: string; kode_kantor?: string }) =>
+  request<CreditPipelineRecommendationResponse>(basePath, 'pipeline_recommendations', { query })
 export async function loadCreditAos(basePath: string, kodeKantor: string) {
   const items = await request<CreditWorkflowAo[]>(basePath, 'master_pegawai_ao', {
     query: { kode_kantor: kodeKantor, group_jabatan: 'AO Kredit', tipe: 'kredit' },

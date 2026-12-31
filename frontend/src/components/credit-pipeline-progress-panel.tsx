@@ -26,11 +26,12 @@ type Props = {
   onAddFollowUp: () => void
   onCompleteSurvey: () => void
   onUpdated: () => Promise<void>
+  onSimulationComplete: (status: string) => void
 }
 
 type DecisionPhase = 'ANALISIS' | 'KOMITE'
 
-export function CreditPipelineProgressPanel({ referralId, surveyCompletedAt, surveyFollowUpCount, analysis, committee, realizationAccountNo, realizationCheckedAt, realizationMatch, realizationMode = 'UJI_COBA', finalOutcome, canCompleteSurvey, surveySaving, canDecide, canManageRealization, basePath, onAddFollowUp, onCompleteSurvey, onUpdated }: Props) {
+export function CreditPipelineProgressPanel({ referralId, surveyCompletedAt, surveyFollowUpCount, analysis, committee, realizationAccountNo, realizationCheckedAt, realizationMatch, realizationMode = 'UJI_COBA', finalOutcome, canCompleteSurvey, surveySaving, canDecide, canManageRealization, basePath, onAddFollowUp, onCompleteSurvey, onUpdated, onSimulationComplete }: Props) {
   const [decisionPhase, setDecisionPhase] = useState<DecisionPhase | null>(null)
   const [busy, setBusy] = useState(false)
   const [accountNo, setAccountNo] = useState(realizationAccountNo || '')
@@ -56,6 +57,7 @@ export function CreditPipelineProgressPanel({ referralId, surveyCompletedAt, sur
       setAccountNo(result.no_rekening)
       if (result.simulation) {
         setSimulationResult({ status: result.check_status, match: result.realization_match })
+        onSimulationComplete(result.check_status)
         toast.success('Simulasi selesai', { description: 'Tidak ada data prospek yang diubah.' })
         return
       }
@@ -111,7 +113,7 @@ export function CreditPipelineProgressPanel({ referralId, surveyCompletedAt, sur
   const displayMatch = realizationMatch || simulationResult?.match || null
 
   return <section className="credit-record-section credit-pipeline-progress">
-    <details className="credit-pipeline-accordion">
+    <details className="credit-pipeline-accordion" open>
       <summary><span>Detail tahapan pipeline</span><span className="credit-pipeline-accordion-icon"><ChevronDown size={14} aria-hidden="true" /></span></summary>
       <ol className="credit-pipeline-subtrack">
         <li className={`credit-pipeline-substep is-${surveyDone ? 'done' : 'current'}`}>

@@ -106,6 +106,17 @@ class CreditWorkflowController
                 && $this->canSeeBranch($user, (string)$referral['kode_kantor']));
     }
 
+    private function normalizeCreditAmount(string $amountInput): ?string
+    {
+        $amountInput = trim($amountInput);
+        if ($amountInput === '') return null;
+        // PDO returns whole-rupiah DECIMAL values with a trailing .00. Remove
+        // that decimal suffix before stripping Indonesian grouping separators.
+        $amountInput = preg_replace('/\.00$/', '', $amountInput) ?? $amountInput;
+        $digits = preg_replace('/\D/', '', $amountInput) ?? '';
+        return $digits !== '' && strlen($digits) <= 18 ? $digits : null;
+    }
+
     private function getReferral(int $id): array
     {
         $stmt = $this->db->prepare('SELECT r.*, k.nama_kantor, rk.nama_kantor AS referrer_branch_name FROM credit_referrals r LEFT JOIN kode_kantor k ON k.kode_kantor COLLATE utf8mb4_unicode_ci = r.kode_kantor COLLATE utf8mb4_unicode_ci LEFT JOIN kode_kantor rk ON rk.kode_kantor COLLATE utf8mb4_unicode_ci = r.referrer_office_code COLLATE utf8mb4_unicode_ci WHERE r.id = :id LIMIT 1');
@@ -593,8 +604,8 @@ class CreditWorkflowController
         if (strlen($reason) > 500) sendResponse(400, 'Kebutuhan atau alasan referal maksimal 500 karakter.', null);
         $estimatedAmount = null;
         if ($amountInput !== '') {
-            $normalizedAmount = preg_replace('/\D/', '', $amountInput) ?? '';
-            if ($normalizedAmount === '' || strlen($normalizedAmount) > 18) sendResponse(400, 'Perkiraan kebutuhan kredit tidak valid.', null);
+            $normalizedAmount = $this->normalizeCreditAmount($amountInput);
+            if ($normalizedAmount === null) sendResponse(400, 'Perkiraan kebutuhan kredit tidak valid.', null);
             $estimatedAmount = $normalizedAmount . '.00';
         }
 
@@ -741,6 +752,68 @@ class CreditWorkflowController
         sendResponse(200, 'Agenda AO berhasil dimuat.', ['items' => $rows]);
     }
 
+    public function pipelineRecommendations(array $query, string $token): void
+    {
+        $user = $this->actor();
+        if (!$this->hasAccess($user, 'can_view_credit_pipeline')) sendResponse(403, 'Akun ini belum memiliki akses ke Pipeline Kredit.', null);
+        $closingDate = trim((string)($query['closing_date'] ?? ''));
+        $actualDate = trim((string)($query['actual_date'] ?? ''));
+        $dateIsValid = static function (string $value): bool {
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) return false;
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+            $errors = DateTimeImmutable::getLastErrors();
+            return $date instanceof DateTimeImmutable
+                && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))
+                && $date->format('Y-m-d') === $value;
+        };
+        if (!$dateIsValid($closingDate) || substr($closingDate, 5) !== '12-31') sendResponse(400, 'Tanggal closing wajib 31 Desember dalam format YYYY-MM-DD.', null);
+        if ($actualDate !== '' && (!$dateIsValid($actualDate) || $actualDate < $closingDate)) sendResponse(400, 'Tanggal actual tidak valid atau lebih awal dari closing.', null);
+        $breakdownBy = strtoupper(trim((string)($query['breakdown_by'] ?? 'CABANG')));
+        if (!in_array($breakdownBy, ['CABANG', 'KANKAS', 'AO'], true)) sendResponse(400, 'Breakdown harus CABANG, KANKAS, atau AO.', null);
+        $collectibility = strtoupper(str_replace(' ', '', trim((string)($query['kolektibilitas'] ?? 'L,DP'))));
+        $collectibilityParts = array_values(array_unique(array_filter(explode(',', $collectibility))));
+        if (!$collectibilityParts || array_diff($collectibilityParts, ['L', 'DP'])) sendResponse(400, 'Kolektibilitas hanya boleh L dan/atau DP.', null);
+        $officeCode = trim((string)($query['kode_kantor'] ?? ''));
+        if ($officeCode !== '' && !preg_match('/^(000|00[1-9]|01[0-9]|02[0-8])$/', $officeCode)) sendResponse(400, 'Kode kantor harus 000 atau kode kantor 001–028.', null);
+        if ($token === '' || $token === 'session-authenticated') sendResponse(401, 'Token pegawai tidak tersedia untuk Bank API.', null);
+
+        $baseUrl = rtrim(trim((string)env('BANK_API_BASE_URL', env('SSO_API_BASE', ''))), '/');
+        $app = trim((string)env('BANK_API_APP', env('SSO_APP_CODE', '')));
+        $appToken = trim((string)env('BANK_API_APP_TOKEN', env('SSO_APP_TOKEN', '')));
+        if ($baseUrl === '' || !filter_var($baseUrl, FILTER_VALIDATE_URL) || $app === '' || $appToken === '') {
+            sendResponse(503, 'Koneksi Bank API belum dikonfigurasi di server Visitin.', null);
+        }
+        $params = [
+            'closing_date' => $closingDate,
+            'breakdown_by' => $breakdownBy,
+            'kolektibilitas' => implode(',', $collectibilityParts),
+        ];
+        if ($actualDate !== '') $params['actual_date'] = $actualDate;
+        if ($officeCode !== '') $params['kode_kantor'] = $officeCode;
+        try {
+            $response = httpRequest('GET', $baseUrl . '/api/v1/visitin/pipeline/rekomendasi?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986), null, [
+                'App: ' . $app,
+                'X-App-Token: ' . $appToken,
+                'Authorization: Bearer ' . $token,
+                'Accept: application/json',
+            ]);
+        } catch (Throwable $error) {
+            error_log('Visitin pipeline recommendation API failed: ' . $error->getMessage());
+            sendResponse(503, 'Bank API rekomendasi pipeline belum dapat dihubungi.', null);
+        }
+        $httpStatus = (int)($response['status'] ?? 0);
+        $body = is_array($response['body'] ?? null) ? $response['body'] : [];
+        $bodyStatus = is_numeric($body['status'] ?? null) ? (int)$body['status'] : 0;
+        if ($httpStatus < 200 || $httpStatus >= 300 || $bodyStatus < 200 || $bodyStatus >= 300 || !is_array($body['data'] ?? null)) {
+            $message = trim((string)($body['message'] ?? ''));
+            error_log('Visitin pipeline recommendation API returned HTTP ' . $httpStatus . ' / API ' . $bodyStatus . ($message !== '' ? ': ' . $message : ''));
+            $effectiveStatus = $bodyStatus >= 400 ? $bodyStatus : $httpStatus;
+            $status = in_array($effectiveStatus, [400, 401, 403, 404], true) ? $effectiveStatus : ($effectiveStatus >= 500 || $effectiveStatus === 0 ? 503 : 502);
+            sendResponse($status, $message !== '' ? $message : 'Data rekomendasi pipeline gagal dimuat dari Bank API.', null);
+        }
+        sendResponse(200, trim((string)($body['message'] ?? 'Data rekomendasi pipeline berhasil dimuat.')), $body['data']);
+    }
+
     private function statusLabel(array $referral): string
     {
         if (($referral['final_outcome'] ?? '') === 'KREDIT_TERJADI') return 'KREDIT_TERJADI';
@@ -858,8 +931,8 @@ class CreditWorkflowController
         $amountInput = trim((string)($input['requested_amount'] ?? ''));
         $requestedAmount = null;
         if ($amountInput !== '') {
-            $normalizedAmount = preg_replace('/\D/', '', $amountInput) ?? '';
-            if ($normalizedAmount === '' || strlen($normalizedAmount) > 18) sendResponse(400, 'Plafond kebutuhan tidak valid.', null);
+            $normalizedAmount = $this->normalizeCreditAmount($amountInput);
+            if ($normalizedAmount === null) sendResponse(400, 'Plafond kebutuhan tidak valid.', null);
             $requestedAmount = $normalizedAmount . '.00';
         }
         $pipelineIssue = trim((string)($input['pipeline_issue'] ?? ''));

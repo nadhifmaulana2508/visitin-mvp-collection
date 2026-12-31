@@ -1961,6 +1961,36 @@
 .credit-realization-mode-history time { color: var(--muted-foreground); }
 .credit-realization-match > .pill-badge { grid-column: 1 / -1; width: fit-content; }
 @media (max-width: 640px) { .credit-realization-settings-footer { align-items: stretch; flex-direction: column; } .credit-realization-mode-history > div { grid-template-columns: auto 1fr; } .credit-realization-mode-history time { grid-column: 2; } }
+.credit-recommendations-page { min-width: 0; }
+.credit-recommendations-filters { display: grid; grid-template-columns: repeat(5, minmax(120px, 1fr)) auto; align-items: end; gap: 10px; border: 1px solid var(--border); border-radius: 11px; padding: 13px; background: var(--card); }
+.credit-recommendations-filters > label { display: grid; gap: 5px; color: var(--muted-foreground); font-size: 11px; font-weight: 600; }
+.credit-recommendations-filters > label small { color: var(--muted-foreground); font-size: 9px; font-weight: 400; }
+.credit-recommendations-filters input,.credit-recommendations-filters select { width: 100%; min-width: 0; height: 36px; border: 1px solid var(--border); border-radius: 7px; padding: 0 9px; color: var(--foreground); background: var(--card); font-size: 11px; }
+.credit-recommendations-filters > button { height: 36px; font-size: 11px; }
+.credit-recommendations-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--border); border-radius: 11px; background: var(--card); }
+.credit-recommendations-summary article { display: grid; gap: 7px; min-width: 0; padding: 15px; }
+.credit-recommendations-summary article + article { border-left: 1px solid var(--border); }
+.credit-recommendations-summary article > span { display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 11px; }
+.credit-recommendations-summary article > span svg { color: var(--primary); }
+.credit-recommendations-summary article > strong { font-size: 20px; font-weight: 680; }
+.credit-recommendations-summary article > small { overflow-wrap: anywhere; color: var(--muted-foreground); font-size: 11px; }
+.credit-recommendations-table-wrap { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 11px; background: var(--card); }
+.credit-recommendations-table-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 15px; }
+.credit-recommendations-table-heading h2 { margin: 0; font-size: 14px; }
+.credit-recommendations-table-heading p { margin: 3px 0 0; color: var(--muted-foreground); font-size: 11px; }
+.credit-recommendations-table-heading > span { color: var(--muted-foreground); font-size: 11px; }
+.credit-recommendations-table-scroll { overflow-x: auto; }
+.credit-recommendations-table-scroll table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+.credit-recommendations-table-scroll th { padding: 10px; color: var(--muted-foreground); background: color-mix(in srgb, var(--muted) 45%, var(--card)); font-size: 10px; font-weight: 650; text-align: left; }
+.credit-recommendations-table-scroll td { border-top: 1px solid var(--border); padding: 10px; font-size: 11px; }
+.credit-recommendations-table-scroll td > small { display: block; margin-top: 3px; color: var(--muted-foreground); font-size: 10px; }
+.credit-recommendations-table-scroll .credit-recommendations-empty { padding: 32px 12px; color: var(--muted-foreground); text-align: center; }
+.credit-recommendations-table-wrap > footer { border-top: 1px solid var(--border); padding: 10px 15px; color: var(--muted-foreground); font-size: 10px; }
+.credit-recommendations-error { display: flex; align-items: center; gap: 11px; border: 1px solid color-mix(in srgb, #ef4444 25%, var(--border)); border-radius: 10px; padding: 15px; color: #b91c1c; background: color-mix(in srgb, #ef4444 5%, var(--card)); }
+.credit-recommendations-error > div { flex: 1; min-width: 0; }
+.credit-recommendations-error p { margin: 4px 0 0; font-size: 11px; }
+@media (max-width: 980px) { .credit-recommendations-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } .credit-recommendations-filters > button { grid-column: 3; } }
+@media (max-width: 640px) { .credit-recommendations-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .credit-recommendations-filters > button { grid-column: span 2; } .credit-recommendations-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .credit-recommendations-summary article:nth-child(3) { border-left: 0; border-top: 1px solid var(--border); } .credit-recommendations-summary article:nth-child(4) { border-top: 1px solid var(--border); } .credit-recommendations-error { align-items: flex-start; flex-wrap: wrap; } }
 .credit-pipeline-end-survey-button { min-height: 32px; gap: 6px; padding-inline: 11px; font-weight: 600; }
 .credit-pipeline-document-detail { display: grid; gap: 3px; min-width: 0; }
 .credit-pipeline-document-detail a { display: flex; align-items: center; gap: 5px; overflow-wrap: anywhere; color: var(--primary); font-size: 11px; }

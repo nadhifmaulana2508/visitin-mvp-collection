@@ -39,6 +39,7 @@ const CreditRealizationSettingsPage = lazy(() => import('@/pages/credit-realizat
 const AuditLogPage = lazy(() => import('@/pages/audit-log-page').then((module) => ({ default: module.AuditLogPage })))
 const CollectionPhClosingDataPage = lazy(() => import('@/pages/collection-ph-closing-data-page').then((module) => ({ default: module.CollectionPhClosingDataPage })))
 const CreditWorkflowPage = lazy(() => import('@/pages/credit-workflow-page').then((module) => ({ default: module.CreditWorkflowPage })))
+const CreditPipelineRecommendationsPage = lazy(() => import('@/pages/credit-pipeline-recommendations-page').then((module) => ({ default: module.CreditPipelineRecommendationsPage })))
 const CreditProductsPage = lazy(() => import('@/pages/credit-products-page').then((module) => ({ default: module.CreditProductsPage })))
 
 function AppRouteShell() {
@@ -206,6 +207,7 @@ function App() {
               <Route path="credit/referrals" element={<CreditReferralGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditReferralGuard>} />
               <Route path="credit/referrals/:referralId" element={<CreditReferralGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditReferralGuard>} />
               <Route path="credit/pipeline" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditPipelineGuard>} />
+              <Route path="credit/pipeline-recommendations" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditPipelineRecommendationsPage /></Suspense></CreditPipelineGuard>} />
               <Route path="credit/pipeline/:referralId" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditPipelineGuard>} />
               <Route path="credit/agenda" element={appContext?.creditAccess?.canViewAgenda ? <Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
               <Route path="credit/products" element={<CreditProductsGuard><Suspense fallback={<RouteLoading />}><CreditProductsPage /></Suspense></CreditProductsGuard>} />
