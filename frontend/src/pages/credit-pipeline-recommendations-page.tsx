@@ -140,7 +140,6 @@ export function CreditPipelineRecommendationsPage() {
           enableSorting
           clientPagination={{ initialPageSize: 10, pageSizeOptions: [10, 25, 50], resultLabel: 'baris' }}
         />
-        {result?.scope && <footer className="credit-recommendations-scope">Ruang lingkup: {result.scope.type}{result.scope.region_name ? ` · ${result.scope.region_name}` : ''} · {result.scope.office_codes.length} kantor</footer>}
       </section>
     </>}
   </div>

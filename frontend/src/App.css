@@ -1979,7 +1979,6 @@
 .credit-recommendations-metric-cell { display: grid; gap: 3px; }
 .credit-recommendations-metric-cell > small { color: var(--muted-foreground); font-size: 10px; white-space: nowrap; }
 .credit-recommendations-empty { padding: 30px 12px; color: var(--muted-foreground); text-align: center; }
-.credit-recommendations-scope { border: 1px solid var(--border); border-top: 0; border-radius: 0 0 10px 10px; padding: 9px 12px; color: var(--muted-foreground); font-size: 10px; }
 .credit-recommendations-error { display: flex; align-items: center; gap: 11px; border: 1px solid color-mix(in srgb, #ef4444 25%, var(--border)); border-radius: 10px; padding: 15px; color: #b91c1c; background: color-mix(in srgb, #ef4444 5%, var(--card)); }
 .credit-recommendations-error > div { flex: 1; min-width: 0; }
 .credit-recommendations-error p { margin: 4px 0 0; font-size: 11px; }
