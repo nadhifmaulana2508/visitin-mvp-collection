@@ -848,7 +848,7 @@ export function CreditWorkflowPage() {
     const pipelineFollowUps = selected?.follow_ups?.filter((entry) => entry.phase === 'PIPELINE') ?? []
     const latestPreRacFollowUp = preRacFollowUps[0]
     const selectedAoName = selected?.assigned_name && selected.assigned_name !== selected.assigned_to ? selected.assigned_name : selected?.assigned_to ? 'Nama AO belum tersedia' : 'AO menunggu penugasan'
-    const selectedAoDetail = selected?.assigned_to ? `${selectedAoName} · ID: ${selected.assigned_to}` : selectedAoName
+    const selectedAoDetail = selected?.assigned_to ? `${selectedAoName} (${selected.assigned_to})` : selectedAoName
     const collectionItems = selected?.collection_items ?? []
     const collectionPackage = selected?.collection_package ?? null
     const collectionEligible = Boolean(latestPreRacFollowUp?.interest_status === 'BERMINAT' && latestPreRacFollowUp?.agreement_status === 'SEPAKAT' && latestPreRacFollowUp?.product_name && Number(latestPreRacFollowUp?.requested_amount || selected?.estimated_loan_amount) > 0)
@@ -929,7 +929,7 @@ export function CreditWorkflowPage() {
         </div>
         <div className="credit-record-body" data-mobile-tab={detailMobileTab}>
           <section className="credit-record-progress" aria-label="Tracking prospek">
-            <div className="credit-record-section-title"><h2>Tracking prospek</h2><p>Urutan dari pencatatan hingga Closing.</p></div>
+            <div className="credit-record-section-title"><h2>Tracking prospek</h2></div>
             <ol className="credit-record-timeline">
               <li className="credit-record-step credit-record-mobile-summary-step">
                 <span className="credit-record-step-marker credit-record-mobile-summary-icon" aria-hidden="true"><UserRound size={15} /></span>
@@ -946,7 +946,7 @@ export function CreditWorkflowPage() {
           </section>
           <div className="credit-record-content">
             <section className="credit-record-section">
-              <div className="credit-record-section-title"><h2>Informasi prospek</h2><p>Informasi yang diberikan saat prospek dicatat.</p></div>
+              <div className="credit-record-section-title"><h2>Informasi prospek</h2></div>
               <dl className="credit-record-info">
                 <div><dt>Nama calon debitur</dt><dd>{selected.customer_name}</dd></div>
                 <div><dt>Cabang tujuan</dt><dd>{selected.nama_kantor || selected.kode_kantor}</dd></div>
@@ -960,7 +960,6 @@ export function CreditWorkflowPage() {
                 <div><dt>Usaha atau pekerjaan</dt><dd>{selected.business_summary || 'Belum dicatat'}</dd></div>
                 <div><dt>Lokasi singkat</dt><dd>{selected.location_note || 'Belum dicatat'}</dd></div>
                 <div><dt>Penginput</dt><dd>{selected.referrer_name || selected.referrer_id}{selected.referrer_branch_name ? ` · ${selected.referrer_branch_name}` : ''}</dd></div>
-                <div><dt>Waktu pencatatan</dt><dd>{formatDateTime(selected.created_at)}</dd></div>
               </dl>
             </section>
             {selected.collection_package && <CreditCollectionPanel referralId={selected.id} items={collectionItems} pack={selected.collection_package} canWork={canWorkSelected} canReview={canReviewCollection} open={collectionOpen} onOpenChange={setCollectionOpen} onUpdated={reloadDetail} />}

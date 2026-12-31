@@ -1762,7 +1762,27 @@
 .credit-record-step-action { display: flex; width: fit-content; gap: 7px; margin-top: 9px; }
 .credit-record-info { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; margin: 0; }
 .credit-record-info > div { min-width: 0; padding: 12px 0; border-top: 1px solid var(--border); }
-.credit-record-info dd { margin: 5px 0 0; overflow-wrap: anywhere; font-size: 13px; font-weight: 550; line-height: 1.45; }
+.credit-record-info > div:first-child { border-top: 0; }
+.credit-record-info dt { color: var(--muted-foreground); font-size: 12px; font-weight: 450; line-height: 1.4; }
+.credit-record-info dd { margin: 5px 0 0; overflow-wrap: anywhere; color: var(--foreground); font-size: 14px; font-weight: 600; line-height: 1.45; }
+.credit-record-info > div:nth-child(1) dd,
+.credit-record-info > div:nth-child(3) dd,
+.credit-record-info > div:nth-child(5) dd { font-size: 15px; font-weight: 650; }
+@media (min-width: 768px) {
+  .credit-record-body { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .credit-record-progress > .credit-record-section-title,
+  .credit-record-content > .credit-record-section > .credit-record-section-title { display: none; }
+  .credit-record-content { display: flex; flex-direction: column; }
+  .credit-record-content > .credit-record-section:first-child { display: flex; flex: 1; flex-direction: column; }
+  .credit-record-progress { display: flex; flex-direction: column; padding: 22px 22px 24px; }
+  .credit-record-section-title { margin-bottom: 14px; }
+  .credit-record-timeline { flex: 1; align-content: space-between; }
+  .credit-record-step { padding-bottom: 14px; }
+  .credit-record-info { grid-template-columns: minmax(0, 1fr); }
+  .credit-record-content > .credit-record-section:first-child .credit-record-info { flex: 1; align-content: space-between; }
+  .credit-record-info > div { padding: 8px 0; }
+  .credit-record-info > div:first-child { padding-top: 0; }
+}
 .credit-record-decision { background: color-mix(in srgb, var(--muted) 35%, var(--card)); }
 .credit-record-decision .credit-field { max-width: 680px; }
 .credit-survey-completion-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
