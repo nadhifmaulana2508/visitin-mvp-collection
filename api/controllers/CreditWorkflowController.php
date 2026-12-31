@@ -102,7 +102,7 @@ class CreditWorkflowController
                 || ($referral['referrer_id'] ?? '') === $employeeId;
         }
         return ($referral['referrer_id'] ?? '') === $employeeId
-            || (($this->hasAccess($user, 'can_assign_credit_referral') || $this->hasAccess($user, 'can_decide_credit_rac'))
+            || (($this->hasAccess($user, 'can_assign_credit_referral') || $this->hasAccess($user, 'can_decide_credit_rac') || $this->hasAccess($user, 'can_upload_credit_pipeline_documents'))
                 && $this->canSeeBranch($user, (string)$referral['kode_kantor']));
     }
 
@@ -155,6 +155,10 @@ class CreditWorkflowController
                     if ($id !== '') $ids[$id] = true;
                 }
             }
+            foreach (['pipeline_analysis', 'pipeline_committee'] as $documentKey) {
+                $id = trim((string)($row[$documentKey]['uploaded_by'] ?? ''));
+                if ($id !== '') $ids[$id] = true;
+            }
         }
         $names = [];
         if ($ids) {
@@ -205,6 +209,9 @@ class CreditWorkflowController
                 }
                 unset($item);
             }
+            foreach (['pipeline_analysis', 'pipeline_committee'] as $documentKey) {
+                if (isset($row[$documentKey])) $row[$documentKey]['uploaded_by_name'] = $names[$row[$documentKey]['uploaded_by'] ?? ''] ?? null;
+            }
         }
         unset($row);
     }
@@ -225,6 +232,7 @@ class CreditWorkflowController
                 'can_decide_rac' => !empty($access['can_decide_credit_rac']),
                 'can_pipeline_follow_up' => !empty($access['can_follow_up_credit_pipeline']),
                 'can_finalize_pipeline' => !empty($access['can_finalize_credit_pipeline']),
+                'can_upload_pipeline_documents' => !empty($access['can_upload_credit_pipeline_documents']),
                 'is_credit_ao' => $this->isCreditAo($user),
             ],
         ]);
@@ -498,6 +506,18 @@ class CreditWorkflowController
         $followups = $this->db->prepare('SELECT * FROM credit_referral_followups WHERE referral_id = :id ORDER BY follow_up_date DESC, id DESC');
         $followups->execute([':id' => $id]);
         $referral['follow_ups'] = $followups->fetchAll(PDO::FETCH_ASSOC);
+        $photos = $this->db->prepare('SELECT id, follow_up_id, file_name FROM credit_referral_followup_photos WHERE referral_id = :id ORDER BY id');
+        $photos->execute([':id' => $id]);
+        $photosByFollowUp = [];
+        foreach ($photos->fetchAll(PDO::FETCH_ASSOC) as $photo) $photosByFollowUp[(string)$photo['follow_up_id']][] = ['id' => (int)$photo['id'], 'file_name' => (string)$photo['file_name']];
+        foreach ($referral['follow_ups'] as &$followUp) $followUp['photos'] = $photosByFollowUp[(string)$followUp['id']] ?? [];
+        unset($followUp);
+        $analyses = $this->db->prepare('SELECT id, file_name, mime_type, analysis_note, uploaded_by, uploaded_at FROM credit_referral_pipeline_analyses WHERE referral_id = :id ORDER BY uploaded_at DESC, id DESC LIMIT 1');
+        $analyses->execute([':id' => $id]);
+        $referral['pipeline_analysis'] = $analyses->fetch(PDO::FETCH_ASSOC) ?: null;
+        $committee = $this->db->prepare('SELECT referral_id, file_name, mime_type, committee_note, uploaded_by, uploaded_at FROM credit_referral_pipeline_committees WHERE referral_id = :id LIMIT 1');
+        $committee->execute([':id' => $id]);
+        $referral['pipeline_committee'] = $committee->fetch(PDO::FETCH_ASSOC) ?: null;
         $package = $this->db->prepare('SELECT p.* FROM credit_referral_collection_packages p WHERE p.referral_id = :id LIMIT 1');
         $package->execute([':id' => $id]);
         $collection = $package->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -552,12 +572,12 @@ class CreditWorkflowController
         $method = strtoupper(trim((string)($input['method'] ?? '')));
         $allowedMethods = ['TELEPON', 'WHATSAPP', 'KUNJUNGAN', 'LAINNYA'];
         $result = trim((string)($input['result'] ?? ''));
-        $interestStatus = strtoupper(trim((string)($input['interest_status'] ?? '')));
-        $agreementStatus = strtoupper(trim((string)($input['agreement_status'] ?? '')));
+        $interestStatus = $phase === 'PIPELINE' ? '' : strtoupper(trim((string)($input['interest_status'] ?? '')));
+        $agreementStatus = $phase === 'PIPELINE' ? '' : strtoupper(trim((string)($input['agreement_status'] ?? '')));
         $allowedInterestStatuses = ['BERMINAT', 'MEMPERTIMBANGKAN', 'TIDAK_BERMINAT', 'BELUM_DIKETAHUI'];
         $allowedAgreementStatuses = ['BELUM_DIPUTUSKAN', 'SEPAKAT', 'TIDAK_SEPAKAT'];
         if (!in_array($method, $allowedMethods, true) || $result === '') sendResponse(400, 'Metode dan hasil follow-up wajib diisi.', null);
-        if (!in_array($interestStatus, $allowedInterestStatuses, true) || !in_array($agreementStatus, $allowedAgreementStatuses, true)) {
+        if ($phase !== 'PIPELINE' && (!in_array($interestStatus, $allowedInterestStatuses, true) || !in_array($agreementStatus, $allowedAgreementStatuses, true))) {
             sendResponse(400, 'Pilih status minat dan keputusan calon debitur.', null);
         }
         $productName = trim((string)($input['product_name'] ?? ''));
@@ -570,24 +590,238 @@ class CreditWorkflowController
             if ($normalizedAmount === '' || strlen($normalizedAmount) > 18) sendResponse(400, 'Plafond kebutuhan tidak valid.', null);
             $requestedAmount = $normalizedAmount . '.00';
         }
+        $pipelineIssue = trim((string)($input['pipeline_issue'] ?? ''));
+        if (strlen($pipelineIssue) > 2000) sendResponse(400, 'Catatan kendala maksimal 2000 karakter.', null);
+        $photos = $input['photos'] ?? [];
+        if (!is_array($photos) || count($photos) > 3) sendResponse(400, 'Maksimal 3 foto survey untuk satu follow-up.', null);
+        if ($photos && ($phase !== 'PIPELINE' || $method !== 'KUNJUNGAN')) sendResponse(400, 'Foto hanya dapat dilampirkan pada kunjungan di fase pipeline.', null);
+        $validatedPhotos = [];
+        $totalPhotoBytes = 0;
+        foreach ($photos as $photo) {
+            if (!is_array($photo)) sendResponse(400, 'Format foto survey tidak valid.', null);
+            $mime = strtolower(trim((string)($photo['mime_type'] ?? '')));
+            if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) sendResponse(400, 'Foto survey harus berupa JPG, PNG, atau WebP.', null);
+            $encoded = (string)($photo['data_url'] ?? '');
+            $payload = preg_replace('/^data:[^;]+;base64,/', '', $encoded) ?? '';
+            $binary = base64_decode($payload, true);
+            if (!is_string($binary) || strlen($binary) > 1300000) sendResponse(400, 'Ukuran foto survey melebihi batas setelah dikompresi.', null);
+            $actualMime = (new finfo(FILEINFO_MIME_TYPE))->buffer($binary);
+            if ($actualMime !== $mime) sendResponse(400, 'Jenis file foto tidak cocok dengan isi file.', null);
+            $totalPhotoBytes += strlen($binary);
+            if ($totalPhotoBytes > 3900000) sendResponse(400, 'Total ukuran foto survey terlalu besar.', null);
+            $name = trim((string)($photo['file_name'] ?? 'Foto survey.jpg'));
+            $name = preg_replace('/[\x00-\x1F\x7F]/u', '', $name) ?: 'Foto survey.jpg';
+            $validatedPhotos[] = ['binary' => $binary, 'mime' => $mime, 'name' => function_exists('mb_substr') ? mb_substr($name, 0, 200, 'UTF-8') : substr($name, 0, 200)];
+        }
         $stmt = $this->db->prepare('INSERT INTO credit_referral_followups
-            (referral_id, follow_up_date, method, phase, result, interest_status, product_name, agreement_status, requested_amount, next_step, next_follow_up_date, created_by)
-            VALUES (:id, :date, :method, :phase, :result, :interest_status, :product_name, :agreement_status, :requested_amount, :step, :next_date, :by)');
-        $stmt->execute([
-            ':id' => $id,
-            ':date' => $input['follow_up_date'] ?? date('Y-m-d'),
-            ':method' => $method,
-            ':phase' => $phase,
-            ':result' => $result,
-            ':interest_status' => $interestStatus,
-            ':product_name' => $productName !== '' ? $productName : null,
-            ':agreement_status' => $agreementStatus,
-            ':requested_amount' => $requestedAmount,
-            ':step' => trim((string)($input['next_step'] ?? '')) ?: null,
-            ':next_date' => trim((string)($input['next_follow_up_date'] ?? '')) ?: null,
-            ':by' => $user['employee_id'],
-        ]);
-        sendResponse(201, 'Follow-up berhasil disimpan.', ['id' => (int)$this->db->lastInsertId()]);
+            (referral_id, follow_up_date, method, phase, result, interest_status, product_name, agreement_status, requested_amount, next_step, next_follow_up_date, pipeline_issue, created_by)
+            VALUES (:id, :date, :method, :phase, :result, :interest_status, :product_name, :agreement_status, :requested_amount, :step, :next_date, :pipeline_issue, :by)');
+        $savedFiles = [];
+        $followUpId = 0;
+        try {
+            $this->db->beginTransaction();
+            $stmt->execute([
+                ':id' => $id,
+                ':date' => $input['follow_up_date'] ?? date('Y-m-d'),
+                ':method' => $method,
+                ':phase' => $phase,
+                ':result' => $result,
+                ':interest_status' => $phase === 'PIPELINE' ? null : $interestStatus,
+                ':product_name' => $phase === 'PIPELINE' ? null : ($productName !== '' ? $productName : null),
+                ':agreement_status' => $phase === 'PIPELINE' ? null : $agreementStatus,
+                ':requested_amount' => $phase === 'PIPELINE' ? null : $requestedAmount,
+                ':step' => trim((string)($input['next_step'] ?? '')) ?: null,
+                ':next_date' => trim((string)($input['next_follow_up_date'] ?? '')) ?: null,
+                ':pipeline_issue' => $phase === 'PIPELINE' && $pipelineIssue !== '' ? $pipelineIssue : null,
+                ':by' => $user['employee_id'],
+            ]);
+            $followUpId = (int)$this->db->lastInsertId();
+            if ($validatedPhotos) {
+                $folder = __DIR__ . '/../../uploads/credit_followup';
+                if (!is_dir($folder) && !mkdir($folder, 0755, true) && !is_dir($folder)) throw new RuntimeException('Folder foto survey tidak dapat dibuat.');
+                $photoInsert = $this->db->prepare('INSERT INTO credit_referral_followup_photos (referral_id, follow_up_id, file_path, file_name, created_by) VALUES (:referral_id, :follow_up_id, :path, :name, :by)');
+                foreach ($validatedPhotos as $photo) {
+                    $extension = match ($photo['mime']) { 'image/jpeg' => 'jpg', 'image/png' => 'png', default => 'webp' };
+                    $storedName = 'followup_' . $id . '_' . $followUpId . '_' . bin2hex(random_bytes(8)) . '.' . $extension;
+                    $absolutePath = $folder . '/' . $storedName;
+                    if (file_put_contents($absolutePath, $photo['binary']) === false) throw new RuntimeException('Foto survey gagal disimpan.');
+                    $savedFiles[] = $absolutePath;
+                    $photoInsert->execute([':referral_id' => $id, ':follow_up_id' => $followUpId, ':path' => 'uploads/credit_followup/' . $storedName, ':name' => $photo['name'], ':by' => $user['employee_id']]);
+                }
+            }
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            foreach ($savedFiles as $file) if (is_file($file)) @unlink($file);
+            error_log('Credit pipeline follow-up save failed: ' . $error->getMessage());
+            sendResponse(500, 'Follow-up atau foto survey gagal disimpan.', null);
+        }
+        sendResponse(201, 'Follow-up berhasil disimpan.', ['id' => $followUpId]);
+    }
+
+    public function completeSurvey(array $input): void
+    {
+        $user = $this->actor();
+        $id = (int)($input['referral_id'] ?? 0);
+        $referral = $this->requireReferralAccess($id, $user);
+        $this->requireAssignedAo($referral, $user, 'can_follow_up_credit_pipeline');
+        if (($referral['rac_result'] ?? '') !== 'LOLOS' || !empty($referral['final_outcome'])) sendResponse(400, 'Fase survei hanya dapat diakhiri pada prospek pipeline yang masih aktif.', null);
+        if (!empty($referral['survey_completed_at'])) sendResponse(409, 'Fase survei sudah diakhiri.', null);
+        $followUps = $this->db->prepare("SELECT COUNT(*) FROM credit_referral_followups WHERE referral_id = :id AND phase = 'PIPELINE'");
+        $followUps->execute([':id' => $id]);
+        if ((int)$followUps->fetchColumn() < 1) sendResponse(400, 'Catat minimal satu tindak lanjut pipeline sebelum mengakhiri fase survei.', null);
+        $update = $this->db->prepare('UPDATE credit_referrals SET survey_completed_at = NOW(), survey_completed_by = :by, updated_at = NOW() WHERE id = :id AND survey_completed_at IS NULL');
+        $update->execute([':by' => $user['employee_id'], ':id' => $id]);
+        if ($update->rowCount() !== 1) sendResponse(409, 'Fase survei sudah diakhiri oleh pengguna lain.', null);
+        sendResponse(200, 'Fase survei diakhiri. AO dapat melanjutkan proses pipeline kredit.', null);
+    }
+
+    private function removePipelineDocumentFile(?string $relativePath): void
+    {
+        if (!$relativePath) return;
+        foreach (['credit_pipeline_analysis', 'credit_pipeline_committee'] as $folderKey) {
+            $prefix = 'uploads/' . $folderKey . '/';
+            if (!str_starts_with($relativePath, $prefix)) continue;
+            $root = realpath(__DIR__ . '/../../uploads/' . $folderKey);
+            $path = realpath(__DIR__ . '/../../' . $relativePath);
+            if ($root && $path && str_starts_with($path, $root . DIRECTORY_SEPARATOR) && is_file($path)) @unlink($path);
+            return;
+        }
+    }
+
+    private function savePipelineDocument(array $input, string $kind): void
+    {
+        $user = $this->actor();
+        $id = (int)($input['referral_id'] ?? 0);
+        $referral = $this->requireReferralAccess($id, $user);
+        if (!in_array($kind, ['analysis', 'committee'], true)) sendResponse(400, 'Jenis dokumen pipeline tidak valid.', null);
+        if ($this->isCreditAo($user) || !$this->hasAccess($user, 'can_upload_credit_pipeline_documents') || !$this->canSeeBranch($user, (string)$referral['kode_kantor'])) {
+            sendResponse(403, 'Hanya Kabid Pemasaran atau pengguna yang diberi hak unggah dokumen pipeline yang dapat melakukan tindakan ini.', null);
+        }
+        if (($referral['rac_result'] ?? '') !== 'LOLOS' || empty($referral['survey_completed_at']) || !empty($referral['final_outcome'])) {
+            sendResponse(400, 'Dokumen pipeline dapat diunggah setelah AO mengakhiri survei pada pipeline aktif.', null);
+        }
+        if ($kind === 'committee') {
+            $analysis = $this->db->prepare('SELECT id FROM credit_referral_pipeline_analyses WHERE referral_id = :id ORDER BY uploaded_at DESC, id DESC LIMIT 1');
+            $analysis->execute([':id' => $id]);
+            if (!$analysis->fetchColumn()) sendResponse(400, 'Unggah hasil analisis terlebih dahulu sebelum hasil komite.', null);
+        }
+        $label = $kind === 'analysis' ? 'analisis' : 'komite';
+        $mime = strtolower(trim((string)($input['mime_type'] ?? '')));
+        $allowed = ['application/pdf', 'image/jpeg', 'image/png'];
+        if (!in_array($mime, $allowed, true)) sendResponse(400, "Hasil {$label} harus berupa PDF, JPG, atau PNG.", null);
+        $payload = preg_replace('/^data:[^;]+;base64,/', '', (string)($input['file_base64'] ?? '')) ?? '';
+        $binary = base64_decode($payload, true);
+        if (!is_string($binary) || strlen($binary) < 1 || strlen($binary) > 8 * 1024 * 1024) sendResponse(400, "Ukuran hasil {$label} maksimal 8 MB.", null);
+        $detectedMime = (new finfo(FILEINFO_MIME_TYPE))->buffer($binary);
+        if ($detectedMime !== $mime) sendResponse(400, "Jenis file hasil {$label} tidak sesuai dengan isi file.", null);
+        $originalName = trim((string)($input['file_name'] ?? "hasil-{$label}"));
+        $safeName = preg_replace('/[\\\\\/\x00-\x1f\x7f]+/', '_', basename($originalName)) ?: "hasil-{$label}";
+        $note = trim((string)($input[$kind . '_note'] ?? ''));
+        if (mb_strlen($note) > 2000) sendResponse(400, "Catatan hasil {$label} maksimal 2.000 karakter.", null);
+        $extension = match ($mime) { 'application/pdf' => 'pdf', 'image/jpeg' => 'jpg', default => 'png' };
+        $folderKey = $kind === 'analysis' ? 'credit_pipeline_analysis' : 'credit_pipeline_committee';
+        $folder = __DIR__ . '/../../uploads/' . $folderKey;
+        if (!is_dir($folder) && !mkdir($folder, 0755, true) && !is_dir($folder)) sendResponse(500, "Folder hasil {$label} tidak dapat dibuat.", null);
+        $storedName = 'credit_' . $kind . '_' . $id . '_' . date('YmdHis') . '_' . bin2hex(random_bytes(5)) . '.' . $extension;
+        $absolutePath = $folder . '/' . $storedName;
+        if (file_put_contents($absolutePath, $binary) === false) sendResponse(500, "Hasil {$label} gagal disimpan.", null);
+        $relativePath = 'uploads/' . $folderKey . '/' . $storedName;
+        $oldPath = null;
+        $invalidatedCommitteePath = null;
+        $this->db->beginTransaction();
+        try {
+            if ($kind === 'analysis') {
+                $existing = $this->db->prepare('SELECT id, file_path FROM credit_referral_pipeline_analyses WHERE referral_id = :id ORDER BY uploaded_at DESC, id DESC LIMIT 1');
+                $existing->execute([':id' => $id]);
+                $current = $existing->fetch(PDO::FETCH_ASSOC);
+                $oldPath = $current['file_path'] ?? null;
+                if ($current) {
+                    $save = $this->db->prepare('UPDATE credit_referral_pipeline_analyses SET file_path = :file_path, file_name = :file_name, mime_type = :mime_type, analysis_note = :note, uploaded_by = :uploaded_by, uploaded_at = NOW() WHERE id = :id');
+                    $save->execute([':file_path' => $relativePath, ':file_name' => mb_substr($safeName, 0, 255), ':mime_type' => $mime, ':note' => $note ?: null, ':uploaded_by' => $user['employee_id'], ':id' => $current['id']]);
+                    $committee = $this->db->prepare('SELECT file_path FROM credit_referral_pipeline_committees WHERE referral_id = :id LIMIT 1');
+                    $committee->execute([':id' => $id]);
+                    $invalidatedCommitteePath = $committee->fetchColumn() ?: null;
+                    if ($invalidatedCommitteePath) $this->db->prepare('DELETE FROM credit_referral_pipeline_committees WHERE referral_id = :id')->execute([':id' => $id]);
+                } else {
+                    $save = $this->db->prepare('INSERT INTO credit_referral_pipeline_analyses (referral_id, file_path, file_name, mime_type, analysis_note, uploaded_by) VALUES (:referral_id, :file_path, :file_name, :mime_type, :note, :uploaded_by)');
+                    $save->execute([':referral_id' => $id, ':file_path' => $relativePath, ':file_name' => mb_substr($safeName, 0, 255), ':mime_type' => $mime, ':note' => $note ?: null, ':uploaded_by' => $user['employee_id']]);
+                }
+            } else {
+                $existing = $this->db->prepare('SELECT file_path FROM credit_referral_pipeline_committees WHERE referral_id = :id LIMIT 1');
+                $existing->execute([':id' => $id]);
+                $oldPath = $existing->fetchColumn() ?: null;
+                $save = $this->db->prepare('INSERT INTO credit_referral_pipeline_committees (referral_id, file_path, file_name, mime_type, committee_note, uploaded_by, uploaded_at) VALUES (:referral_id, :file_path, :file_name, :mime_type, :note, :uploaded_by, NOW()) ON DUPLICATE KEY UPDATE file_path = VALUES(file_path), file_name = VALUES(file_name), mime_type = VALUES(mime_type), committee_note = VALUES(committee_note), uploaded_by = VALUES(uploaded_by), uploaded_at = NOW()');
+                $save->execute([':referral_id' => $id, ':file_path' => $relativePath, ':file_name' => mb_substr($safeName, 0, 255), ':mime_type' => $mime, ':note' => $note ?: null, ':uploaded_by' => $user['employee_id']]);
+            }
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            if (is_file($absolutePath)) @unlink($absolutePath);
+            error_log('Credit pipeline document upload failed: ' . $error->getMessage());
+            sendResponse(500, "Hasil {$label} gagal disimpan.", null);
+        }
+        $this->removePipelineDocumentFile(is_string($oldPath) ? $oldPath : null);
+        $this->removePipelineDocumentFile(is_string($invalidatedCommitteePath) ? $invalidatedCommitteePath : null);
+        sendResponse(201, "Hasil {$label} berhasil diunggah.", ['id' => $kind === 'analysis' ? (int)$this->db->lastInsertId() : $id]);
+    }
+
+    public function uploadPipelineAnalysis(array $input): void
+    {
+        $this->savePipelineDocument($input, 'analysis');
+    }
+
+    public function uploadPipelineCommittee(array $input): void
+    {
+        $this->savePipelineDocument($input, 'committee');
+    }
+
+    public function pipelineAnalysisFile(array $params): void
+    {
+        $user = $this->actor();
+        $analysisId = max(0, (int)($params['analysis_id'] ?? 0));
+        $stmt = $this->db->prepare('SELECT file_path, file_name, mime_type, referral_id FROM credit_referral_pipeline_analyses WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $analysisId]);
+        $analysis = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$analysis) sendResponse(404, 'Berkas hasil analisis tidak ditemukan.', null);
+        $referral = $this->getReferral((int)$analysis['referral_id']);
+        if (!$this->canSeeReferral($referral, $user)) sendResponse(403, 'Anda tidak memiliki akses ke hasil analisis ini.', null);
+        $expectedPrefix = 'uploads/credit_pipeline_analysis/';
+        if (!str_starts_with((string)$analysis['file_path'], $expectedPrefix)) sendResponse(400, 'Lokasi hasil analisis tidak valid.', null);
+        $root = realpath(__DIR__ . '/../../uploads/credit_pipeline_analysis');
+        $path = realpath(__DIR__ . '/../../' . $analysis['file_path']);
+        if (!$root || !$path || !str_starts_with($path, $root . DIRECTORY_SEPARATOR) || !is_file($path)) sendResponse(404, 'Berkas hasil analisis tidak ditemukan.', null);
+        $downloadName = preg_replace('/[\r\n"\\\\]/', '_', basename((string)$analysis['file_name'])) ?: basename($path);
+        header('Content-Type: ' . (string)$analysis['mime_type']);
+        header('Content-Length: ' . (string)filesize($path));
+        header('Content-Disposition: inline; filename="' . $downloadName . '"');
+        header('X-Content-Type-Options: nosniff');
+        readfile($path);
+        exit;
+    }
+
+    public function pipelineCommitteeFile(array $params): void
+    {
+        $user = $this->actor();
+        $id = max(0, (int)($params['referral_id'] ?? 0));
+        $stmt = $this->db->prepare('SELECT file_path, file_name, mime_type FROM credit_referral_pipeline_committees WHERE referral_id = :id LIMIT 1');
+        $stmt->execute([':id' => $id]);
+        $committee = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$committee) sendResponse(404, 'Berkas hasil komite tidak ditemukan.', null);
+        $referral = $this->getReferral($id);
+        if (!$this->canSeeReferral($referral, $user)) sendResponse(403, 'Anda tidak memiliki akses ke hasil komite ini.', null);
+        $expectedPrefix = 'uploads/credit_pipeline_committee/';
+        if (!str_starts_with((string)$committee['file_path'], $expectedPrefix)) sendResponse(400, 'Lokasi hasil komite tidak valid.', null);
+        $root = realpath(__DIR__ . '/../../uploads/credit_pipeline_committee');
+        $path = realpath(__DIR__ . '/../../' . $committee['file_path']);
+        if (!$root || !$path || !str_starts_with($path, $root . DIRECTORY_SEPARATOR) || !is_file($path)) sendResponse(404, 'Berkas hasil komite tidak ditemukan.', null);
+        $downloadName = preg_replace('/[\r\n"\\\\]/', '_', basename((string)$committee['file_name'])) ?: basename($path);
+        header('Content-Type: ' . (string)$committee['mime_type']);
+        header('Content-Length: ' . (string)filesize($path));
+        header('Content-Disposition: inline; filename="' . $downloadName . '"');
+        header('X-Content-Type-Options: nosniff');
+        readfile($path);
+        exit;
     }
 
     private function ensureCollectionPackage(array $referral, array $user): void
@@ -761,6 +995,32 @@ class CreditWorkflowController
         exit;
     }
 
+    public function followUpPhoto(array $params): void
+    {
+        $user = $this->actor();
+        $photoId = max(0, (int)($params['photo_id'] ?? 0));
+        $stmt = $this->db->prepare('SELECT file_path, file_name, referral_id FROM credit_referral_followup_photos WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $photoId]);
+        $photo = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$photo) sendResponse(404, 'Foto survey tidak ditemukan.', null);
+        $referral = $this->getReferral((int)$photo['referral_id']);
+        if (!$this->canSeeReferral($referral, $user)) sendResponse(403, 'Anda tidak memiliki akses ke foto ini.', null);
+        $expectedPrefix = 'uploads/credit_followup/';
+        if (!str_starts_with((string)$photo['file_path'], $expectedPrefix)) sendResponse(400, 'Lokasi foto tidak valid.', null);
+        $root = realpath(__DIR__ . '/../../uploads/credit_followup');
+        $path = realpath(__DIR__ . '/../../' . $photo['file_path']);
+        if (!$root || !$path || !str_starts_with($path, $root . DIRECTORY_SEPARATOR) || !is_file($path)) sendResponse(404, 'Foto survey tidak ditemukan.', null);
+        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        $mime = match ($extension) { 'jpg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', default => 'application/octet-stream' };
+        header('Content-Type: ' . $mime);
+        header('Content-Length: ' . (string)filesize($path));
+        $downloadName = preg_replace('/[\r\n"\\\\]/', '_', basename((string)$photo['file_name'])) ?: basename($path);
+        header('Content-Disposition: inline; filename="' . $downloadName . '"');
+        header('X-Content-Type-Options: nosniff');
+        readfile($path);
+        exit;
+    }
+
     public function saveRac(array $input): void
     {
         $user = $this->actor();
@@ -793,15 +1053,17 @@ class CreditWorkflowController
         $this->requireAssignedAo($referral, $user, 'can_finalize_credit_pipeline');
         if (($referral['rac_result'] ?? '') !== 'LOLOS') sendResponse(400, 'Hasil akhir hanya dapat dicatat untuk prospek yang lolos RAC.', null);
         if (!empty($referral['final_outcome'])) sendResponse(409, 'Hasil akhir sudah dicatat.', null);
+        if (empty($referral['survey_completed_at'])) sendResponse(400, 'Akhiri fase survei sebelum Closing.', null);
+        $committee = $this->db->prepare('SELECT referral_id FROM credit_referral_pipeline_committees WHERE referral_id = :id LIMIT 1');
+        $committee->execute([':id' => $id]);
+        if (!$committee->fetchColumn()) sendResponse(400, 'Hasil komite harus diunggah sebelum Closing.', null);
         $followUpCount = $this->db->prepare("SELECT COUNT(*) FROM credit_referral_followups WHERE referral_id = :id AND phase = 'PIPELINE'");
         $followUpCount->execute([':id' => $id]);
         if ((int)$followUpCount->fetchColumn() < 1) sendResponse(400, 'Catat minimal satu follow-up pipeline sebelum mengisi hasil akhir.', null);
         $outcome = strtoupper(trim((string)($input['final_outcome'] ?? '')));
-        $note = trim((string)($input['final_note'] ?? ''));
         if (!in_array($outcome, ['KREDIT_TERJADI', 'TIDAK_MENJADI_KREDIT'], true)) sendResponse(400, 'Pilih hasil akhir prospek.', null);
-        if ($outcome === 'TIDAK_MENJADI_KREDIT' && $note === '') sendResponse(400, 'Catatan alasan prospek tidak menjadi kredit wajib diisi.', null);
-        $stmt = $this->db->prepare('UPDATE credit_referrals SET final_outcome = :outcome, final_note = :note, finalized_at = NOW(), updated_at = NOW() WHERE id = :id AND final_outcome IS NULL');
-        $stmt->execute([':outcome' => $outcome, ':note' => $note ?: null, ':id' => $id]);
+        $stmt = $this->db->prepare('UPDATE credit_referrals SET final_outcome = :outcome, final_note = NULL, finalized_at = NOW(), updated_at = NOW() WHERE id = :id AND final_outcome IS NULL');
+        $stmt->execute([':outcome' => $outcome, ':id' => $id]);
         if ($stmt->rowCount() !== 1) sendResponse(409, 'Hasil akhir sudah diperbarui oleh pengguna lain.', null);
         sendResponse(200, 'Hasil akhir prospek berhasil dicatat.', null);
     }

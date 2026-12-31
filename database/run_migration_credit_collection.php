@@ -16,7 +16,29 @@ if ($databaseName === '' || $databaseName !== $configuredDatabase || stripos($da
 $sql = file_get_contents(__DIR__ . '/create_tables_credit_collection.sql');
 if (!is_string($sql) || trim($sql) === '') throw new RuntimeException('Schema pengumpulan berkas tidak dapat dibaca.');
 foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) $db->exec($statement);
+$photoSql = file_get_contents(__DIR__ . '/create_tables_credit_followup_photos.sql');
+if (!is_string($photoSql) || trim($photoSql) === '') throw new RuntimeException('Schema foto follow-up tidak dapat dibaca.');
+foreach (array_filter(array_map('trim', explode(';', $photoSql))) as $statement) $db->exec($statement);
+$analysisSql = file_get_contents(__DIR__ . '/create_tables_credit_pipeline_analysis.sql');
+if (!is_string($analysisSql) || trim($analysisSql) === '') throw new RuntimeException('Schema hasil analisis pipeline tidak dapat dibaca.');
+foreach (array_filter(array_map('trim', explode(';', $analysisSql))) as $statement) $db->exec($statement);
+$committeeSql = file_get_contents(__DIR__ . '/create_tables_credit_pipeline_committee.sql');
+if (!is_string($committeeSql) || trim($committeeSql) === '') throw new RuntimeException('Schema hasil komite pipeline tidak dapat dibaca.');
+foreach (array_filter(array_map('trim', explode(';', $committeeSql))) as $statement) $db->exec($statement);
 $column = $db->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'credit_referral_followups' AND COLUMN_NAME = 'requested_amount'");
 $column->execute();
 if (!(int)$column->fetchColumn()) $db->exec('ALTER TABLE credit_referral_followups ADD COLUMN requested_amount DECIMAL(20,2) DEFAULT NULL AFTER agreement_status');
-fwrite(STDOUT, "Tabel pengumpulan berkas siap di database {$databaseName}. Data lama tidak diubah.\n");
+$followupColumns = [
+    'pipeline_issue' => 'TEXT DEFAULT NULL AFTER `requested_amount`',
+];
+$columnExists = $db->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'credit_referral_followups' AND COLUMN_NAME = :column_name");
+foreach ($followupColumns as $name => $definition) {
+    $columnExists->execute([':column_name' => $name]);
+    if (!(int)$columnExists->fetchColumn()) $db->exec("ALTER TABLE credit_referral_followups ADD COLUMN `{$name}` {$definition}");
+}
+$referralColumnExists = $db->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'credit_referrals' AND COLUMN_NAME = :column_name");
+foreach (['survey_completed_at' => 'DATETIME DEFAULT NULL', 'survey_completed_by' => 'VARCHAR(20) DEFAULT NULL'] as $name => $definition) {
+    $referralColumnExists->execute([':column_name' => $name]);
+    if (!(int)$referralColumnExists->fetchColumn()) $db->exec("ALTER TABLE credit_referrals ADD COLUMN `{$name}` {$definition}");
+}
+fwrite(STDOUT, "Tabel pengumpulan berkas, foto follow-up, fase survei, hasil analisis, dan hasil komite pipeline siap di database {$databaseName}. Data lama tidak diubah.\n");

@@ -77,11 +77,18 @@ buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_collection_visit_actio
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_collection_visit_person_catalog.sql');
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_visitin_audit_log.sql');
 buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_credit_workflow.sql');
+buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_credit_followup_photos.sql');
+buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_credit_pipeline_analysis.sql');
+buildMigrationApplySqlFile($db, __DIR__ . '/create_tables_credit_pipeline_committee.sql');
 buildMigrationEnsureColumn($db, 'credit_referrals', 'referral_reason', 'TEXT DEFAULT NULL');
 buildMigrationEnsureColumn($db, 'credit_referrals', 'estimated_loan_amount', 'DECIMAL(20,2) DEFAULT NULL');
+buildMigrationEnsureColumn($db, 'credit_referrals', 'survey_completed_at', 'DATETIME DEFAULT NULL');
+buildMigrationEnsureColumn($db, 'credit_referrals', 'survey_completed_by', 'VARCHAR(20) DEFAULT NULL');
 buildMigrationEnsureColumn($db, 'credit_referral_followups', 'interest_status', 'VARCHAR(24) DEFAULT NULL AFTER `result`');
 buildMigrationEnsureColumn($db, 'credit_referral_followups', 'product_name', 'VARCHAR(150) DEFAULT NULL AFTER `interest_status`');
 buildMigrationEnsureColumn($db, 'credit_referral_followups', 'agreement_status', 'VARCHAR(24) DEFAULT NULL AFTER `product_name`');
+buildMigrationEnsureColumn($db, 'credit_referral_followups', 'requested_amount', 'DECIMAL(20,2) DEFAULT NULL AFTER `agreement_status`');
+buildMigrationEnsureColumn($db, 'credit_referral_followups', 'pipeline_issue', 'TEXT DEFAULT NULL AFTER `requested_amount`');
 
 $phColumns = [
     'kode_kantor' => 'VARCHAR(10) DEFAULT NULL',

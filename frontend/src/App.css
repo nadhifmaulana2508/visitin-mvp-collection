@@ -1647,6 +1647,12 @@
 .credit-spinner { animation: credit-spin 1.05s linear infinite; }
 @keyframes credit-spin { to { transform: rotate(360deg); } }
 .credit-workflow-dialog { max-height: min(90dvh, 820px); overflow-y: auto; }
+.credit-rac-dialog { width: min(520px, calc(100vw - 2rem)); max-width: none; gap: 18px; padding: 22px; }
+.credit-rac-dialog [data-slot="dialog-header"] { gap: 8px; padding-right: 28px; }
+.credit-rac-dialog [data-slot="dialog-title"] { font-size: 19px; }
+.credit-rac-dialog-body { display: grid; gap: 14px; }
+.credit-rac-dialog-body .credit-field { gap: 8px; }
+.credit-rac-dialog-footer { margin: 0 -22px -22px; padding: 14px 22px; }
 .credit-workflow-dialog [data-slot="dialog-title"] { color: var(--foreground); font-size: 17px; font-weight: 610; letter-spacing: -.2px; }
 .credit-workflow-dialog [data-slot="dialog-description"] { color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
 .credit-create-prospect-dialog { display: flex; width: min(680px, calc(100vw - 2rem)); max-width: min(680px, calc(100vw - 2rem)); max-height: min(88dvh, 780px); flex-direction: column; gap: 0; overflow: hidden; padding: 0; border-color: var(--border); border-radius: 12px; background: var(--card); box-shadow: 0 18px 55px rgb(15 23 42 / 14%); }
@@ -1722,20 +1728,19 @@
 .credit-followup-section .credit-field > small { color: var(--muted-foreground); font-size: 10px; line-height: 1.45; }
 .credit-followup-select { width: 100% !important; height: 38px !important; justify-content: space-between; border-radius: 7px !important; font-size: 12px !important; }
 .credit-followup-next-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); gap: 12px; }
+.credit-followup-next-custom { grid-column: 1 / -1; }
 .credit-followup-sheet-footer { position: sticky; bottom: 0; justify-content: flex-end; gap: 8px; margin-top: auto; padding: 13px 24px; border-top: 1px solid var(--border); background: var(--card); }
 .credit-followup-sheet-footer [data-slot="button"] { min-height: 37px; }
 .credit-record { overflow: hidden; border: 1px solid var(--border); border-radius: 9px; background: var(--card); }
-.credit-record-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 8px 2px 4px; }
-.credit-record-heading-summary { display: flex; flex-wrap: wrap; gap: 16px 36px; min-width: 0; }
-.credit-record-heading-item { display: grid; align-content: center; justify-items: start; gap: 7px; }
-.credit-record-heading-item > span { color: var(--muted-foreground); font-size: 11px; font-weight: 600; }
-.credit-record-heading-item > strong { overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
-.credit-record-heading-item:first-child > strong { font-size: 18px; font-weight: 650; }
 .credit-record-heading-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 9px; }
 .credit-record-heading-actions [data-slot="button"] { gap: 7px; }
-.credit-record-body { display: grid; grid-template-columns: minmax(280px, 35%) minmax(0, 1fr); }
-.credit-record-progress { min-width: 0; padding: 23px 24px 26px; border-right: 1px solid var(--border); }
+.credit-record-tabs { display: none; }
+.credit-record-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 35%); grid-template-areas: "content progress"; }
+.credit-record-content { grid-area: content; }
+.credit-record-progress { grid-area: progress; }
+.credit-record-progress { min-width: 0; padding: 23px 24px 26px; border-left: 1px solid var(--border); }
 .credit-record-content { min-width: 0; }
+.credit-record-step.credit-record-mobile-summary-step { display: none; }
 .credit-record-section { padding: 23px 26px 26px; }
 .credit-record-section + .credit-record-section { border-top: 1px solid var(--border); }
 .credit-record-section-title { display: grid; gap: 4px; margin-bottom: 18px; }
@@ -1752,15 +1757,16 @@
 .credit-record-step-body { min-width: 0; padding-top: 2px; }
 .credit-record-step-body > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
 .credit-record-step-body strong { font-size: 13px; font-weight: 620; }
-.credit-record-step-body > div > span { color: var(--muted-foreground); font-size: 10px; }
-.credit-record-step.is-current .credit-record-step-body > div > span { color: var(--primary); }
 .credit-record-step-body p { margin: 5px 0 2px; color: var(--muted-foreground); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
 .credit-record-step-body time { color: var(--muted-foreground); font-size: 10px; }
+.credit-record-step-action { display: flex; width: fit-content; gap: 7px; margin-top: 9px; }
 .credit-record-info { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; margin: 0; }
 .credit-record-info > div { min-width: 0; padding: 12px 0; border-top: 1px solid var(--border); }
 .credit-record-info dd { margin: 5px 0 0; overflow-wrap: anywhere; font-size: 13px; font-weight: 550; line-height: 1.45; }
 .credit-record-decision { background: color-mix(in srgb, var(--muted) 35%, var(--card)); }
 .credit-record-decision .credit-field { max-width: 680px; }
+.credit-survey-completion-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.credit-survey-completion-row .credit-inline-help { margin: 0; }
 .credit-collection-panel { display: grid; gap: 16px; }
 .credit-collection-callout { display: flex; align-items: flex-start; gap: 9px; border-radius: 9px; padding: 11px 13px; background: color-mix(in srgb, var(--primary) 8%, var(--card)); color: var(--foreground); font-size: 13px; line-height: 1.45; }
 .credit-collection-callout > svg { flex: 0 0 auto; margin-top: 1px; color: var(--primary); }
@@ -1769,12 +1775,27 @@
 .credit-collection-callout.is-returned { background: color-mix(in srgb, var(--destructive) 8%, var(--card)); }
 .credit-collection-callout.is-returned > svg { color: var(--destructive); }
 .credit-collection-items { display: grid; gap: 10px; }
+.credit-collection-summary { display: grid; gap: 16px; }
+.credit-collection-summary-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.credit-collection-summary-bottom > span { color: var(--muted-foreground); font-size: 12px; }
+.credit-collection-summary-state { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted-foreground); font-size: 12px; }
+.credit-collection-summary-state.is-approved { color: var(--success, #18864b); }
+.credit-collection-summary-state.is-returned { color: var(--destructive); }
+.credit-collection-workspace-dialog { display: grid !important; align-content: start; gap: 16px !important; width: min(960px, calc(100vw - 32px)) !important; max-width: none !important; max-height: min(88vh, 860px); overflow-y: auto; padding: 24px !important; border: 1px solid var(--border) !important; border-radius: 16px !important; box-shadow: 0 24px 72px rgb(0 0 0 / 18%) !important; }
+.credit-collection-workspace-header { padding-right: 30px; }
+.credit-collection-workspace-header [data-slot="dialog-title"] { font-size: 19px; font-weight: 650; }
+.credit-collection-workspace-header [data-slot="dialog-description"] { line-height: 1.5; }
+.credit-collection-workspace-footer { display: flex !important; flex-direction: row !important; align-items: center; justify-content: space-between; gap: 16px; margin: 2px -24px -24px !important; padding: 16px 24px 20px !important; background: color-mix(in srgb, var(--muted) 28%, var(--card)) !important; }
+.credit-collection-workspace-footer > span { color: var(--muted-foreground); font-size: 12px; }
 .credit-collection-item { display: grid; gap: 12px; border-radius: 10px; padding: 13px 14px; background: color-mix(in srgb, var(--muted) 38%, var(--card)); }
 .credit-collection-item-heading { display: flex; min-width: 0; align-items: center; gap: 10px; }
 .credit-collection-item-icon { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border-radius: 8px; background: var(--card); color: var(--primary); }
 .credit-collection-item-heading > div { display: grid; min-width: 0; flex: 1; gap: 3px; }
 .credit-collection-item-heading strong { font-size: 13px; font-weight: 600; }
 .credit-collection-item-heading small { color: var(--muted-foreground); font-size: 11px; line-height: 1.4; }
+.credit-collection-row-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; margin-left: 8px; }
+.credit-collection-row-actions [data-slot="button"] { gap: 6px; }
+.credit-collection-row-actions svg.is-rotated { transform: rotate(180deg); }
 .credit-collection-status { flex: 0 0 auto; border-radius: 999px; padding: 4px 8px; background: var(--muted); color: var(--muted-foreground); font-size: 11px; font-weight: 550; }
 .credit-collection-status.is-diterima, .credit-collection-status.is-valid { background: color-mix(in srgb, var(--success, #18864b) 12%, var(--card)); color: var(--success, #18864b); }
 .credit-collection-status.is-perlu_perbaikan { background: color-mix(in srgb, var(--destructive) 10%, var(--card)); color: var(--destructive); }
@@ -1803,14 +1824,80 @@
 .credit-activity-list li > time { padding-top: 1px; color: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; }
 .credit-activity-entry { display: grid; justify-items: start; gap: 4px; min-width: 0; }
 .credit-activity-entry strong { font-size: 13px; font-weight: 620; }
-.credit-activity-actor, .credit-activity-next { color: var(--muted-foreground); font-size: 11px; }
+.credit-activity-actor { color: var(--muted-foreground); font-size: 11px; }
 .credit-activity-entry p { margin: 3px 0 0; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
-@media (max-width: 1100px) { .credit-record-body { grid-template-columns: minmax(250px, 38%) minmax(0, 1fr); } }
-@media (max-width: 767px) { .credit-record-heading { align-items: flex-start; flex-direction: column; padding: 6px 2px 4px; } .credit-record-heading-actions { width: 100%; } .credit-record-heading-actions [data-slot="button"] { flex: 1; } .credit-record-body { grid-template-columns: minmax(0, 1fr); } .credit-record-progress { padding: 18px 17px; border-right: 0; border-bottom: 1px solid var(--border); } .credit-record-section { padding: 18px 17px; } .credit-activity-sheet-header { padding: 24px 20px 18px; } .credit-activity-tabs-list { padding: 0 20px; } .credit-activity-groups { --activity-gutter: 20px; padding-top: 8px; padding-bottom: 24px; } .credit-followup-sheet { width: 100vw !important; border-left: 0 !important; } .credit-followup-sheet-header { grid-template-columns: 36px minmax(0, 1fr); padding: 18px 18px 15px; } .credit-followup-count { grid-column: 2; justify-self: start; margin-top: -4px; } .credit-followup-date { flex-wrap: wrap; margin: 15px 18px 2px; } .credit-followup-date > small { flex-basis: 100%; margin-left: 23px; } .credit-followup-section { gap: 12px; padding: 16px 18px; } .credit-followup-sheet-footer { padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); } .credit-followup-sheet-footer [data-slot="button"] { flex: 1; } .credit-collection-item-heading { flex-wrap: wrap; } .credit-collection-status { margin-left: 42px; } .credit-collection-footer > [data-slot="button"] { width: 100%; } }
+.credit-followup-photos { display: grid; gap: 6px; margin-top: 7px; }
+.credit-followup-photos > small { color: var(--muted-foreground); font-size: 11px; }
+.credit-followup-photos > div { display: flex; flex-wrap: wrap; gap: 7px; }
+.credit-followup-photos a { display: block; width: 84px; height: 64px; overflow: hidden; border-radius: 8px; background: var(--muted); }
+.credit-followup-photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.credit-followup-photo-field { padding-top: 2px; }
+.credit-followup-photo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.credit-followup-photo-actions [data-slot="button"] { gap: 6px; }
+.credit-followup-photo-previews { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 3px; }
+.credit-followup-photo-previews > div { position: relative; display: grid; gap: 5px; min-width: 0; padding: 6px; border-radius: 9px; background: color-mix(in srgb, var(--muted) 42%, var(--card)); }
+.credit-followup-photo-previews img { width: 100%; height: 94px; border-radius: 6px; object-fit: cover; background: var(--muted); }
+.credit-followup-photo-previews span { display: flex; align-items: center; gap: 5px; overflow: hidden; color: var(--muted-foreground); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.credit-followup-photo-previews button { position: absolute; top: 7px; right: 7px; width: 27px; height: 27px; border-radius: 50%; background: color-mix(in srgb, var(--background) 88%, transparent); }
+.credit-followup-camera-dialog { width: min(560px, calc(100vw - 2rem)); max-width: none; gap: 14px; }
+.credit-followup-camera-preview { display: block; width: 100%; max-height: min(56dvh, 520px); aspect-ratio: 4 / 3; border-radius: 10px; background: #111; object-fit: contain; }
+.credit-followup-camera-state { display: grid; min-height: 220px; place-content: center; justify-items: center; gap: 10px; border-radius: 10px; background: color-mix(in srgb, var(--muted) 45%, var(--card)); color: var(--muted-foreground); text-align: center; }
+.credit-followup-camera-dialog [data-slot="dialog-footer"] { flex-wrap: wrap; }
+.credit-followup-photo-error { color: var(--destructive); }
+.credit-activity-summary { display: grid; gap: 4px; margin: 1px 0 0; color: var(--muted-foreground); font-size: 11px; }
+.credit-activity-summary > div { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.credit-activity-summary dt { flex: 0 0 auto; }
+.credit-activity-summary dd { margin: 0; overflow-wrap: anywhere; color: var(--foreground); }
+.pill-badge.credit-activity-pill { min-height: 22px; padding: 2px 8px; font-size: 10px; line-height: 1.15; }
+.credit-activity-next { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-top: 2px; color: var(--muted-foreground); font-size: 11px; }
+.credit-activity-next time { color: var(--muted-foreground); }
+@media (max-width: 1100px) { .credit-record-body { grid-template-columns: minmax(0, 1fr) minmax(250px, 38%); } }
+@media (max-width: 767px) { .credit-record-heading-actions [data-slot="button"] { min-height: 34px; padding-inline: 10px; font-size: 11px; } .credit-record-tabs { display: flex; gap: 18px; padding: 0 12px; border-bottom: 1px solid var(--border); background: var(--card); } .credit-record-tabs [data-slot="button"] { position: relative; min-height: 40px; flex: 1; justify-content: center; border: 0; border-radius: 0; border-bottom: 2px solid transparent; padding: 0 8px; background: transparent; box-shadow: none; color: var(--muted-foreground); font-size: 12px; } .credit-record-tabs [data-slot="button"][aria-pressed="true"] { border-bottom-color: var(--primary); background: transparent; color: var(--primary); } .credit-record-tabs [data-slot="button"]:hover { background: transparent; color: var(--foreground); } .credit-record-body { grid-template-columns: minmax(0, 1fr); } .credit-record-body[data-mobile-tab="tracking"] { grid-template-areas: "progress"; } .credit-record-body[data-mobile-tab="information"] { grid-template-areas: "content"; } .credit-record-body[data-mobile-tab="tracking"] .credit-record-content, .credit-record-body[data-mobile-tab="information"] .credit-record-progress { display: none; } .credit-record-progress > .credit-record-section-title, .credit-record-content > .credit-record-section > .credit-record-section-title { display: none; } .credit-record-progress { padding: 18px 17px; border-left: 0; border-bottom: 0; } .credit-record-section { padding: 18px 17px; } .credit-activity-sheet-header { padding: 24px 20px 18px; } .credit-activity-tabs-list { padding: 0 20px; } .credit-activity-groups { --activity-gutter: 20px; padding-top: 8px; padding-bottom: 24px; } .credit-followup-sheet { width: 100vw !important; border-left: 0 !important; } .credit-followup-sheet-header { grid-template-columns: 36px minmax(0, 1fr); padding: 18px 18px 15px; } .credit-followup-count { grid-column: 2; justify-self: start; margin-top: -4px; } .credit-followup-date { flex-wrap: wrap; margin: 15px 18px 2px; } .credit-followup-date > small { flex-basis: 100%; margin-left: 23px; } .credit-followup-section { gap: 12px; padding: 16px 18px; } .credit-followup-sheet-footer { padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); } .credit-followup-sheet-footer [data-slot="button"] { flex: 1; } .credit-collection-item-heading { flex-wrap: wrap; } .credit-collection-status { margin-left: 42px; } .credit-collection-row-actions { width: 100%; justify-content: flex-end; margin: 2px 0 0 42px; } .credit-collection-summary-bottom { align-items: stretch; flex-direction: column; } .credit-collection-summary-bottom [data-slot="button"] { width: 100%; } .credit-collection-workspace-dialog { width: calc(100vw - 20px) !important; max-height: 92vh; padding: 18px !important; } .credit-collection-workspace-footer { align-items: stretch; flex-direction: column !important; margin: 2px -18px -18px !important; padding: 13px 18px 16px !important; } .credit-collection-workspace-footer [data-slot="button"] { width: 100%; } .credit-collection-footer > [data-slot="button"] { width: 100%; } }
 @media (max-width: 430px) { .credit-record-info { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 767px) {
+  .credit-record-step.credit-record-mobile-summary-step { display: grid; }
+  .credit-record-mobile-summary-icon { display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid var(--border); border-radius: 50%; color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--card)); }
+  .credit-record-mobile-summary-copy { display: grid; gap: 3px; min-width: 0; }
+  .credit-record-mobile-summary-copy > strong { color: var(--foreground); font-size: 14px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+  .credit-record-mobile-summary-copy > p { display: flex; flex-wrap: wrap; gap: 0 5px; margin: 0; color: var(--muted-foreground); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+}
 .credit-choice-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .credit-choice-row [data-slot="button"] { min-height: 34px; gap: 6px; font-size: 11px; }
 .credit-inline-help { color: var(--muted-foreground); font-size: 11px; line-height: 1.45; }
+.credit-record-step-body > .credit-pipeline-progress { padding: 12px 0 0; }
+.credit-pipeline-accordion { overflow: hidden; border: 1px solid var(--border); border-radius: 9px; background: var(--card); }
+.credit-pipeline-accordion > summary { display: flex; min-height: 42px; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 10px 7px 12px; color: var(--foreground); background: color-mix(in srgb, var(--muted) 22%, var(--card)); cursor: pointer; font-size: 11px; font-weight: 600; list-style: none; transition: background-color 150ms ease, color 150ms ease; }
+.credit-pipeline-accordion > summary:hover { background: color-mix(in srgb, var(--primary) 6%, var(--card)); }
+.credit-pipeline-accordion > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.credit-pipeline-accordion > summary::-webkit-details-marker { display: none; }
+.credit-pipeline-accordion-icon { display: grid; width: 24px; height: 24px; flex: 0 0 24px; place-items: center; border: 1px solid var(--border); border-radius: 50%; color: var(--muted-foreground); background: var(--card); }
+.credit-pipeline-accordion-icon svg { transition: transform 180ms ease; }
+.credit-pipeline-accordion[open] > summary { border-bottom: 1px solid var(--border); color: var(--primary); background: color-mix(in srgb, var(--primary) 5%, var(--card)); }
+.credit-pipeline-accordion[open] > summary .credit-pipeline-accordion-icon { border-color: color-mix(in srgb, var(--primary) 24%, var(--border)); color: var(--primary); }
+.credit-pipeline-accordion[open] > summary .credit-pipeline-accordion-icon svg { transform: rotate(180deg); }
+.credit-pipeline-accordion[open] > .credit-pipeline-subtrack { padding: 12px 12px 0; }
+.credit-pipeline-subtrack { display: grid; margin: 0; padding: 0; list-style: none; }
+.credit-pipeline-substep { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding-bottom: 17px; }
+.credit-pipeline-substep:last-child { padding-bottom: 0; }
+.credit-pipeline-substep:not(:last-child)::before { position: absolute; top: 26px; bottom: 0; left: 12px; width: 1px; background: var(--border); content: ''; }
+.credit-pipeline-substep-marker { position: relative; z-index: 1; display: grid; width: 26px; height: 26px; place-items: center; border: 1px solid var(--border); border-radius: 50%; color: var(--muted-foreground); background: var(--card); font-size: 10px; font-weight: 650; }
+.credit-pipeline-substep.is-done .credit-pipeline-substep-marker { border-color: var(--primary); color: var(--primary-foreground); background: var(--primary); }
+.credit-pipeline-substep.is-current .credit-pipeline-substep-marker { border: 2px solid var(--primary); color: var(--primary); }
+.credit-pipeline-substep-content { display: grid; align-content: start; gap: 6px; min-width: 0; padding-top: 2px; }
+.credit-pipeline-substep-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 8px; }
+.credit-pipeline-substep-heading strong { font-size: 12px; font-weight: 620; }
+.credit-pipeline-substep-content > p { margin: 0; color: var(--muted-foreground); font-size: 11px; line-height: 1.45; }
+.credit-pipeline-substep-content > small { color: var(--muted-foreground); font-size: 10px; }
+.credit-pipeline-substep-content > [data-slot="button"] { justify-self: start; }
+.credit-pipeline-end-survey-button { min-height: 32px; gap: 6px; padding-inline: 11px; font-weight: 600; }
+.credit-pipeline-document-detail { display: grid; gap: 3px; min-width: 0; }
+.credit-pipeline-document-detail a { display: flex; align-items: center; gap: 5px; overflow-wrap: anywhere; color: var(--primary); font-size: 11px; }
+.credit-pipeline-document-detail a svg { flex: 0 0 auto; }
+.credit-pipeline-document-detail small { color: var(--muted-foreground); font-size: 10px; }
+.credit-pipeline-document-detail p { margin: 3px 0 0; color: var(--foreground); font-size: 11px; white-space: pre-wrap; }
+.credit-pipeline-analysis-dialog { width: min(540px, calc(100vw - 2rem)); max-width: none; }
+.credit-pipeline-analysis-form { display: grid; gap: 14px; padding-top: 8px; }
+.credit-pipeline-analysis-form .credit-field > small { color: var(--muted-foreground); font-size: 10px; }
 
 @media (max-width: 767px) {
   .credit-agenda-calendar-header { align-items: stretch; flex-direction: column; gap: 10px; padding: 12px; }
@@ -2225,6 +2312,12 @@
 .ph-visit-pagination > div { display: flex; align-items: center; gap: 7px; }
 
 .collection-segment-page .ph-list-header { align-items: stretch; flex-direction: column; gap: 9px; }
+.collection-segment-page .ph-list-context { align-items: center; }
+.collection-snapshot-toolbar { display: flex; min-width: 0; flex: 0 1 auto; align-items: center; gap: 6px; }
+.collection-snapshot-toolbar label { display: flex; min-width: 0; align-items: center; gap: 6px; border-radius: 7px; padding: 4px 7px; color: var(--muted-foreground); background: color-mix(in oklab, var(--foreground) 3%, var(--background)); font-size: 11px; white-space: nowrap; }
+.collection-snapshot-toolbar label > span { flex: 0 0 auto; }
+.collection-snapshot-toolbar [data-slot="input"] { width: auto; min-width: 125px; height: 30px; border-color: transparent; padding: 0 5px; background: transparent; box-shadow: none; color: var(--foreground); font-size: 12px; }
+.collection-snapshot-toolbar label:last-child [data-slot="input"] { min-width: 135px; }
 .collection-segment-summary[hidden] { display: none; }
 .collection-segment-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .collection-summary-toggle { height: 36px; gap: 6px; padding-inline: 10px; white-space: nowrap; }
@@ -2261,6 +2354,9 @@
 .credit-visit-recap-page .page-intro { align-items: center; }
 
 @media (max-width: 760px) {
+  .collection-snapshot-toolbar { width: 100%; flex: 1 1 100%; }
+  .collection-snapshot-toolbar label { min-width: 0; flex: 1 1 0; justify-content: space-between; }
+  .collection-snapshot-toolbar [data-slot="input"], .collection-snapshot-toolbar label:last-child [data-slot="input"] { width: min(100%, 145px); min-width: 0; }
   .collection-segment-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .collection-segment-summary .summary-mini [data-slot="card-content"] { min-height: 70px; padding: 8px; column-gap: 4px; }
   .collection-segment-summary .summary-mini-label { font-size: 9px; }
@@ -2483,6 +2579,7 @@
 .app-content { padding-top: 16px; }
 .page-stack { gap: 14px; }
 .page-intro.page-header { min-height: 0; align-items: flex-start; gap: 14px; }
+.page-intro.page-header.credit-detail-header { align-items: center; }
 .page-header-main { display: flex; min-width: 0; flex: 1; align-items: flex-start; gap: 12px; }
 .page-header-copy { display: flex; min-width: 0; flex-direction: column; }
 .page-header-title { margin: 0 !important; color: var(--foreground) !important; font-size: 18px !important; font-weight: 650 !important; letter-spacing: -.35px !important; line-height: 1.2 !important; overflow-wrap: anywhere; }

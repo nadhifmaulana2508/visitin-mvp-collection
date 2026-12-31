@@ -20,6 +20,10 @@ export type CreditReferral = {
   rac_result: 'LOLOS' | 'TIDAK_LOLOS' | null
   rac_note: string | null
   rac_at: string | null
+  survey_completed_at: string | null
+  survey_completed_by: string | null
+  pipeline_analysis?: CreditPipelineAnalysis | null
+  pipeline_committee?: CreditPipelineCommittee | null
   final_outcome: 'KREDIT_TERJADI' | 'TIDAK_MENJADI_KREDIT' | null
   final_note: string | null
   finalized_at: string | null
@@ -52,6 +56,8 @@ export type CreditCollectionItem = {
   reviewed_by_name?: string | null
 }
 export type CreditCollectionPackage = { product_name: string; requested_amount: string | null; submitted_at: string | null; submitted_by_name?: string | null; returned_at: string | null; return_note: string | null; approved_at: string | null; approved_by_name?: string | null }
+export type CreditPipelineAnalysis = { id: number; file_name: string; mime_type: string; analysis_note: string | null; uploaded_by: string; uploaded_by_name?: string | null; uploaded_at: string }
+export type CreditPipelineCommittee = { referral_id: number; file_name: string; mime_type: string; committee_note: string | null; uploaded_by: string; uploaded_by_name?: string | null; uploaded_at: string }
 export type CreditReferralFollowUp = {
   id: number
   created_at: string
@@ -65,6 +71,8 @@ export type CreditReferralFollowUp = {
   product_name?: string | null
   agreement_status?: CreditFollowUpAgreementStatus | null
   requested_amount?: string | null
+  pipeline_issue?: string | null
+  photos?: Array<{ id: number; file_name: string }>
   created_by: string
   created_by_name?: string | null
 }
@@ -79,7 +87,9 @@ export type CreditFollowUpDraft = {
   requested_amount: string
   next_step: string
   next_follow_up_date: string
+  pipeline_issue: string
 }
+export type CreditFollowUpPhotoDraft = { data_url: string; file_name: string; mime_type: string }
 export type CreditWorkflowBootstrap = {
   offices: CreditWorkflowOffice[]
   permissions: {
@@ -93,6 +103,7 @@ export type CreditWorkflowBootstrap = {
     can_decide_rac: boolean
     can_pipeline_follow_up: boolean
     can_finalize_pipeline: boolean
+    can_upload_pipeline_documents: boolean
     is_credit_ao: boolean
   }
 }
@@ -176,8 +187,14 @@ export const createCreditReferral = (basePath: string, body: { customer_name: st
   request<{ id: number; assigned_to: string | null }>(basePath, 'create', { body })
 export const assignCreditReferral = (basePath: string, body: { referral_id: number; assigned_to: string }) =>
   request<null>(basePath, 'assign', { body })
-export const addCreditReferralFollowUp = (basePath: string, body: CreditFollowUpDraft & { referral_id: number; follow_up_date?: string }) =>
-  request<{ id: number }>(basePath, 'follow_up', { body })
+export const addCreditReferralFollowUp = (basePath: string, body: CreditFollowUpDraft & { referral_id: number; follow_up_date?: string }, photos: CreditFollowUpPhotoDraft[] = []) =>
+  request<{ id: number }>(basePath, 'follow_up', { body: { ...body, photos } })
+export const completeCreditSurvey = (basePath: string, referral_id: number) =>
+  request<null>(basePath, 'survey_complete', { body: { referral_id } })
+export const uploadCreditPipelineAnalysis = (basePath: string, body: { referral_id: number; file_base64: string; file_name: string; mime_type: string; analysis_note?: string }) =>
+  request<{ id: number }>(basePath, 'pipeline_analysis_upload', { body })
+export const uploadCreditPipelineCommittee = (basePath: string, body: { referral_id: number; file_base64: string; file_name: string; mime_type: string; committee_note?: string }) =>
+  request<{ id: number }>(basePath, 'pipeline_committee_upload', { body })
 export const startCreditCollection = (basePath: string, referral_id: number) =>
   request<CreditReferral>(basePath, 'collection_start', { body: { referral_id } })
 export const updateCreditCollectionItem = (basePath: string, body: { referral_id: number; item_id: number; action?: 'VALID' | 'PERLU_PERBAIKAN' | 'TIDAK_BERLAKU'; review_note?: string; item_status?: 'DIMINTA' | 'DITERIMA'; value_text?: string; ao_note?: string; file_base64?: string; file_name?: string; mime_type?: string }) =>

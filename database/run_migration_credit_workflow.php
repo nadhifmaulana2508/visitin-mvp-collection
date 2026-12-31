@@ -26,10 +26,24 @@ if (!is_string($sql) || trim($sql) === '') {
 foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
     $db->exec($statement);
 }
+$photoSqlPath = __DIR__ . '/create_tables_credit_followup_photos.sql';
+$photoSql = file_get_contents($photoSqlPath);
+if (!is_string($photoSql) || trim($photoSql) === '') throw new RuntimeException('Schema foto follow-up tidak dapat dibaca.');
+foreach (array_filter(array_map('trim', explode(';', $photoSql))) as $statement) $db->exec($statement);
+$analysisSqlPath = __DIR__ . '/create_tables_credit_pipeline_analysis.sql';
+$analysisSql = file_get_contents($analysisSqlPath);
+if (!is_string($analysisSql) || trim($analysisSql) === '') throw new RuntimeException('Schema hasil analisis pipeline tidak dapat dibaca.');
+foreach (array_filter(array_map('trim', explode(';', $analysisSql))) as $statement) $db->exec($statement);
+$committeeSqlPath = __DIR__ . '/create_tables_credit_pipeline_committee.sql';
+$committeeSql = file_get_contents($committeeSqlPath);
+if (!is_string($committeeSql) || trim($committeeSql) === '') throw new RuntimeException('Schema hasil komite pipeline tidak dapat dibaca.');
+foreach (array_filter(array_map('trim', explode(';', $committeeSql))) as $statement) $db->exec($statement);
 
 $columns = [
     'referral_reason' => 'TEXT DEFAULT NULL',
     'estimated_loan_amount' => 'DECIMAL(20,2) DEFAULT NULL',
+    'survey_completed_at' => 'DATETIME DEFAULT NULL',
+    'survey_completed_by' => 'VARCHAR(20) DEFAULT NULL',
 ];
 $columnExists = $db->prepare(
     'SELECT COUNT(*) FROM information_schema.COLUMNS
@@ -47,6 +61,8 @@ $followUpColumns = [
     'interest_status' => 'VARCHAR(24) DEFAULT NULL AFTER `result`',
     'product_name' => 'VARCHAR(150) DEFAULT NULL AFTER `interest_status`',
     'agreement_status' => 'VARCHAR(24) DEFAULT NULL AFTER `product_name`',
+    'requested_amount' => 'DECIMAL(20,2) DEFAULT NULL AFTER `agreement_status`',
+    'pipeline_issue' => 'TEXT DEFAULT NULL AFTER `requested_amount`',
 ];
 foreach ($followUpColumns as $column => $definition) {
     $columnExists->execute([':table_name' => 'credit_referral_followups', ':column_name' => $column]);

@@ -34,6 +34,7 @@ function visitinRbacCatalog(): array
         ['feature_key' => 'visitin:page:credit_products', 'feature_label' => 'Master Produk', 'page_slug' => 'credit/products', 'module_name' => 'Kredit', 'sort_order' => 17, 'access_key' => 'can_manage_credit_products', 'area_key' => 'credit', 'area_entry' => true],
         ['feature_key' => 'visitin:action:credit_pipeline_follow_up', 'feature_label' => 'Mencatat follow-up pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 16, 'access_key' => 'can_follow_up_credit_pipeline', 'area_key' => 'credit', 'area_entry' => false],
         ['feature_key' => 'visitin:action:credit_pipeline_finalize', 'feature_label' => 'Mencatat hasil akhir pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 17, 'access_key' => 'can_finalize_credit_pipeline', 'area_key' => 'credit', 'area_entry' => false],
+        ['feature_key' => 'visitin:action:credit_pipeline_documents_upload', 'feature_label' => 'Mengunggah hasil analisis dan komite pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 18, 'access_key' => 'can_upload_credit_pipeline_documents', 'area_key' => 'credit', 'area_entry' => false],
     ];
 }
 
@@ -179,6 +180,7 @@ function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): arr
         'can_manage_credit_products' => $isDeveloper || $isCreditMarketingHead,
         'can_follow_up_credit_pipeline' => $isDeveloper || $isCreditAo,
         'can_finalize_credit_pipeline' => $isDeveloper || $isCreditAo,
+        'can_upload_credit_pipeline_documents' => $isDeveloper || $isCreditMarketingHead,
     ];
 }
 
@@ -367,7 +369,7 @@ function visitinRbacEnsureSchema(PDO $pdo): void
 
     // Bump this key when the static menu catalog changes; syncing it on every
     // API request creates needless writes and serializes otherwise independent reads.
-    $catalogVersion = 'visitin_menu_catalog_v11';
+    $catalogVersion = 'visitin_menu_catalog_v12';
     $catalogCheck = $pdo->prepare(
         'SELECT 1 FROM visitin_rbac_migration WHERE migration_key = :migration_key LIMIT 1'
     );

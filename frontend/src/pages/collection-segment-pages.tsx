@@ -3,9 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import type { ColumnDef } from '@tanstack/react-table'
 import { ArrowLeft, ArrowRight, CalendarDays, ChevronDown, ChevronRight, ChevronUp, CircleAlert, Clock3, MapPin, Plus, Search, ShieldCheck, Wallet } from 'lucide-react'
-import { CompactFilterPopover } from '@/components/collection-office-filter'
-import { CollectionReportToggle, CollectionSearchPopover } from '@/components/collection-toolbar-actions'
-import { VisitinTable } from '@/components/data-table'
+import { VisitinTable, type DataTableFilterShortcutItem } from '@/components/data-table'
 import { FilterMenuSelect } from '@/components/filter-menu-select'
 import { PageHeader } from '@/components/page-header'
 import { VisitinKpis } from '@/components/visitin-kpis'
@@ -153,6 +151,7 @@ export function CollectionSegmentListPage() {
   const errorMessage = listError instanceof Error ? listError.message : 'Data Collection gagal dimuat.'
 
   function resetFilters() {
+    setSearch('')
     setClosingMonth(defaultClosingDate().slice(0, 7))
     setActualDate(yesterday())
     setPaymentStatus('semua')
@@ -201,6 +200,23 @@ export function CollectionSegmentListPage() {
       meta: { mobileRole: 'actions' },
     },
   ], [segment, paramsKey])
+  const activeFilterCount = Number(closingMonth !== defaultClosingDate().slice(0, 7))
+    + Number(actualDate !== yesterday())
+    + Number(paymentStatus !== 'semua')
+    + Number(office !== '')
+    + Number(ao !== '')
+    + Number(limit !== 25)
+  const collectionFilterItems: DataTableFilterShortcutItem[] = [{
+    id: 'collection-filters',
+    label: 'Filter collection',
+    active: activeFilterCount > 0,
+    content: <div className="collection-filter-extra-grid">
+      <div className="collection-office-filter-field"><Label htmlFor="collection-payment-status">Status pembayaran</Label><FilterMenuSelect id="collection-payment-status" ariaLabel="Status pembayaran" value={paymentStatus} onValueChange={(value) => { setPaymentStatus(value); setPage(1) }} options={[{ value: 'semua', label: 'Semua status' }, { value: 'sudah_bayar', label: 'Sudah bayar' }, { value: 'belum_bayar', label: 'Belum bayar' }]} /></div>
+      <label className="ph-created-filter"><span>Kode kantor</span><Input value={office} maxLength={10} inputMode="numeric" aria-label="Kode kantor" placeholder="Semua kantor" onChange={(event) => { setOffice(event.target.value.replace(/\D/g, '')); setPage(1) }} /></label>
+      <label className="ph-created-filter"><span>Kode AO</span><Input value={ao} maxLength={50} aria-label="Kode AO" placeholder="Semua AO" onChange={(event) => { setAo(event.target.value); setPage(1) }} /></label>
+      <div className="collection-office-filter-field"><Label htmlFor="collection-limit">Jumlah baris</Label><FilterMenuSelect id="collection-limit" ariaLabel="Jumlah baris" value={String(limit)} onValueChange={(value) => { setLimit(Number(value)); setPage(1) }} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /></div>
+    </div>,
+  }]
 
   return <div className="page-stack ph-list-page collection-segment-page credit-workflow-page">
     <PageHeader
@@ -224,6 +240,9 @@ export function CollectionSegmentListPage() {
           <span className="ph-list-snapshot">Closing · {formatDate(data?.closing_date || closingDate)}</span>
           <span className="ph-list-snapshot">Actual · {formatDate(data?.actual_date || actualDate)}</span>
           <span className="ph-list-snapshot">Kewajiban · {formatDate(data?.kewajiban_snapshot_date)}</span>
+          <Button type="button" variant={summaryOpen ? 'secondary' : 'outline'} size="sm" className="collection-summary-toggle" aria-expanded={summaryOpen} aria-controls="collection-segment-summary" title={summaryOpen ? 'Sembunyikan ringkasan' : 'Tampilkan ringkasan'} onClick={() => setSummaryOpen((open) => !open)}>
+            <span>Ringkasan</span>{summaryOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </Button>
         </div>
         <div className="collection-segment-summary" hidden={!summaryOpen}>
           <SummaryMetric label="Total rekening" value={summary ? formatCount(summary.total_noa) : '—'} icon={<MapPin size={15} />} />
@@ -257,23 +276,14 @@ export function CollectionSegmentListPage() {
             onPageChange: (nextPage) => setPage(nextPage + 1),
             onPageSizeChange: (nextLimit) => { setLimit(nextLimit); setPage(1) },
           } : undefined}
-          toolbar={<div className="collection-toolbar-actions">
-            <CollectionSearchPopover value={search} onChange={(value) => { setSearch(value); setPage(1) }} label={`Cari data ${segment}`} placeholder="Nama, rekening, kantor, atau AO" />
-            <CollectionReportToggle view="list" />
-            <Button type="button" variant={summaryOpen ? 'secondary' : 'outline'} size="sm" className="collection-summary-toggle" aria-expanded={summaryOpen} aria-controls="collection-segment-summary" title={summaryOpen ? 'Sembunyikan ringkasan' : 'Tampilkan ringkasan'} onClick={() => setSummaryOpen((open) => !open)}>
-              <span>Ringkasan</span>{summaryOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </Button>
-            <CompactFilterPopover activeCount={Number(closingMonth !== defaultClosingDate().slice(0, 7)) + Number(actualDate !== yesterday()) + Number(paymentStatus !== 'semua') + Number(office !== '') + Number(ao !== '') + Number(limit !== 25)} onReset={resetFilters}>
-              <div className="collection-filter-extra-grid">
-                <label className="ph-created-filter"><span>Closing · akhir bulan</span><Input type="month" value={closingMonth} aria-label="Bulan closing" onChange={(event) => { const nextMonth = event.target.value || defaultClosingDate().slice(0, 7); const nextClosing = endOfMonth(nextMonth); setClosingMonth(nextMonth); setActualDate((current) => current < nextClosing ? nextClosing : current); setPage(1) }} /></label>
-                <label className="ph-created-filter"><span>Actual</span><Input type="date" value={actualDate} min={closingDate} aria-label="Tanggal actual" onChange={(event) => { setActualDate(event.target.value); setPage(1) }} /></label>
-                <div className="collection-office-filter-field"><Label htmlFor="collection-payment-status">Status pembayaran</Label><FilterMenuSelect id="collection-payment-status" ariaLabel="Status pembayaran" value={paymentStatus} onValueChange={(value) => { setPaymentStatus(value); setPage(1) }} options={[{ value: 'semua', label: 'Semua status' }, { value: 'sudah_bayar', label: 'Sudah bayar' }, { value: 'belum_bayar', label: 'Belum bayar' }]} /></div>
-                <label className="ph-created-filter"><span>Kode kantor</span><Input value={office} maxLength={10} inputMode="numeric" aria-label="Kode kantor" placeholder="Semua kantor" onChange={(event) => { setOffice(event.target.value.replace(/\D/g, '')); setPage(1) }} /></label>
-                <label className="ph-created-filter"><span>Kode AO</span><Input value={ao} maxLength={50} aria-label="Kode AO" placeholder="Semua AO" onChange={(event) => { setAo(event.target.value); setPage(1) }} /></label>
-                <div className="collection-office-filter-field"><Label htmlFor="collection-limit">Jumlah baris</Label><FilterMenuSelect id="collection-limit" ariaLabel="Jumlah baris" value={String(limit)} onValueChange={(value) => { setLimit(Number(value)); setPage(1) }} options={[{ value: '25', label: '25 baris' }, { value: '50', label: '50 baris' }, { value: '100', label: '100 baris' }]} /></div>
-              </div>
-            </CompactFilterPopover>
+          toolbar={<div className="credit-search"><Search size={16} /><Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Cari nama, rekening, kantor, atau AO…" aria-label={`Cari data ${segment}`} /></div>}
+          toolbarAfterDate={<div className="collection-snapshot-toolbar" aria-label="Tanggal snapshot collection">
+            <label><span>Closing</span><Input type="month" value={closingMonth} aria-label="Bulan closing" onChange={(event) => { const nextMonth = event.target.value || defaultClosingDate().slice(0, 7); const nextClosing = endOfMonth(nextMonth); setClosingMonth(nextMonth); setActualDate((current) => current < nextClosing ? nextClosing : current); setPage(1) }} /></label>
+            <label><span>Actual</span><Input type="date" value={actualDate} min={closingDate} aria-label="Tanggal actual" onChange={(event) => { setActualDate(event.target.value); setPage(1) }} /></label>
           </div>}
+          filterShortcutItems={collectionFilterItems}
+          externalFilterActive
+          onResetExternalFilters={resetFilters}
           emptyContent={state === 'loading'
             ? <span className="credit-table-empty-loading">Memuat daftar {segment}…</span>
             : <div className="credit-table-empty-content"><strong>Tidak ada rekening {segment} untuk filter ini</strong><span>Ubah tanggal closing, tanggal actual, atau filter pencarian.</span></div>}
