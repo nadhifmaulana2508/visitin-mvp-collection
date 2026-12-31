@@ -1962,7 +1962,7 @@
 .credit-realization-match > .pill-badge { grid-column: 1 / -1; width: fit-content; }
 @media (max-width: 640px) { .credit-realization-settings-footer { align-items: stretch; flex-direction: column; } .credit-realization-mode-history > div { grid-template-columns: auto 1fr; } .credit-realization-mode-history time { grid-column: 2; } }
 .credit-recommendations-page { min-width: 0; }
-.credit-recommendations-filters { display: grid; width: 100%; min-width: 0; grid-template-columns: repeat(5, minmax(120px, 1fr)) auto; align-items: end; gap: 8px; }
+.credit-recommendations-filters { display: grid; width: 100%; min-width: 0; grid-template-columns: repeat(5, minmax(120px, 1fr)) auto; align-items: end; gap: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--card); }
 .credit-recommendations-filter-field { display: grid; min-width: 0; gap: 5px; }
 .credit-recommendations-filter-field > label { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px; color: var(--muted-foreground); font-size: 11px; font-weight: 600; }
 .credit-recommendations-filter-field > label span { color: var(--muted-foreground); font-size: 9px; font-weight: 400; }
