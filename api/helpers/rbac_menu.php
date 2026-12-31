@@ -30,8 +30,9 @@ function visitinRbacCatalog(): array
         ['feature_key' => 'visitin:action:credit_initial_follow_up', 'feature_label' => 'Mencatat follow-up awal', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 13, 'access_key' => 'can_follow_up_credit_initial', 'area_key' => 'credit', 'area_entry' => false],
         ['feature_key' => 'visitin:action:credit_rac_decision', 'feature_label' => 'Memutuskan RAC singkat', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 14, 'access_key' => 'can_decide_credit_rac', 'area_key' => 'credit', 'area_entry' => false],
         ['feature_key' => 'visitin:page:credit_pipeline', 'feature_label' => 'Pipeline Kredit', 'page_slug' => 'credit/pipeline', 'module_name' => 'Kredit', 'sort_order' => 15, 'access_key' => 'can_view_credit_pipeline', 'area_key' => 'credit', 'area_entry' => true],
-        ['feature_key' => 'visitin:page:credit_agenda', 'feature_label' => 'Agenda AO', 'page_slug' => 'credit/agenda', 'module_name' => 'Kredit', 'sort_order' => 16, 'access_key' => 'can_view_credit_agenda', 'area_key' => 'credit', 'area_entry' => true],
-        ['feature_key' => 'visitin:page:credit_products', 'feature_label' => 'Master Produk', 'page_slug' => 'credit/products', 'module_name' => 'Kredit', 'sort_order' => 17, 'access_key' => 'can_manage_credit_products', 'area_key' => 'credit', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:credit_pipeline_recommendations', 'feature_label' => 'Rekomendasi Pipeline', 'page_slug' => 'credit/pipeline-recommendations', 'module_name' => 'Kredit', 'sort_order' => 16, 'access_key' => 'can_view_credit_pipeline_recommendations', 'area_key' => 'credit', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:credit_agenda', 'feature_label' => 'Agenda AO', 'page_slug' => 'credit/agenda', 'module_name' => 'Kredit', 'sort_order' => 17, 'access_key' => 'can_view_credit_agenda', 'area_key' => 'credit', 'area_entry' => true],
+        ['feature_key' => 'visitin:page:credit_products', 'feature_label' => 'Master Produk', 'page_slug' => 'credit/products', 'module_name' => 'Kredit', 'sort_order' => 18, 'access_key' => 'can_manage_credit_products', 'area_key' => 'credit', 'area_entry' => true],
         ['feature_key' => 'visitin:action:credit_pipeline_follow_up', 'feature_label' => 'Mencatat follow-up pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 16, 'access_key' => 'can_follow_up_credit_pipeline', 'area_key' => 'credit', 'area_entry' => false],
         ['feature_key' => 'visitin:action:credit_pipeline_finalize', 'feature_label' => 'Mencatat hasil akhir pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 17, 'access_key' => 'can_finalize_credit_pipeline', 'area_key' => 'credit', 'area_entry' => false],
         ['feature_key' => 'visitin:action:credit_pipeline_documents_upload', 'feature_label' => 'Mengunggah hasil analisis dan komite pipeline', 'page_slug' => null, 'module_name' => 'Kredit', 'sort_order' => 18, 'access_key' => 'can_upload_credit_pipeline_documents', 'area_key' => 'credit', 'area_entry' => false],
@@ -176,6 +177,7 @@ function visitinRbacDefaultAccess(string $jobPosition, array $profile = []): arr
         'can_follow_up_credit_initial' => $isDeveloper || $isCreditAo,
         'can_decide_credit_rac' => $isDeveloper || $isCreditAo,
         'can_view_credit_pipeline' => $isDeveloper || $isCreditAo || $isCreditMarketingHead,
+        'can_view_credit_pipeline_recommendations' => $isDeveloper || $isCreditMarketingHead,
         'can_view_credit_agenda' => $isDeveloper || $isCreditAo,
         'can_manage_credit_products' => $isDeveloper || $isCreditMarketingHead,
         'can_follow_up_credit_pipeline' => $isDeveloper || $isCreditAo,
@@ -369,7 +371,7 @@ function visitinRbacEnsureSchema(PDO $pdo): void
 
     // Bump this key when the static menu catalog changes; syncing it on every
     // API request creates needless writes and serializes otherwise independent reads.
-    $catalogVersion = 'visitin_menu_catalog_v12';
+    $catalogVersion = 'visitin_menu_catalog_v13';
     $catalogCheck = $pdo->prepare(
         'SELECT 1 FROM visitin_rbac_migration WHERE migration_key = :migration_key LIMIT 1'
     );

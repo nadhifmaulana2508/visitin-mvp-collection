@@ -495,6 +495,7 @@ class CreditWorkflowController
                 'can_view_referrals' => !empty($access['can_view_credit_referrals']),
                 'can_input' => !empty($access['can_input_credit_referral']),
                 'can_view_pipeline' => !empty($access['can_view_credit_pipeline']),
+                'can_view_pipeline_recommendations' => !empty($access['can_view_credit_pipeline_recommendations']),
                 'can_view_agenda' => !empty($access['can_view_credit_agenda']),
                 'can_assign' => !empty($access['can_assign_credit_referral']),
                 'can_manage_products' => !empty($access['can_manage_credit_products']),
@@ -755,7 +756,7 @@ class CreditWorkflowController
     public function pipelineRecommendations(array $query, string $token): void
     {
         $user = $this->actor();
-        if (!$this->hasAccess($user, 'can_view_credit_pipeline')) sendResponse(403, 'Akun ini belum memiliki akses ke Pipeline Kredit.', null);
+        if (!$this->hasAccess($user, 'can_view_credit_pipeline_recommendations')) sendResponse(403, 'Akun ini belum memiliki akses ke Rekomendasi Pipeline.', null);
         $closingDate = trim((string)($query['closing_date'] ?? ''));
         $actualDate = trim((string)($query['actual_date'] ?? ''));
         $dateIsValid = static function (string $value): bool {

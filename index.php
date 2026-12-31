@@ -260,6 +260,7 @@ if ($useReactDevServer || is_file($reactIndexPath)) {
             'canViewReferrals' => !$isAuditLogRoute && !empty($menuAccess['can_view_credit_referrals']),
             'canInput' => !$isAuditLogRoute && !empty($menuAccess['can_input_credit_referral']),
             'canViewPipeline' => !$isAuditLogRoute && !empty($menuAccess['can_view_credit_pipeline']),
+            'canViewRecommendations' => !$isAuditLogRoute && !empty($menuAccess['can_view_credit_pipeline_recommendations']),
             'canViewAgenda' => !$isAuditLogRoute && !empty($menuAccess['can_view_credit_agenda']),
             'canAssign' => !$isAuditLogRoute && !empty($menuAccess['can_assign_credit_referral']),
             'canManageProducts' => !$isAuditLogRoute && !empty($menuAccess['can_manage_credit_products']),

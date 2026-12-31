@@ -26,7 +26,7 @@ export type CreditMenuItem = {
     canViewAgenda?: boolean
     canAssign?: boolean
     canManageProducts?: boolean
-  canViewRecommendations?: boolean
+    canViewRecommendations?: boolean
   }) => boolean
 }
 
@@ -34,7 +34,7 @@ export const creditMenuItems: CreditMenuItem[] = [
   { label: 'Ringkasan', icon: LayoutDashboard, path: '/credit', isVisible: () => true },
   { label: 'Referal prospek', icon: BriefcaseBusiness, path: '/credit/referrals', isVisible: (access) => Boolean(access.canViewReferrals) },
   { label: 'Pipeline Kredit', icon: Landmark, path: '/credit/pipeline', isVisible: (access) => Boolean(access.canViewPipeline) },
-  { label: 'Rekomendasi Pipeline', icon: TrendingUp, path: '/credit/pipeline-recommendations', isVisible: (access) => Boolean(access.canViewRecommendations ?? access.canViewPipeline) },
+  { label: 'Rekomendasi Pipeline', icon: TrendingUp, path: '/credit/pipeline-recommendations', isVisible: (access) => Boolean(access.canViewRecommendations) },
   { label: 'Agenda AO', icon: CalendarDays, path: '/credit/agenda', isVisible: (access) => Boolean(access.canViewAgenda) },
   { label: 'Penugasan AO', icon: UsersRound, path: '/credit/assignment', isVisible: (access) => Boolean(access.canAssign) },
   { label: 'Master Produk', icon: PackageOpen, path: '/credit/products', isVisible: (access) => Boolean(access.canManageProducts) },

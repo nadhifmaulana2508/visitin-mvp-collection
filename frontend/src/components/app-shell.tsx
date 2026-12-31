@@ -108,6 +108,7 @@ function hasCreditWorkflowAccess() {
   return access?.canViewReferrals === true
     || access?.canInput === true
     || access?.canViewPipeline === true
+    || access?.canViewRecommendations === true
     || access?.canViewAgenda === true
     || access?.canAssign === true
     || access?.canManageProducts === true
@@ -141,6 +142,7 @@ function hasCreditWorkflowAccessExceptInput() {
   const access = appContext?.creditAccess
   return access?.canViewReferrals === true
     || access?.canViewPipeline === true
+    || access?.canViewRecommendations === true
     || access?.canViewAgenda === true
     || access?.canAssign === true
     || access?.canManageProducts === true

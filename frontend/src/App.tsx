@@ -126,6 +126,7 @@ function firstAccessiblePath() {
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewReferrals) return '/credit/referrals'
   if (appContext?.creditAccess?.canInput) return '/credit/referrals?new=1'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewPipeline) return '/credit/pipeline'
+  if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewRecommendations) return '/credit/pipeline-recommendations'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewAgenda) return '/credit/agenda'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canAssign) return '/credit/assignment'
   if (appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canManageProducts) return '/credit/products'
@@ -171,7 +172,7 @@ function CreditReferralGuard({ children }: { children: ReactNode }) {
 }
 
 function CreditWorkspaceGuard({ children }: { children: ReactNode }) {
-  return appContext?.menuAccess?.creditWorkspace !== false && (appContext?.creditAccess?.canViewReferrals === true || appContext?.creditAccess?.canViewPipeline === true || appContext?.creditAccess?.canViewAgenda === true || appContext?.creditAccess?.canAssign === true || appContext?.creditAccess?.canManageProducts === true)
+  return appContext?.menuAccess?.creditWorkspace !== false && (appContext?.creditAccess?.canViewReferrals === true || appContext?.creditAccess?.canViewPipeline === true || appContext?.creditAccess?.canViewRecommendations === true || appContext?.creditAccess?.canViewAgenda === true || appContext?.creditAccess?.canAssign === true || appContext?.creditAccess?.canManageProducts === true)
     ? children
     : <Navigate to={firstAccessiblePath()} replace />
 }
@@ -186,6 +187,10 @@ function CreditProductsGuard({ children }: { children: ReactNode }) {
 
 function CreditPipelineGuard({ children }: { children: ReactNode }) {
   return appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewPipeline === true ? children : <Navigate to={firstAccessiblePath()} replace />
+}
+
+function CreditPipelineRecommendationsGuard({ children }: { children: ReactNode }) {
+  return appContext?.menuAccess?.creditWorkspace !== false && appContext?.creditAccess?.canViewRecommendations === true ? children : <Navigate to={firstAccessiblePath()} replace />
 }
 
 function NoMenuPage() {
@@ -207,7 +212,7 @@ function App() {
               <Route path="credit/referrals" element={<CreditReferralGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditReferralGuard>} />
               <Route path="credit/referrals/:referralId" element={<CreditReferralGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditReferralGuard>} />
               <Route path="credit/pipeline" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditPipelineGuard>} />
-              <Route path="credit/pipeline-recommendations" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditPipelineRecommendationsPage /></Suspense></CreditPipelineGuard>} />
+              <Route path="credit/pipeline-recommendations" element={<CreditPipelineRecommendationsGuard><Suspense fallback={<RouteLoading />}><CreditPipelineRecommendationsPage /></Suspense></CreditPipelineRecommendationsGuard>} />
               <Route path="credit/pipeline/:referralId" element={<CreditPipelineGuard><Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense></CreditPipelineGuard>} />
               <Route path="credit/agenda" element={appContext?.creditAccess?.canViewAgenda ? <Suspense fallback={<RouteLoading />}><CreditWorkflowPage /></Suspense> : <Navigate to={firstAccessiblePath()} replace />} />
               <Route path="credit/products" element={<CreditProductsGuard><Suspense fallback={<RouteLoading />}><CreditProductsPage /></Suspense></CreditProductsGuard>} />

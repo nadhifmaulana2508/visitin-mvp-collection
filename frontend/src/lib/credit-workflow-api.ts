@@ -153,6 +153,7 @@ export type CreditWorkflowBootstrap = {
     can_view_referrals: boolean
     can_input: boolean
     can_view_pipeline: boolean
+    can_view_pipeline_recommendations: boolean
     can_view_agenda: boolean
     can_assign: boolean
     can_manage_products: boolean

@@ -14,6 +14,7 @@ export type VisitinAppContext = {
     canViewReferrals?: boolean
     canInput?: boolean
     canViewPipeline?: boolean
+    canViewRecommendations?: boolean
     canViewAgenda?: boolean
     canAssign?: boolean
     canManageProducts?: boolean
